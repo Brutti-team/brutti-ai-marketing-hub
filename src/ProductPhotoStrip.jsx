@@ -11,6 +11,9 @@ import {
 } from './lib/imagePickerFiles'
 
 const DROP_HINT = 'Drag, paste (Ctrl+V) or choose a photo'
+// Hidden on Michelle's request (30 Nov 2026); drag/paste still works.
+const SHOW_DROP_HINT = false
+const SHOW_PHOTO_COUNT = false
 
 export default function ProductPhotoStrip({
   primarySrc = '',
@@ -133,9 +136,9 @@ export default function ProductPhotoStrip({
       <p className="photo-strip-hint">
         {busy ? 'Shrinking image…' : (
           <>
-            <span className="photo-strip-drop-hint">{DROP_HINT}</span>
+            {SHOW_DROP_HINT ? <span className="photo-strip-drop-hint">{DROP_HINT}</span> : null}
             <span>{helper || 'You can add up to 6 images.'}</span>
-            {` ${count} / ${MAX_GALLERY_IMAGES}`}
+            {SHOW_PHOTO_COUNT ? ` ${count} / ${MAX_GALLERY_IMAGES}` : null}
           </>
         )}
       </p>
