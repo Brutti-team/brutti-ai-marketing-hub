@@ -1,0 +1,21 @@
+/* Shown only when a render error is caught. Never offers to clear saved data. */
+.app-error-recovery {
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 6rem;
+  max-width: 32rem;
+  color: #1c1917;
+  font-family: inherit;
+}
+.app-error-recovery h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.6rem;
+}
+.app-error-recovery p {
+  margin: 0 0 1.25rem;
+  line-height: 1.45;
+  color: #57534e;
+}
+html[data-theme='dark'] .app-error-recovery { color: #f5f5f5; }
+html[data-theme='dark'] .app-error-recovery p { color: #9A9A9A; }
