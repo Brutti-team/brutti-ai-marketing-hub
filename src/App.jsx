@@ -41,6 +41,8 @@ import { SHOW_GOOGLE_CONNECT, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NO
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
+import { readStoredJson, sanitizeIdList, sanitizeRecordList } from './lib/safeStoredList'
+import AppErrorBoundary from './AppErrorBoundary.jsx'
 import ProductImageGallery, { StoredImageGallery } from './ProductImageGallery'
 import { useGalleryUrls } from './lib/productGallery'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
@@ -190,17 +192,29 @@ function deviceListNeedsSeedNow(list, demo) {
 }
 
 function useStoredState(key, fallback) {
+  // If a stored value cannot be read, keep the fallback in memory but do not
+  // overwrite the existing localStorage entry — that may still hold edits.
+  const skipWrite = useRef(false)
   const [value, setValue] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem(key)
-      return saved ? JSON.parse(saved) : fallback
-    } catch {
+    const stored = readStoredJson(key)
+    if (!stored.ok) {
+      skipWrite.current = true
       return fallback
     }
+    if (stored.missing) return fallback
+    return stored.value
   })
 
   useEffect(() => {
-    window.localStorage.setItem(key, JSON.stringify(value))
+    if (skipWrite.current) {
+      skipWrite.current = false
+      return
+    }
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value))
+    } catch (error) {
+      console.warn('Could not save to this browser:', error)
+    }
   }, [key, value])
 
   return [value, setValue]
@@ -1262,8 +1276,12 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     try { const result = await confirmProductImageMatch(productId, postId); setConfirmedImages((current) => ({ ...current, [productId]: result.imageUrl })); toast('Padanan disahkan dan disimpan ke Product Library.') } catch (error) { toast(error.message) }
   }
   const categories = ['All', ...PRODUCT_CATEGORY_OPTIONS]
-  const hiddenProductIds = useMemo(() => new Set((deletedProductIds || []).map((id) => String(id))), [deletedProductIds])
-  const allProductsWithCatalog = useMemo(() => [...productData, ...catalogProductRecords.filter((catalog) => !productData.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, list) => list.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)].filter((product) => !hiddenProductIds.has(String(product.id))), [productData, hiddenProductIds])
+  const hiddenProductIds = useMemo(() => new Set(sanitizeIdList(deletedProductIds)), [deletedProductIds])
+  const allProductsWithCatalog = useMemo(() => {
+    const list = sanitizeRecordList(productData)
+    const extra = catalogProductRecords.filter((catalog) => !list.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, rows) => rows.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)
+    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)))
+  }, [productData, hiddenProductIds])
   const metaPhotos = useMemo(() => matchProductPhotos(allProductsWithCatalog, metaPosts), [allProductsWithCatalog, metaPosts])
   const strictSuggestions = useMemo(() => imageSuggestions.flatMap((item) => {
     const product = allProductsWithCatalog.find((entry) => String(entry.id) === String(item.productId))
@@ -1484,7 +1502,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
       <div className="product-browse">
       {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <article className="product-card" key={product.id || product.name} data-photo-override={photoOverrideFor(product) && !product.imageDataUrl ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article> })}</div>
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={photoOverrideFor(product) && !product.imageDataUrl ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={photoOverrideFor(selected) ? '1' : undefined}>
@@ -1899,26 +1917,30 @@ function App() {
   }
 
   const allProductData = useMemo(() => {
-    const hidden = new Set((deletedProductIds || []).map((id) => String(id)))
-    const overrides = [...sharedProductReferences, ...customProducts]
+    const hidden = new Set(sanitizeIdList(deletedProductIds))
+    const catalog = sanitizeRecordList(productData)
+    const overrides = [...sanitizeRecordList(sharedProductReferences), ...sanitizeRecordList(customProducts)]
     const mergedOverrides = overrides.map((item) => {
-      const original = productData.find((row) => String(row.id) === String(item.id)) || productData.find((row) => canonicalProductKey(row.name) === canonicalProductKey(item.name))
+      const original = catalog.find((row) => String(row.id) === String(item.id)) || catalog.find((row) => canonicalProductKey(row.name) === canonicalProductKey(item.name))
       return withOriginalPhoto(item, original)
     }).filter((item) => !hidden.has(String(item.id)))
     const overridden = new Set(mergedOverrides.map((item) => String(item.id)))
-    return [...mergedOverrides, ...productData.filter((item) => !overridden.has(String(item.id)) && !hidden.has(String(item.id)))]
+    return [...mergedOverrides, ...catalog.filter((item) => !overridden.has(String(item.id)) && !hidden.has(String(item.id)))]
   }, [sharedProductReferences, customProducts, productData, deletedProductIds])
   const deleteProductLocally = (product) => {
     const id = String(product?.id || '')
     if (!id) return
-    setDeletedProductIds((ids) => ids.map(String).includes(id) ? ids : [...ids, id])
+    setDeletedProductIds((ids) => {
+      const list = sanitizeIdList(ids)
+      return list.includes(id) ? list : [...list, id]
+    })
     toast('Deleted successfully')
   }
   const exportLocalProductEdits = () => {
     const result = downloadLocalProductEdits({
-      edits: customProducts,
-      deletedIds: deletedProductIds,
-      catalog: [...productData, ...catalogProductRecords],
+      edits: sanitizeRecordList(customProducts),
+      deletedIds: sanitizeIdList(deletedProductIds),
+      catalog: [...sanitizeRecordList(productData), ...catalogProductRecords],
     })
     toast(result.message)
   }
@@ -1947,7 +1969,10 @@ function App() {
         Object.assign(edited, { imageDataUrl: kept.imageDataUrl || edited.imageDataUrl, imageUrl: kept.imageUrl || edited.imageUrl })
       }
       Object.assign(edited, { extraImageIds: normalizeExtraImageIds(reference.extraImageIds) })
-      setCustomProducts((items) => items.some((item) => item.id === edited.id) ? items.map((item) => item.id === edited.id ? edited : item) : [edited, ...items])
+      setCustomProducts((items) => {
+        const list = sanitizeRecordList(items)
+        return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
+      })
       toast('Saved successfully')
       return edited
     }
@@ -1979,7 +2004,10 @@ function App() {
         toast(reference.id ? 'Shared kiosk / project reference updated.' : 'Kiosk / project reference saved to Google Sheet and Drive.')
         return saved
       }
-      setCustomProducts((items) => reference.id ? items.map((item) => item.id === reference.id ? localItem : item) : [localItem, ...items])
+      setCustomProducts((items) => {
+        const list = sanitizeRecordList(items)
+        return reference.id ? list.map((item) => item.id === reference.id ? localItem : item) : [localItem, ...list]
+      })
       toast('Reference saved in this browser. Connect Google Workspace to share it with the team.')
       return localItem
     } catch (error) {
@@ -1995,7 +2023,7 @@ function App() {
         toast('Shared kiosk / project reference deleted.')
         return
       }
-      setCustomProducts((items) => items.filter((item) => item.id !== reference.id))
+      setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
       toast('Local kiosk / project reference deleted.')
     } catch (error) {
       toast(error.message)

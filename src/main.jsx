@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
+import AppErrorBoundary from './AppErrorBoundary.jsx'
 import Core7MarketingTools from './Core7MarketingTools.jsx'
 import AccessibilityThemeEnhancer from './AccessibilityThemeEnhancer.jsx'
 import { applyBrightness, readBrightness } from './lib/appBrightness'
@@ -32,6 +33,7 @@ import './planner-calendar-modern.css'
 import './dropdown-style.css'
 import './light-mint-theme.css'
 import './navy-green-theme.css'
+import './app-error-recovery.css'
 import './product-gallery.css'
 
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
@@ -162,11 +164,13 @@ applyBrightness(readBrightness())
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
-    <Core7MarketingTools />
-    <AccessibilityThemeEnhancer />
-    <DropdownEnhancer />
-    <DeferredEnhancers />
+    <AppErrorBoundary>
+      <App />
+      <Core7MarketingTools />
+      <AccessibilityThemeEnhancer />
+      <DropdownEnhancer />
+      <DeferredEnhancers />
+    </AppErrorBoundary>
   </StrictMode>,
 )
 
