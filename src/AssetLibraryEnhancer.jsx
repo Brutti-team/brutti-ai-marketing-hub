@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { callMarketingApi, hasWorkspaceKey } from './lib/googleWorkspace'
+import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
 
 const META_KEY = 'brutti-asset-library-metadata-v1'
 const HIDDEN_KEY = 'brutti-asset-library-hidden-v1'
@@ -441,7 +442,7 @@ function AssetLibraryEnhancer() {
             const nativeUse = findNativeUseButton(asset.name)
             const use = makeButton(nativeUse ? 'Use' : 'Use', 'asset-upgrade-use', () => {
               if (!nativeUse) {
-                toastMessage(asset.local ? 'Asset lokal belum berada di Drive. Upload ke folder Drive dulu sebelum guna untuk publishing.' : 'Connect Google Drive to use this asset in Content Studio.')
+                toastMessage(asset.local ? (SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Asset lokal belum berada di Drive. Upload ke folder Drive dulu sebelum guna untuk publishing.' : 'This file is saved in this browser.') : (SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Connect Google Drive to use this asset in Content Studio.' : 'This visual is a reference file.'))
                 return
               }
               nativeUse.click()
@@ -530,10 +531,10 @@ function AssetLibraryEnhancer() {
         const helperText = document.createElement('p')
         helperText.textContent = remoteAssets.length
           ? 'Drive assets boleh terus dihantar ke Content Studio. Upload baru disimpan sebagai local staging sehingga dimasukkan ke folder Drive.'
-          : 'Sekarang library menggunakan reference/local staging. Connect Google Drive untuk attach visual terus ke content dan publishing.'
+          : (SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Sekarang library menggunakan reference/local staging. Connect Google Drive untuk attach visual terus ke content dan publishing.' : 'Library ni guna fail rujukan atau fail yang kamu upload dalam pelayar ni.')
         helperCopy.append(helperStrong, helperText)
         helper.append(helperCopy)
-        if (folderId) helper.append(makeButton('Open Drive asset folder', 'button secondary small', () => window.open(`https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`, '_blank', 'noopener')))
+        if (SHOW_GOOGLE_WORKSPACE_PROMPTS && folderId) helper.append(makeButton('Open Drive asset folder', 'button secondary small', () => window.open(`https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`, '_blank', 'noopener')))
         helper.style.display = 'none'
         panel.insertBefore(helper, statusLine)
 

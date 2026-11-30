@@ -25,6 +25,12 @@ const SHOW_STUDIO_PRODUCT_DETAILS = true
 const SHOW_STUDIO_DETAIL_CHECKBOX = false
 // Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price). Hidden (Michelle, 26 Nov 2026). Set true to show them again.
 const SHOW_STUDIO_DETAIL_REMOVE = false
+// Caption output (Michelle, 30 Nov 2026). Combined FB & IG, always show a short TikTok box.
+const SHOW_COMBINED_FB_IG_CAPTION = true
+const SHOW_TIKTOK_CAPTION = true
+// Hidden helper and Gemini-unavailable status. Set true to bring them back.
+const SHOW_CAPTION_HELPER_HINT = false
+const SHOW_CAPTION_TEMPLATE_STATUS = false
 const DEFAULT_DETAIL_ROWS = ['Dimensions', 'Materials & Finishing', 'Price']
 // The prefilled row names follow the App language setting. The text sent to the caption generator always uses the English names.
 const DETAIL_ROW_LABELS_BM = { Dimensions: 'Dimensi', 'Materials & Finishing': 'Bahan & Kemasan', Price: 'Harga' }
@@ -104,18 +110,18 @@ function FactPreview({ product }) {
   )
 }
 
-function CaptionCard({ platform, text, onChange, onCopy, hint }) {
+function CaptionCard({ platform, text, onChange, onCopy, hint, rows = 16, compact = false }) {
   return (
-    <article className="bm-caption-card">
+    <article className={`bm-caption-card${compact ? ' is-compact' : ''}`}>
       <div className="bm-caption-card-head">
         <h3>{platform}</h3>
         <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy {platform}</button>
       </div>
-      {hint ? <p className="bm-caption-hint">{hint}</p> : null}
+      {SHOW_CAPTION_HELPER_HINT && hint ? <p className="bm-caption-hint">{hint}</p> : null}
       <textarea
         data-user-content="true"
         readOnly={!text}
-        rows={16}
+        rows={rows}
         value={text}
         onChange={onChange}
         aria-label={`Caption ${platform}`}
@@ -163,10 +169,18 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const clearResult = () => setResult(null)
   const setRow = (index, patch) => { setDetailRows((rows) => rows.map((row, at) => (at === index ? { ...row, ...patch } : row))); clearResult() }
   // Checked rows with a value are added to the note sent to the generator: "Product details: Dimensions: ..., Price: ...".
-  const detailText = SHOW_STUDIO_PRODUCT_DETAILS
-    ? detailRows.filter((row) => row.done && clean(row.value)).map((row) => `${canonicalRowLabel(clean(row.label)) || 'Detail'}: ${clean(row.value)}`).join(', ')
-    : ''
-  const noteForCaption = detailText ? [clean(note), `Product details: ${detailText}`].filter(Boolean).join('. ') : note
+  // Filled checklist values become product fields (never price in the caption).
+  // They are not pasted into the Note, so size and material stay in Product Details only.
+  const detailOverlay = {}
+  if (SHOW_STUDIO_PRODUCT_DETAILS) {
+    for (const row of detailRows) {
+      if (!row.done || !clean(row.value)) continue
+      const key = canonicalRowLabel(clean(row.label))
+      if (key === 'Dimensions') detailOverlay.dimensions = clean(row.value)
+      if (key === 'Materials & Finishing') detailOverlay.material = clean(row.value)
+    }
+  }
+  const noteForCaption = note
 
   const run = async (nextVariation) => {
     if (busy) return
@@ -178,14 +192,15 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
       toast('Choose a product or write a topic first.')
       return
     }
+    const productForCaption = product || customName ? { ...(product || { name: customName }), ...detailOverlay } : null
     const input = {
-      product,
-      topic: product ? '' : topic,
+      product: productForCaption,
+      topic: productForCaption ? '' : topic, // topic: product ? '' : topic
       goal,
       note: noteForCaption,
       variation: nextVariation,
     }
-    if (!product && customName) input.topic = customName // typed product not in the library
+    if (!product && customName && !productForCaption.name) input.topic = customName
     setBusy(true)
     let output = null
     try {
@@ -212,7 +227,11 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
 
   const updateDraft = (field) => (event) => {
     const value = event.target.value
-    setResult((current) => (current ? { ...current, [field]: value } : current))
+    setResult((current) => {
+      if (!current) return current
+      if (SHOW_COMBINED_FB_IG_CAPTION && field === 'facebook') return { ...current, facebook: value, instagram: value }
+      return { ...current, [field]: value }
+    })
   }
 
   return (
@@ -321,14 +340,20 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           <div className="bm-caption-results-head">
             <span className="eyebrow">BAHASA MALAYSIA RESULT</span>
             <strong>{result ? `Variation ${result.variation + 1}` : 'Not generated yet'}</strong>
-            {result?.source === 'template' ? <p className="bm-caption-fallback">Using template (Gemini unavailable)</p> : null}
+            {SHOW_CAPTION_TEMPLATE_STATUS && result?.source === 'template' ? <p className="bm-caption-fallback">Using template (Gemini unavailable)</p> : null}
           </div>
           {result ? (
             <>
-              <CaptionCard platform="Facebook" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} />
-              <CaptionCard platform="Instagram" text={result.instagram} onChange={updateDraft('instagram')} onCopy={() => copyText(result.instagram, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." />
-              {showTikTok ? (
-                <CaptionCard platform="TikTok" text={result.tiktok} onChange={updateDraft('tiktok')} onCopy={() => copyText(result.tiktok, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags or analytics." />
+              {SHOW_COMBINED_FB_IG_CAPTION ? (
+                <CaptionCard platform="Facebook & Instagram" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." rows={8} />
+              ) : (
+                <>
+                  <CaptionCard platform="Facebook" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} />
+                  <CaptionCard platform="Instagram" text={result.instagram} onChange={updateDraft('instagram')} onCopy={() => copyText(result.instagram, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." />
+                </>
+              )}
+              {SHOW_TIKTOK_CAPTION || showTikTok ? (
+                <CaptionCard platform="TikTok" text={result.tiktok} onChange={updateDraft('tiktok')} onCopy={() => copyText(result.tiktok, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags or analytics." rows={5} compact />
               ) : null}
             </>
           ) : (

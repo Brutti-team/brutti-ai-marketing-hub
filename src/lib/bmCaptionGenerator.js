@@ -14,6 +14,10 @@
 // a Product Details list follows the 4-line caption. Blank fields are omitted.
 
 import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
+import { generateStyleBankCaptions } from './bmStyleBankCaptions.js'
+
+// Style-bank templates (Michelle, 30 Nov 2026). Set false to use the older 3-variation phrase banks.
+export const USE_STYLE_BANK_TEMPLATES = true
 
 const HUMOUR = {
   wardrobe: 'Baju banyak, tapi bilik masih boleh nampak kemas. 😆',
@@ -533,7 +537,7 @@ function splitMaterial(material) {
   return { materials: text, finishing: '' }
 }
 
-export function productDetails(product = {}) {
+export function productDetails(product = {}, { includePrice = true } = {}) {
   const dimensions = readField(product.dimensions || product.dimension)
   const material = readField(product.material)
   const price = readField(product.price)
@@ -542,9 +546,9 @@ export function productDetails(product = {}) {
   if (dimensions) lines.push(`• Size: ${dimensions}`)
   if (materials) lines.push(`• Materials: ${materials}`)
   if (finishing) lines.push(`• Finishing: ${finishing}`)
-  if (price) lines.push(`• Price starts from ${normalisePrice(price)}`)
+  if (includePrice && price) lines.push(`• Price starts from ${normalisePrice(price)}`)
   const used = []
-  if (price) used.push('price')
+  if (includePrice && price) used.push('price')
   if (materials || finishing) used.push('material')
   if (dimensions) used.push('dimensions')
   return {
@@ -615,7 +619,14 @@ function tiktokLines(kind, name, index) {
   ]
 }
 
-export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {
+export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
+  if (USE_STYLE_BANK_TEMPLATES) {
+    return generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed })
+  }
+  return generateLegacyBmCaptions({ product, topic, goal, note, variation })
+}
+
+function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {
   const record = product || {}
   const name = captionDisplayName(readField(record.name || record.productName) || readField(topic))
   const index = ((Number(variation) || 0) % VARIATION_COUNT + VARIATION_COUNT) % VARIATION_COUNT

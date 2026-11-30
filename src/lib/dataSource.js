@@ -6,6 +6,9 @@
 export const USE_GITHUB_DATA = true
 // Settings → "Internal access" workspace-key form and "Connect Google" copy.
 export const SHOW_GOOGLE_CONNECT = false
+// Visible "Connect Google Workspace / Drive" prompts, buttons, and save toasts that ask the user to connect.
+// Off (Michelle, 30 Nov 2026): the hub is GitHub-only for now. Set true to show them again. Apps Script code is kept.
+export const SHOW_GOOGLE_WORKSPACE_PROMPTS = false
 // Gemini caption assist through Apps Script. Off: local template captions only.
 export const USE_GEMINI_ASSIST = false
 // Marketing Tools campaign form: show the Status select. Off: status stays at its saved/default value (Idea).

@@ -37,7 +37,7 @@ import { formatDisplayDate, formatDisplayDateFromKey, formatDisplayDateTime, for
 import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './lib/metaProductPhoto'
 import { downloadLocalProductEdits } from './lib/exportProductEdits'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
-import { SHOW_GOOGLE_CONNECT, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_DATA, deviceListNeedsSeed, loadGitHubProducts, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
+import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_DATA, deviceListNeedsSeed, loadGitHubProducts, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
@@ -1531,9 +1531,9 @@ function AssetLibrary({ toast, workspaceActive, driveActive, onUseAsset }) {
   const visible = assets.filter((asset) => asset.name.toLowerCase().includes(query.toLowerCase()))
   return (
     <div className="page">
-      <PageHeader eyebrow="CREATIVE SOURCE FILES" title="Asset Library" description="Choose an approved Drive visual and send it directly into Content Studio." actions={<button className="button secondary" onClick={() => toast('Upload new assets through the controlled Google Drive folder.')}><Icon name="plus"/>Add asset</button>} />
-      <div className="asset-summary"><article><strong>{assets.length}</strong><span>{driveAssets.length ? 'Drive assets loaded' : 'Confirmed references'}</span></article><article><strong>{driveAssets.length}</strong><span>Direct Drive files connected</span></article><article><strong>{driveActive ? 'Ready' : 'Pending'}</strong><span>Secure Drive connection</span></article></div>
-      <section className="panel asset-panel"><div className="library-toolbar"><div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search assets…"/></div><span className={`status-chip ${driveActive ? 'connected' : 'pending'}`}><span/>{driveActive ? 'Drive connected' : 'Drive sync pending'}</span></div><div className="asset-grid">{visible.map((asset,index) => <article key={asset.id || asset.name}><div className={`asset-preview asset-${index%4}`}><Icon name="image" size={28}/><span>{String(index+1).padStart(2,'0')}</span></div><div><strong>{asset.name}</strong><p>{driveAssets.length ? asset.mimeType || 'Google Drive asset' : 'Reference record · product asset'}</p><div><StatusPill>{driveAssets.length ? 'Connected' : 'Verified name'}</StatusPill>{driveAssets.length ? <button className="asset-use-button" onClick={() => onUseAsset(asset)} aria-label={`Use ${asset.name} in content`}><Icon name="arrow"/></button> : <button onClick={() => toast('Connect Google Drive to attach this visual.')}><Icon name="chevron"/></button>}</div></div></article>)}</div></section>
+      <PageHeader eyebrow="CREATIVE SOURCE FILES" title="Asset Library" description={SHOW_GOOGLE_WORKSPACE_PROMPTS ? "Choose an approved Drive visual and send it directly into Content Studio." : "Reference files for content. Upload stays in this browser."} actions={<button className="button secondary" onClick={() => toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Upload new assets through the controlled Google Drive folder.' : 'Add a file from this device.')}><Icon name="plus"/>Add asset</button>} />
+      <div className="asset-summary"><article><strong>{assets.length}</strong><span>{driveAssets.length ? 'Drive assets loaded' : 'Confirmed references'}</span></article>{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <article><strong>{driveAssets.length}</strong><span>Direct Drive files connected</span></article> : null}{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <article><strong>{driveActive ? 'Ready' : 'Pending'}</strong><span>Secure Drive connection</span></article> : null}</div>
+      <section className="panel asset-panel"><div className="library-toolbar"><div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search assets…"/></div>{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <span className={`status-chip ${driveActive ? 'connected' : 'pending'}`}><span/>{driveActive ? 'Drive connected' : 'Drive sync pending'}</span> : null}</div><div className="asset-grid">{visible.map((asset,index) => <article key={asset.id || asset.name}><div className={`asset-preview asset-${index%4}`}><Icon name="image" size={28}/><span>{String(index+1).padStart(2,'0')}</span></div><div><strong>{asset.name}</strong><p>{driveAssets.length ? asset.mimeType || 'Google Drive asset' : 'Reference record · product asset'}</p><div><StatusPill>{driveAssets.length ? 'Connected' : 'Verified name'}</StatusPill>{driveAssets.length ? <button className="asset-use-button" onClick={() => onUseAsset(asset)} aria-label={`Use ${asset.name} in content`}><Icon name="arrow"/></button> : (SHOW_GOOGLE_WORKSPACE_PROMPTS ? <button onClick={() => toast('Connect Google Drive to attach this visual.')}><Icon name="chevron"/></button> : null)}</div></div></article>)}</div></section>
     </div>
   )
 }
@@ -1909,7 +1909,7 @@ function App() {
     try {
       if (workspaceActive) item = await saveGoogleContent(item)
       setContent((items) => [item, ...items])
-      toast(workspaceActive ? 'Draft saved to the BRUTTI Google Sheet.' : 'Draft saved in this browser.')
+      toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? (workspaceActive ? 'Draft saved to the BRUTTI Google Sheet.' : 'Draft saved in this browser.') : 'Saved successfully')
       setOutput('')
     } catch (error) {
       toast(error.message)
@@ -2001,14 +2001,14 @@ function App() {
         const saved = await saveGoogleProductReference(referenceForSheet)
         const savedWithExtras = { ...saved, extraImageIds: normalizeExtraImageIds(extrasToKeep) }
         setSharedProductReferences((items) => reference.id ? items.map((item) => item.id === savedWithExtras.id ? savedWithExtras : item) : [savedWithExtras, ...items])
-        toast(reference.id ? 'Shared kiosk / project reference updated.' : 'Kiosk / project reference saved to Google Sheet and Drive.')
+        toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? (reference.id ? 'Shared kiosk / project reference updated.' : 'Kiosk / project reference saved to Google Sheet and Drive.') : 'Saved successfully')
         return saved
       }
       setCustomProducts((items) => {
         const list = sanitizeRecordList(items)
         return reference.id ? list.map((item) => item.id === reference.id ? localItem : item) : [localItem, ...list]
       })
-      toast('Reference saved in this browser. Connect Google Workspace to share it with the team.')
+      toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Reference saved in this browser. Connect Google Workspace to share it with the team.' : 'Saved successfully')
       return localItem
     } catch (error) {
       toast(error.message)
