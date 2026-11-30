@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CAPTION_GOALS, generateBmCaptions, isBlankField, productDetails } from './lib/bmCaptionGenerator'
 import { buildGeminiCaptionRequest, finalizeGeminiCaptions } from './lib/bmGeminiCaption'
 import { callMarketingApi } from './lib/googleWorkspace'
+import { USE_GEMINI_ASSIST } from './lib/dataSource.js'
 import './bm-caption-studio.css'
 
 const NO_PRODUCT = ''
@@ -20,7 +21,16 @@ const SHOW_STUDIO_VARIATION_BUTTON = false
 const SHOW_STUDIO_PRODUCT_HINT = false
 // Product details checklist under Note (Michelle, 26 Nov). Rows are editable; nothing is prefilled except the labels.
 const SHOW_STUDIO_PRODUCT_DETAILS = true
+// Include checkboxes on each Product details row. Hidden (Michelle, 26 Nov 2026). Set true to show them again. Filling a value still marks the row as included.
+const SHOW_STUDIO_DETAIL_CHECKBOX = false
+// Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price). Hidden (Michelle, 26 Nov 2026). Set true to show them again.
+const SHOW_STUDIO_DETAIL_REMOVE = false
 const DEFAULT_DETAIL_ROWS = ['Dimensions', 'Materials & Finishing', 'Price']
+// The prefilled row names follow the App language setting. The text sent to the caption generator always uses the English names.
+const DETAIL_ROW_LABELS_BM = { Dimensions: 'Dimensi', 'Materials & Finishing': 'Bahan & Kemasan', Price: 'Harga' }
+const uiLanguage = () => { try { return window.localStorage.getItem('brutti-ui-language-v1') === 'en' ? 'en' : 'bm' } catch { return 'bm' } }
+const defaultRowLabel = (label, language = uiLanguage()) => (language === 'bm' ? DETAIL_ROW_LABELS_BM[label] || label : label)
+const canonicalRowLabel = (label) => Object.keys(DETAIL_ROW_LABELS_BM).find((key) => DETAIL_ROW_LABELS_BM[key] === label) || label
 const EMPTY_FACT = "not filled, won't be included"
 
 const GOAL_LABELS = {
@@ -121,7 +131,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [topic, setTopic] = useState('')
   const [goal, setGoal] = useState('highlight')
   const [note, setNote] = useState('')
-  const [detailRows, setDetailRows] = useState(() => DEFAULT_DETAIL_ROWS.map((label) => ({ label, value: '', done: false })))
+  const [detailRows, setDetailRows] = useState(() => DEFAULT_DETAIL_ROWS.map((label) => ({ label: defaultRowLabel(label), value: '', done: false })))
   const [showTikTok, setShowTikTok] = useState(false)
   const [variation, setVariation] = useState(0)
   const [result, setResult] = useState(null)
@@ -137,11 +147,24 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const needsProduct = !SHOW_STUDIO_TOPIC_FIELD
   const canGenerate = needsProduct ? Boolean(product || customName) : Boolean(product || customName || topic.trim())
 
+  // Switching the App language renames only the prefilled rows that were not edited.
+  useEffect(() => {
+    const onLanguageChange = (event) => {
+      const language = event.detail?.language === 'en' ? 'en' : 'bm'
+      setDetailRows((rows) => rows.map((row) => {
+        const base = canonicalRowLabel(row.label)
+        return DEFAULT_DETAIL_ROWS.includes(base) ? { ...row, label: defaultRowLabel(base, language) } : row
+      }))
+    }
+    window.addEventListener('brutti:languagechange', onLanguageChange)
+    return () => window.removeEventListener('brutti:languagechange', onLanguageChange)
+  }, [])
+
   const clearResult = () => setResult(null)
   const setRow = (index, patch) => { setDetailRows((rows) => rows.map((row, at) => (at === index ? { ...row, ...patch } : row))); clearResult() }
   // Checked rows with a value are added to the note sent to the generator: "Product details: Dimensions: ..., Price: ...".
   const detailText = SHOW_STUDIO_PRODUCT_DETAILS
-    ? detailRows.filter((row) => row.done && clean(row.value)).map((row) => `${clean(row.label) || 'Detail'}: ${clean(row.value)}`).join(', ')
+    ? detailRows.filter((row) => row.done && clean(row.value)).map((row) => `${canonicalRowLabel(clean(row.label)) || 'Detail'}: ${clean(row.value)}`).join(', ')
     : ''
   const noteForCaption = detailText ? [clean(note), `Product details: ${detailText}`].filter(Boolean).join('. ') : note
 
@@ -166,7 +189,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
     setBusy(true)
     let output = null
     try {
-      const request = buildGeminiCaptionRequest(input)
+      // Gemini assist is off (USE_GEMINI_ASSIST): local template captions only.
+      const request = USE_GEMINI_ASSIST ? buildGeminiCaptionRequest(input) : null
       if (request) {
         const data = await callMarketingApi('generate_bm_caption', { request })
         output = data && data.text ? finalizeGeminiCaptions(data.text, input) : null
@@ -205,6 +229,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </div>
           ) : null}
 
+          <div className="bm-caption-row">
           {SHOW_STUDIO_PRODUCT_DROPDOWN ? (
           <label>
             Product
@@ -231,6 +256,13 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
             </datalist>
           </label>
           )}
+          <label>
+            Type of post
+            <select value={goal} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
+              {visibleGoals.map((item) => <option key={item.id} value={item.id}>{GOAL_LABELS[item.id] || item.id}</option>)}
+            </select>
+          </label>
+          </div>
           <FactPreview product={product} />
 
           {SHOW_STUDIO_TOPIC_FIELD && !product ? (
@@ -245,13 +277,6 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           ) : null}
 
           <label>
-            Type of post
-            <select value={goal} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
-              {visibleGoals.map((item) => <option key={item.id} value={item.id}>{GOAL_LABELS[item.id] || item.id}</option>)}
-            </select>
-          </label>
-
-          <label>
             Note
             <textarea
               rows="4"
@@ -262,14 +287,14 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </label>
 
           {SHOW_STUDIO_PRODUCT_DETAILS ? (
-          <div className="bm-details">
+          <div className={`bm-details${SHOW_STUDIO_DETAIL_REMOVE ? '' : ' no-remove'}`}>
             <span className="bm-details-title">Product details</span>
             {detailRows.map((row, index) => (
               <div className={`bm-details-row ${row.done ? 'is-done' : ''}`} key={index}>
-                <input type="checkbox" checked={row.done} onChange={(event) => setRow(index, { done: event.target.checked })} aria-label="Include" />
+                {SHOW_STUDIO_DETAIL_CHECKBOX ? <input type="checkbox" checked={row.done} onChange={(event) => setRow(index, { done: event.target.checked })} aria-label="Include" /> : null}
                 <input type="text" className="bm-details-label" value={row.label} onChange={(event) => setRow(index, { label: event.target.value })} aria-label="Detail name" />
                 <input type="text" className="bm-details-value" value={row.value} placeholder="Fill in" onChange={(event) => setRow(index, { value: event.target.value, done: event.target.value.trim() ? true : row.done })} aria-label="Detail value" />
-                <button type="button" className="bm-details-remove" aria-label="Remove item" title="Remove item" onClick={() => { setDetailRows((rows) => rows.filter((_, at) => at !== index)); clearResult() }}>×</button>
+                {SHOW_STUDIO_DETAIL_REMOVE ? <button type="button" className="bm-details-remove" aria-label="Remove item" title="Remove item" onClick={() => { setDetailRows((rows) => rows.filter((_, at) => at !== index)); clearResult() }}>×</button> : null}
               </div>
             ))}
             <button type="button" className="button secondary small bm-details-add" onClick={() => { setDetailRows((rows) => [...rows, { label: '', value: '', done: false }]); clearResult() }}>+ Add item</button>

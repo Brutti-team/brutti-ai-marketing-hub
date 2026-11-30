@@ -491,8 +491,8 @@ function AssetLibraryEnhancer() {
           const files = [...(picker.files || [])]
           if (!files.length) return
           for (const file of files) {
-            if (file.size > 8 * 1024 * 1024) {
-              toastMessage(`${file.name} terlalu besar. Maximum 8 MB untuk local staging.`)
+            if (file.size > 50 * 1024 * 1024) {
+              toastMessage(`${file.name} terlalu besar. Maximum 50 MB untuk local staging.`)
               continue
             }
             const id = `local-${Date.now()}-${Math.random().toString(36).slice(2,8)}`

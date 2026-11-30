@@ -33,12 +33,18 @@ import PlannerMonthCalendar from './PlannerMonthCalendar'
 import PlannerChecklist from './PlannerChecklist'
 import { buildPlanObjective, parsePlanObjective } from './lib/plannerNote'
 import { addMonths, dateFromKey, formatMonthTitle, formatTimestamp, greetingForNow, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
+import { formatDisplayDate, formatDisplayDateFromKey, formatDisplayDateTime, formatDisplayTime } from './lib/formatDate'
 import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './lib/metaProductPhoto'
+import { downloadLocalProductEdits } from './lib/exportProductEdits'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
+import { SHOW_GOOGLE_CONNECT, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_DATA, deviceListNeedsSeed, loadGitHubProducts, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
-import { PreferWebpImg } from './lib/PreferWebpImg.jsx'
+import ProductImageGallery, { StoredImageGallery } from './ProductImageGallery'
+import { useGalleryUrls } from './lib/productGallery'
+import ProductPhotoStrip from './ProductPhotoStrip.jsx'
+import { MAX_GALLERY_IMAGES, blobToDataUrl, dataUrlToBlob, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
@@ -47,7 +53,7 @@ import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
 import { contactLinks } from './lib/kolSabah'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
-import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
+import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
 // Hidden for now (Michelle, 24 Nov 2026) because the Meta dashboard replaces them.
@@ -86,7 +92,7 @@ const navigation = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
   { id: 'studio', label: 'Content Studio', icon: 'sparkles' },
   { id: 'planner', label: 'Calendar Planner', icon: 'calendar' },
-  { id: 'marketing-tools', label: 'Marketing Tools', icon: 'box' },
+  { id: 'marketing-tools', label: 'Marketing Tools', icon: 'megaphone' },
   { id: 'brand', label: 'Brand Library', icon: 'brand' },
   { id: 'products', label: 'Product Library', icon: 'box' },
   { id: 'analytics', label: 'Analytics', icon: 'chart' },
@@ -115,6 +121,8 @@ const normalizeProductName = (name = '') => String(name).toLowerCase().replace(/
 // Catalog card names that refer to a differently named library row.
 const catalogNameAliases = {
   [normalizeProductName('BESPOKE RACK')]: normalizeProductName('Bespoke Rack – Open Concept Modular Closet'),
+  [normalizeProductName('AGATANG Display Rack')]: normalizeProductName('Mr Agatang Display Rack'),
+  [normalizeProductName('SULOB Bespoke Shoe Rack')]: normalizeProductName('Sulob Shoe Rack'),
 }
 const canonicalProductKey = (name = '') => {
   const key = normalizeProductName(name)
@@ -135,6 +143,35 @@ const isPostPhoto = (name = '') => (catalogVisualByProduct[name] || catalogVisua
 const localCatalogNames = [...new Set([...productNames, ...Object.keys(catalogVisualByProduct)])]
 const photoOverrideFor = (product) => productPhotoOverride(product, localCatalogNames)
 
+// A photo the user saved in this browser (upload or a confirmed match) must
+// win over the bundled photo override and catalog visual. Otherwise Edit can
+// show the new photo #1 while the product card still shows the old repo file.
+function primaryLibraryPhoto(product, confirmedSrc, matches) {
+  const uploaded = String(product?.imageDataUrl || '').trim()
+  if (uploaded) return { src: uploaded, source: 'saved' }
+  const confirmed = String(confirmedSrc || '').trim()
+  if (confirmed) return { src: confirmed, source: 'saved' }
+  const override = photoOverrideFor(product)
+  if (override) return { src: override.src || '', source: override.source }
+  return productLibraryPhoto(product, catalogVisualFor(product?.name) || String(product?.imageUrl || '').trim(), matches)
+}
+
+function productHasImage(item) {
+  return Boolean(String(item?.imageDataUrl || '').trim() || String(item?.imageUrl || '').trim())
+}
+
+function withOriginalPhoto(item, original) {
+  if (productHasImage(item)) return item
+  const fromOriginal = String(original?.imageDataUrl || original?.imageUrl || '').trim()
+  const fromCatalog = catalogVisualFor(item?.name) || (original ? catalogVisualFor(original.name) : '') || ''
+  const fromOverride = photoOverrideFor(original || item)?.src || ''
+  const src = fromOriginal || fromCatalog || fromOverride
+  if (!src) return item
+  if (String(src).startsWith('data:')) return { ...item, imageDataUrl: src }
+  return { ...item, imageUrl: original?.imageUrl || src }
+}
+
+
 const catalogProductRecords = Object.keys(catalogVisualByProduct).map((name, index) => ({
   id: `CAT-${String(index + 1).padStart(2, '0')}`,
   name,
@@ -144,6 +181,13 @@ const catalogProductRecords = Object.keys(catalogVisualByProduct).map((name, ind
 }))
 
 const stageClass = (value = '') => value.toLowerCase().replaceAll(' ', '-').replaceAll('/', '-')
+
+// True while the list is still empty or only holds the bundled demo rows.
+function deviceListNeedsSeedNow(list, demo) {
+  if (!Array.isArray(list) || !list.length) return true
+  const demoIds = new Set(demo.map((item) => String(item.id)))
+  return list.every((item) => demoIds.has(String(item?.id)))
+}
 
 function useStoredState(key, fallback) {
   const [value, setValue] = useState(() => {
@@ -165,11 +209,13 @@ function useStoredState(key, fallback) {
 function Icon({ name, size = 18 }) {
   const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
   const shapes = {
-    dashboard: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
+    dashboard: <><path d="M4 20h16"/><path d="M6.2 20V14.2"/><path d="M11.2 20V10.2"/><path d="M16.2 20V7.4"/><path d="M5.8 12.2 9.2 8.4 12.4 10.2 19 4.2"/><path d="M16.1 4.6 19.2 3.8 17.8 6.8"/></>,
+    notepad: <><rect x="5.6" y="6.2" width="12.6" height="14.6" rx="1.6"/><path d="M8.15 6.2c0-1.55 2.05-1.55 2.05 0"/><path d="M11 6.2c0-1.55 2.05-1.55 2.05 0"/><path d="M13.85 6.2c0-1.55 2.05-1.55 2.05 0"/><path d="M7.5 8.25h8.8"/><path d="M7.8 11.05h8.2"/><path d="M7.8 13.7h8.2"/><path d="M7.8 16.35h5.6"/><path d="M15 20.4 21.1 14.3"/><path d="M15 20.4l-1.45.4.4-1.45"/></>,
     sparkles: <><path d="m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2L12 3Z"/><path d="m5 14 .8 2.2L8 17l-2.2.8L5 20l-.8-2.2L2 17l2.2-.8L5 14Z"/><path d="m19 13 .8 2.2L22 16l-2.2.8L19 19l-.8-2.2L16 16l2.2-.8L19 13Z"/></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/></>,
     brand: <><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="m8 13 2.5 2.5L16 9"/></>,
     box: <><path d="m21 8-9-5-9 5 9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8M21 8v8l-9 5-9-5V8"/></>,
+    megaphone: <><path d="m3 11 19-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></>,
     image: <><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 15-4.5-4.5L7 20"/></>,
     wand: <><path d="m15 4 5 5L8 21H3v-5L15 4Z"/><path d="m13 6 5 5M6 3v3M4.5 4.5h3M19 16v4M17 18h4"/></>,
     chart: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></>,
@@ -235,10 +281,11 @@ function Sidebar({ page, setPage, open, setOpen, workspaceActive, counts }) {
 }
 
 const mobileNavigation = [
-  { id: 'dashboard', label: 'Home', icon: 'dashboard' },
-  { id: 'studio', label: 'Content', icon: 'sparkles' },
+  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { id: 'studio', label: 'Content', icon: 'notepad' },
   { id: 'planner', label: 'Calendar Planner', icon: 'calendar' },
   { id: 'products', label: 'Product Library', icon: 'box' },
+  { id: 'marketing-tools', label: 'Marketing Tools', icon: 'megaphone' },
 ]
 
 function MobileBottomNavigation({ page, setPage }) {
@@ -266,10 +313,13 @@ function Topbar({ setOpen, workspaceActive }) {
   return (
     <header className="topbar">
       <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="menu" /></button><div className="mobile-logo"><Logo/></div></div>
-      <div className="topbar-status"><PWAInstallControl/><span className={`status-chip topbar-workspace-chip ${workspaceActive ? 'connected' : 'local'}`} hidden><span/>{workspaceActive ? 'Google connected' : 'Local mode'}</span><div className="avatar">MC</div></div>
+      <div className="topbar-status"><PWAInstallControl/><span className={`status-chip topbar-workspace-chip ${workspaceActive ? 'connected' : 'local'}`} hidden><span/>{workspaceActive ? 'Google connected' : 'Local mode'}</span>{SHOW_USER_AVATAR ? <div className="avatar">MC</div> : null}</div>
     </header>
   )
 }
+
+// Product categories offered in the Product Library add/edit kiosk or project form.
+const PRODUCT_CATEGORY_OPTIONS = ['Beds & Bunkbeds', 'Built in Cabinet', 'Displays & Mementos', 'Kiosks', 'Panels', 'Racks & Shelves', 'Reception Counters', 'Setup & Decoration', 'Tables & Kitchen Counters']
 
 function PageHeader({ eyebrow, title, description, actions }) {
   return (
@@ -335,7 +385,7 @@ function Dashboard({ content, plans, navigate, openContent, newContent, workspac
         <section className="panel pipeline-panel">
           <div className="panel-heading"><div><span className="eyebrow">CONTENT WORKFLOW</span><h3>Pipeline at a glance</h3></div><button className="text-button" onClick={() => navigate('studio')}>View library <Icon name="arrow" size={15}/></button></div>
           <div className="pipeline-flow">{stageCounts.map((item, index) => <div className="pipeline-step" key={item.stage}><div><strong>{item.count}</strong><span>{item.stage}</span></div>{index < stageCounts.length - 1 ? <Icon name="chevron" size={15}/> : null}</div>)}</div>
-          <div className="review-queue">{content.slice(0, 3).map((item) => <button key={item.id} onClick={() => openContent(item)}><span className="queue-channel">f</span><span><strong>{item.title}</strong><small>{item.product} · {item.updatedAt}</small></span><StatusPill>{item.stage}</StatusPill><Icon name="chevron"/></button>)}</div>
+          <div className="review-queue">{content.slice(0, 3).map((item) => <button key={item.id} onClick={() => openContent(item)}><span className="queue-channel">f</span><span><strong>{item.title}</strong><small>{item.product} · {formatDisplayDateTime(item.updatedAt)}</small></span><StatusPill>{item.stage}</StatusPill><Icon name="chevron"/></button>)}</div>
         </section>
 
         {SHOW_TODAYS_RECOMMENDATION ? (
@@ -343,16 +393,16 @@ function Dashboard({ content, plans, navigate, openContent, newContent, workspac
           <div className="panel-heading"><div><span className="eyebrow">TODAY'S RECOMMENDATION</span><h3 className="system-copy-hidden">3 content ideas for today</h3></div><button className="text-button" onClick={() => syncDashboardMeta(true)} disabled={syncingMeta}>{syncingMeta ? 'Menyelaras…' : 'Muat semula'} <Icon name="arrow" size={15}/></button></div>
           <p className="settings-copy">Cadangan ini hanya menggunakan data prestasi Meta yang diselaraskan dan boleh terus dibuka dalam Content Studio.</p>
           <div className="recommendation-list">{dashboardIdeas.map((idea, index) => <article className="recommendation-item" key={`${idea.title}-${index}`}><span className="recommend-number">{String(index + 1).padStart(2, '0')}</span><div className="recommendation-item-copy"><strong>{idea.title}</strong><button className="text-button recommendation-view" onClick={() => setSelectedIdea(idea)}>View post <Icon name="chevron" size={14}/></button></div></article>)}</div>
-          <div className="guardrail-note"><Icon name="check"/><p><strong>{dashboardIdeas.length === 3 ? 'Data Meta disahkan' : 'Cadangan menunggu data Meta'}</strong> {dashboardIdeas.length === 3 ? 'Sumber: ' + dashboardIdeas[0].source : 'Sambungkan Meta dan tunggu sekurang-kurangnya satu post-level insight sebenar. Sistem tidak menggunakan fallback template atau KPI rekaan.'}<br/><small>Sync terakhir: {metaInsights?.sourceUpdatedAt ? new Date(metaInsights.sourceUpdatedAt).toLocaleString('ms-MY') : 'Belum ada'} · {metaInsights?.syncedPostCount || ((metaInsights?.facebook?.topPosts?.length || 0) + (metaInsights?.instagram?.topPosts?.length || 0))} post</small></p></div>
+          <div className="guardrail-note"><Icon name="check"/><p><strong>{dashboardIdeas.length === 3 ? 'Data Meta disahkan' : 'Cadangan menunggu data Meta'}</strong> {dashboardIdeas.length === 3 ? 'Sumber: ' + dashboardIdeas[0].source : 'Sambungkan Meta dan tunggu sekurang-kurangnya satu post-level insight sebenar. Sistem tidak menggunakan fallback template atau KPI rekaan.'}<br/><small>Sync terakhir: {metaInsights?.sourceUpdatedAt ? formatDisplayDateTime(metaInsights.sourceUpdatedAt) : 'Belum ada'} · {metaInsights?.syncedPostCount || ((metaInsights?.facebook?.topPosts?.length || 0) + (metaInsights?.instagram?.topPosts?.length || 0))} post</small></p></div>
         </section>
         ) : null}
       </div>
 
-      {SHOW_TODAYS_RECOMMENDATION && selectedIdea ? <div className="idea-overlay" role="dialog" aria-modal="true" aria-label="Full recommendation"><div className="idea-dialog"><div className="idea-dialog-head"><div><span className="eyebrow">FULL POST DIRECTION</span><h3>{selectedIdea.title}</h3></div><button className="icon-button" onClick={() => setSelectedIdea(null)} aria-label="Close"><Icon name="close"/></button></div><p className="system-copy-hidden">{selectedIdea.description}</p><div className="idea-dialog-meta"><p><b>Cadangan jam posting:</b> {selectedIdea.post?.measuredAt ? new Date(selectedIdea.post.measuredAt).toLocaleTimeString('ms-MY', { hour: 'numeric', minute: '2-digit' }) : '12:00 pm'}</p><p><b>Tarikh rujukan:</b> {selectedIdea.post?.measuredAt ? new Date(selectedIdea.post.measuredAt).toLocaleDateString('ms-MY') : 'Tarikh tidak tersedia'}</p><p><b>Platform:</b> {selectedIdea.post?.platform === 'instagram' ? 'Instagram' : 'Facebook'}</p><p><b>Caption penuh:</b></p><p className="idea-caption-full">{selectedIdea.post?.caption || selectedIdea.post?.message || 'Caption penuh belum dipulangkan oleh Meta untuk post ini.'}</p></div><div className="idea-dialog-actions"><button className="button secondary" onClick={() => setSelectedIdea(null)}>Close</button><button className="button primary" onClick={() => { onUseIdea(selectedIdea); setSelectedIdea(null) }}>Open in Content Studio <Icon name="arrow" size={15}/></button></div></div></div> : null}
+      {SHOW_TODAYS_RECOMMENDATION && selectedIdea ? <div className="idea-overlay" role="dialog" aria-modal="true" aria-label="Full recommendation"><div className="idea-dialog"><div className="idea-dialog-head"><div><span className="eyebrow">FULL POST DIRECTION</span><h3>{selectedIdea.title}</h3></div><button className="icon-button" onClick={() => setSelectedIdea(null)} aria-label="Close"><Icon name="close"/></button></div><p className="system-copy-hidden">{selectedIdea.description}</p><div className="idea-dialog-meta"><p><b>Cadangan jam posting:</b> {selectedIdea.post?.measuredAt ? formatDisplayTime(selectedIdea.post.measuredAt) : '12:00 PM'}</p><p><b>Tarikh rujukan:</b> {selectedIdea.post?.measuredAt ? formatDisplayDate(selectedIdea.post.measuredAt) : 'Tarikh tidak tersedia'}</p><p><b>Platform:</b> {selectedIdea.post?.platform === 'instagram' ? 'Instagram' : 'Facebook'}</p><p><b>Caption penuh:</b></p><p className="idea-caption-full">{selectedIdea.post?.caption || selectedIdea.post?.message || 'Caption penuh belum dipulangkan oleh Meta untuk post ini.'}</p></div><div className="idea-dialog-actions"><button className="button secondary" onClick={() => setSelectedIdea(null)}>Close</button><button className="button primary" onClick={() => { onUseIdea(selectedIdea); setSelectedIdea(null) }}>Open in Content Studio <Icon name="arrow" size={15}/></button></div></div></div> : null}
 
       <section className="panel upcoming-panel">
         <div className="panel-heading"><div><span className="eyebrow">UPCOMING</span><h3>Next planned content</h3></div><button className="text-button" onClick={() => navigate('planner')}>Manage planner <Icon name="arrow" size={15}/></button></div>
-        <div className="upcoming-row">{upcoming.length ? upcoming.map((plan) => <article key={plan.id}><time><b>{dateFromKey(plan.date).toLocaleDateString('en-MY', { day:'2-digit' })}</b><span>{dateFromKey(plan.date).toLocaleDateString('en-MY', { month:'short' })}</span></time><div><strong>{plan.title}</strong><small>{plan.type} · {plan.channel}</small></div><StatusPill>{plan.status}</StatusPill></article>) : <p className="settings-copy">No upcoming plans yet. Add one from Campaign Planner.</p>}</div>
+        <div className="upcoming-row">{upcoming.length ? upcoming.map((plan) => <article key={plan.id}><time><b>{formatDisplayDateFromKey(plan.date).slice(0, 5)}</b><span>{formatDisplayDateFromKey(plan.date).slice(6)}</span></time><div><strong>{plan.title}</strong><small>{plan.type} · {plan.channel}</small></div><StatusPill>{plan.status}</StatusPill></article>) : <p className="settings-copy">No upcoming plans yet. Add one from Campaign Planner.</p>}</div>
       </section>
     </div>
   )
@@ -752,13 +802,13 @@ function ContentStudio({ content, deleteContent, generator, setGenerator, output
   const [filter, setFilter] = useState('All')
   const visible = content.filter((item) => (filter === 'All' || item.stage === filter) && `${item.title} ${item.product}`.toLowerCase().includes(query.toLowerCase()))
   return (
-    <div className="page">
+    <div className="page content-studio-page">
       <PageHeader eyebrow={SHOW_STUDIO_EYEBROW ? 'FREE CONTENT ASSIST' : undefined} title="Content Studio" description="Write a Bahasa Malaysia caption for Facebook and Instagram from a product or a topic. No paid AI, and empty fields are not invented." />
       {SHOW_STUDIO_TAB_BAR ? <div className="tab-bar"><button className={`bm-caption-tab ${tab === 'caption' ? 'active' : ''}`} onClick={() => setTab('caption')}><Icon name="sparkles"/>Caption generator</button>{SHOW_LEGACY_STUDIO_TABS ? <><button className={tab === 'generator' ? 'active' : ''} onClick={() => setTab('generator')}><Icon name="sparkles"/>Free Assist</button><button className={tab === 'library' ? 'active' : ''} onClick={() => setTab('library')}><Icon name="file"/>Content Library <em>{content.length}</em></button></> : null}</div> : null}
       {tab === 'caption' || !SHOW_LEGACY_STUDIO_TABS ? <BmCaptionStudio productOptions={productOptions} toast={toast} /> : tab === 'generator' ? <GeneratorForm form={generator} setForm={setGenerator} onGenerate={generate} output={output} onOutputChange={setOutput} saveDraft={saveDraft} workspaceActive={workspaceActive} toast={toast} productOptions={productOptions}/> : (
         <section className="panel content-library">
           <div className="library-toolbar"><div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search content or product…"/></div><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option>{[...pipelineStages, 'Rejected'].map((stage) => <option key={stage}>{stage}</option>)}</select></div>
-          <div className="content-table-wrap"><table className="content-table"><thead><tr><th>Content</th><th>Type</th><th>Rule check</th><th>Stage</th><th>Updated</th><th/></tr></thead><tbody>{visible.map((item) => <tr key={item.id}><td><span className="content-channel">f</span><div><strong>{item.title}</strong><small>{item.product}</small></div></td><td>{item.type}</td><td><StatusPill>{item.aiReview}</StatusPill></td><td><StatusPill>{item.stage}</StatusPill></td><td>{item.updatedAt}</td><td><div className="row-actions"><button onClick={() => openContent(item)} aria-label={`Edit ${item.title}`}><Icon name="edit"/></button><button onClick={() => deleteContent(item.id)} aria-label={`Delete ${item.title}`}><Icon name="trash"/></button></div></td></tr>)}</tbody></table></div>
+          <div className="content-table-wrap"><table className="content-table"><thead><tr><th>Content</th><th>Type</th><th>Rule check</th><th>Stage</th><th>Updated</th><th/></tr></thead><tbody>{visible.map((item) => <tr key={item.id}><td><span className="content-channel">f</span><div><strong>{item.title}</strong><small>{item.product}</small></div></td><td>{item.type}</td><td><StatusPill>{item.aiReview}</StatusPill></td><td><StatusPill>{item.stage}</StatusPill></td><td>{formatDisplayDateTime(item.updatedAt)}</td><td><div className="row-actions"><button onClick={() => openContent(item)} aria-label={`Edit ${item.title}`}><Icon name="edit"/></button><button onClick={() => deleteContent(item.id)} aria-label={`Delete ${item.title}`}><Icon name="trash"/></button></div></td></tr>)}</tbody></table></div>
           {!visible.length ? <div className="empty-list">No content matches this search.</div> : null}
         </section>
       )}
@@ -770,6 +820,10 @@ function ContentStudio({ content, deleteContent, generator, setGenerator, output
 const SHOW_PLANNER_SAVE_TOAST = false
 // Old month grid is kept (hidden, not deleted). Set to true to bring it back instead of the modern calendar.
 const SHOW_CLASSIC_MONTH_GRID = false
+// Eyebrow above the Calendar Planner page title. Hidden (Michelle, 26 Nov 2026) so the h1 matches Marketing Dashboard. Set true to show it again.
+const SHOW_PLANNER_HEADER_EYEBROW = false
+// Today button on the planner month nav. Hidden for now (Michelle, 26 Nov 2026). Set true to show it again.
+const SHOW_PLANNER_TODAY_BUTTON = false
 const MONTH_CELL_LIMIT = 3
 const MONTH_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -783,11 +837,11 @@ function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan }) {
   const moveMonth = (step) => setMonthAnchor((current) => addMonths(current, step))
   return (
     <div className="page planner-month-page">
-      <PageHeader eyebrow="Calendar Planner" title="Calendar Planner" description="Calendar for marketing work: events, important posts and reminders." actions={<button className="button primary" onClick={() => newPlan(today)}><Icon name="plus"/>Add content</button>} />
-      <div className="planner-summary dynamic-planner-summary"><div><strong className="month-title-big">{formatMonthTitle(monthAnchor)}</strong></div><div className="planner-nav"><button className="button secondary small" onClick={() => moveMonth(-1)}>← Previous</button><button className="button secondary small" onClick={() => setMonthAnchor(startOfMonth(new Date()))}>Today</button><button className="button secondary small" onClick={() => moveMonth(1)}>Next →</button></div></div>
+      <PageHeader eyebrow={SHOW_PLANNER_HEADER_EYEBROW ? "Calendar Planner" : undefined} title="Calendar Planner" description="Calendar for marketing work: events, important posts and reminders." actions={<button className="button primary" onClick={() => newPlan(today)}><Icon name="plus"/>Add content</button>} />
+      <div className="planner-summary dynamic-planner-summary"><div><strong className="month-title-big">{formatMonthTitle(monthAnchor)}</strong></div><div className={`planner-nav${SHOW_PLANNER_TODAY_BUTTON ? '' : ' is-pair'}`}><button className="button secondary small" onClick={() => moveMonth(-1)}>← Previous</button>{SHOW_PLANNER_TODAY_BUTTON ? <button className="button secondary small" onClick={() => setMonthAnchor(startOfMonth(new Date()))}>Today</button> : null}<button className="button secondary small" onClick={() => moveMonth(1)}>Next →</button></div></div>
       {!SHOW_CLASSIC_MONTH_GRID ? <PlannerMonthCalendar plans={plans} monthAnchor={monthAnchor} onSavePlan={savePlan} onDeletePlan={deletePlan} onMoreOptions={openPlan}/> : null}
       {SHOW_CLASSIC_MONTH_GRID ? <section className="week-calendar month-calendar">{MONTH_WEEKDAYS.map((name) => <div className="month-weekday" key={`wd-${name}`}>{name}</div>)}{monthDays.map((date) => { const items = plansByDate[date] || []; const day = dateFromKey(date); const outside = !date.startsWith(monthPrefix); const expanded = expandedDay === date; const shown = expanded ? items : items.slice(0, MONTH_CELL_LIMIT); const extra = items.length - shown.length; return <div className={`calendar-day month-day ${date === today ? 'is-today' : ''} ${outside ? 'is-outside' : ''}`} key={date}><div className="calendar-day-head month-day-head"><strong>{day.getDate()}</strong></div><div className="calendar-items month-items">{shown.map((plan) => <button type="button" className={`calendar-item month-item ${stageClass(plan.status)}`} key={plan.id} onClick={() => openPlan(plan)} title={`${plan.title} · ${plan.type} · ${plan.status}`}><i className="month-dot" aria-hidden="true"/><strong data-user-content>{plan.title}</strong></button>)}{extra > 0 ? <button type="button" className="month-more" onClick={() => setExpandedDay(date)}>+{extra} more</button> : null}{expanded && items.length > MONTH_CELL_LIMIT ? <button type="button" className="month-more" onClick={() => setExpandedDay('')}>Show less</button> : null}</div></div>})}</section> : null}
-      <div className="planner-bottom-grid"><section className="panel campaign-section"><div className="panel-heading"><div><span className="eyebrow">SMART CAMPAIGN IDEAS</span><h3>Ready for planning</h3></div></div><div className="campaign-list">{campaignIdeas.map((idea,index) => <article key={idea.title}><span className="campaign-index">{String(index+1).padStart(2,'0')}</span><div><strong>{idea.title}</strong><p>{idea.objective}</p><small>{idea.pillar}</small></div><button className="button secondary small" onClick={() => newPlan(today, idea)}>Plan idea</button></article>)}</div></section><section className="panel plan-list-section"><div className="panel-heading"><div><span className="eyebrow">ALL PLANS</span><h3>{plans.length} total items</h3></div></div><div className="compact-plan-list">{[...plans].sort((a,b) => a.date.localeCompare(b.date)).map((plan) => <div key={plan.id}><button onClick={() => openPlan(plan)}><time>{dateFromKey(plan.date).toLocaleDateString('en-MY',{day:'2-digit',month:'short'})}</time><span><strong>{plan.title}</strong><small>{plan.type}</small></span><StatusPill>{plan.status}</StatusPill></button><button className="delete-plan" onClick={() => deletePlan(plan.id)} aria-label={`Delete ${plan.title}`}><Icon name="trash" size={15}/></button></div>)}</div></section></div>
+      <div className="planner-bottom-grid"><section className="panel campaign-section"><div className="panel-heading"><div><span className="eyebrow">SMART CAMPAIGN IDEAS</span><h3>Ready for planning</h3></div></div><div className="campaign-list">{campaignIdeas.map((idea,index) => <article key={idea.title}><span className="campaign-index">{String(index+1).padStart(2,'0')}</span><div><strong>{idea.title}</strong><p>{idea.objective}</p><small>{idea.pillar}</small></div><button className="button secondary small" onClick={() => newPlan(today, idea)}>Plan idea</button></article>)}</div></section><section className="panel plan-list-section"><div className="panel-heading"><div><span className="eyebrow">ALL PLANS</span><h3>{plans.length} total items</h3></div></div><div className="compact-plan-list">{[...plans].sort((a,b) => a.date.localeCompare(b.date)).map((plan) => <div key={plan.id}><button onClick={() => openPlan(plan)}><time>{formatDisplayDateFromKey(plan.date)}</time><span><strong>{plan.title}</strong><small>{plan.type}</small></span><StatusPill>{plan.status}</StatusPill></button><button className="delete-plan" onClick={() => deletePlan(plan.id)} aria-label={`Delete ${plan.title}`}><Icon name="trash" size={15}/></button></div>)}</div></section></div>
     </div>
   )
 }
@@ -799,15 +853,26 @@ function KolContactLine({ item }) {
   return <small className="mt-kol-contacts">{links.map(([field, label]) => <a key={field} href={item[field]} target="_blank" rel="noreferrer">{label}</a>)}{item.phone ? <a href={`tel:${item.phone.replace(/[^\d+]/g, '')}`}>{item.phone}</a> : null}</small>
 }
 
-// KOL campaign image: shrink in the browser (longest side 1280px, JPEG) so it stays under the 1.2 MB upload limit.
+// Uploads: accept originals up to 30 MB, then shrink in the browser so the stored
+// data URL stays under the 1.2 MB Apps Script / browser-storage cap. Apps Script is unchanged.
+const UPLOAD_ORIGINAL_MAX_BYTES = 30 * 1024 * 1024
+const STORED_IMAGE_MAX_BYTES = 1200000
 const KOL_IMAGE_MAX_SIDE = 1280
-const KOL_IMAGE_MAX_BYTES = 1200000
+const PRODUCT_IMAGE_MAX_SIDE = 1920
 const dataUrlBytes = (dataUrl) => Math.ceil(((dataUrl.split(',')[1] || '').length * 3) / 4)
-async function shrinkKolImage(file) {
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('This image could not be read.'))
+    reader.readAsDataURL(file)
+  })
+}
+async function shrinkImageToJpeg(file, maxSide) {
   const objectUrl = URL.createObjectURL(file)
   try {
     const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('This image could not be read.')); img.src = objectUrl })
-    const scale = Math.min(1, KOL_IMAGE_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight))
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
@@ -817,13 +882,38 @@ async function shrinkKolImage(file) {
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     for (const quality of [0.82, 0.7, 0.55]) {
       const dataUrl = canvas.toDataURL('image/jpeg', quality)
-      if (dataUrlBytes(dataUrl) <= KOL_IMAGE_MAX_BYTES) return dataUrl
+      if (dataUrlBytes(dataUrl) <= STORED_IMAGE_MAX_BYTES) return dataUrl
     }
     throw new Error('Image is still larger than 1.2 MB after shrinking.')
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
 }
+async function shrinkKolImage(file) {
+  return shrinkImageToJpeg(file, KOL_IMAGE_MAX_SIDE)
+}
+// Keep a small original as-is so GIF animation and PNG transparency are preserved.
+// Larger photos are resized to JPEG so they still fit the 1.2 MB stored cap.
+async function prepareProductImage(file) {
+  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
+  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+  if (file.size <= STORED_IMAGE_MAX_BYTES) return { dataUrl: await readFileAsDataUrl(file), name: file.name }
+  const dataUrl = await shrinkImageToJpeg(file, PRODUCT_IMAGE_MAX_SIDE)
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'image'
+  return { dataUrl, name: `${baseName}.jpg` }
+}
+
+async function prepareExtraImage(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
+  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
+  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+  const dataUrl = file.type === 'image/jpeg' && file.size <= STORED_IMAGE_MAX_BYTES
+    ? await readFileAsDataUrl(file)
+    : await shrinkImageToJpeg(file, maxSide)
+  const base = String(file.name || 'image').replace(/\.[^.]+$/, '') || 'image'
+  const blob = dataUrlToBlob(dataUrl)
+  return { dataUrl, blob, name: `${base}.jpg` }
+}
+
 // Browsers block opening data: URLs directly in a new tab, so open those as a blob.
 function openKolImage(event, url) {
   if (!/^data:/i.test(url)) return
@@ -845,27 +935,80 @@ function MarketingTools({ workspaceActive, toast }) {
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
   const pickImage = async (event) => {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (!file) return
-    if (!file.type.startsWith('image/')) { setImageError('Pilih fail gambar (PNG, JPG, WEBP atau GIF).'); return }
+    if (!files.length) return
+    const current = draft || {}
+    const extras = normalizeExtraImageIds(current.extraImageIds)
+    const hasPrimary = Boolean(current.imageDataUrl || current.imageUrl)
+    const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length)
+    if (room <= 0) { setImageError('You can add up to 6 images.'); return }
+    const picked = files.slice(0, room)
     setImageBusy(true)
     try {
-      const dataUrl = await shrinkKolImage(file)
-      const baseName = file.name.replace(/\.[^.]+$/, '') || 'kol'
-      setDraft((current) => (current ? { ...current, imageDataUrl: dataUrl, imageName: `${baseName}.jpg`, removeImage: false } : current))
-      setImageError('')
+      let imageDataUrl = current.imageDataUrl || ''
+      let imageName = current.imageName || ''
+      let imageUrl = current.imageUrl || ''
+      let removeImage = current.removeImage
+      const nextExtras = [...extras]
+      for (const file of picked) {
+        if (!file.type.startsWith('image/')) throw new Error('Pilih fail gambar (PNG, JPG, WEBP atau GIF).')
+        if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+        if (!imageDataUrl && !imageUrl) {
+          const dataUrl = await shrinkKolImage(file)
+          const baseName = file.name.replace(/\.[^.]+$/, '') || 'kol'
+          imageDataUrl = dataUrl
+          imageName = `${baseName}.jpg`
+          removeImage = false
+        } else {
+          const prepared = await prepareExtraImage(file, KOL_IMAGE_MAX_SIDE)
+          nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
+        }
+      }
+      setDraft((item) => (item ? { ...item, imageDataUrl, imageName, imageUrl, removeImage, extraImageIds: nextExtras } : item))
+      setImageError(files.length > room ? 'You can add up to 6 images.' : '')
     } catch (error) { setImageError(error.message || 'This image could not be used.') }
     finally { setImageBusy(false) }
   }
-  const dropImage = () => setDraft((current) => ({ ...current, imageDataUrl: '', imageName: '', removeImage: Boolean(current.imageUrl || current.imageFileId), imageUrl: '' }))
+  const removeKolAt = async (index) => {
+    const current = draft
+    if (!current) return
+    const extras = normalizeExtraImageIds(current.extraImageIds)
+    if (index <= 0) {
+      if (extras[0]) {
+        const rec = await getGalleryImage(extras[0].id)
+        if (rec?.blob) {
+          const dataUrl = await blobToDataUrl(rec.blob)
+          await deleteGalleryImage(extras[0].id)
+          setDraft((item) => (item ? { ...item, imageDataUrl: dataUrl, imageName: extras[0].name, imageUrl: '', removeImage: false, extraImageIds: extras.slice(1) } : item))
+          return
+        }
+      }
+      setDraft((item) => (item ? { ...item, imageDataUrl: '', imageName: '', imageUrl: '', removeImage: true, extraImageIds: extras } : item))
+      return
+    }
+    const removed = extras[index - 1]
+    if (removed) await deleteGalleryImage(removed.id)
+    setDraft((item) => (item ? { ...item, extraImageIds: extras.filter((_, i) => i !== index - 1) } : item))
+  }
   const [notesMode, setNotesMode] = useState('text')
-  const openDraft = (value) => { setImageError(''); setNotesMode(value.tool === 'KOL' && value.imageUrl ? 'image' : 'text'); setDraft(value) }
+  const openDraft = (value) => {
+    const extras = normalizeExtraImageIds(value.extraImageIds)
+    setImageError('')
+    setNotesMode(value.tool === 'KOL' && (value.imageUrl || value.imageDataUrl || extras.length) ? 'image' : 'text')
+    setDraft({ ...value, extraImageIds: extras })
+  }
   const startKolCampaign = (kol) => openDraft({ ...blankMarketingCampaign(), tool: 'KOL', name: `KOL: ${kol.name}`, tiktok: kol.tiktok || '', instagram: kol.instagram || '', facebook: kol.facebook || '', youtube: kol.youtube || '', phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '' })
   useEffect(() => {
     let cancelled = false
     setLocalCount(loadMarketingCampaigns().length)
-    if (!workspaceActive) { setCampaigns(loadMarketingCampaigns()); return undefined }
+    if (!workspaceActive) {
+      setCampaigns(loadMarketingCampaigns())
+      if (!USE_GITHUB_DATA) return undefined
+      let stopped = false
+      seedMarketingCampaignsFromGitHub().then((list) => { if (!stopped && list) { setCampaigns(list); setLocalCount(list.length) } }).catch(() => { /* keep device list */ })
+      return () => { stopped = true }
+    }
     setBusy(true)
     loadRemoteMarketingCampaigns().then((list) => { if (!cancelled) setCampaigns(list) }).catch((error) => toast?.(error.message || 'Could not load Marketing Tools from Google Sheet.')).finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
@@ -893,7 +1036,7 @@ function MarketingTools({ workspaceActive, toast }) {
   }
   const moveToSheet = () => run(async () => { const list = await moveLocalCampaignsToSheet(); setLocalCount(0); return list }, 'Local campaigns moved to Google Sheet.')
   return (
-    <div className="page marketing-tools-page" data-user-content>
+    <div className="page marketing-tools-page">
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
       <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => setView('campaigns')}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => setView('kol-sabah')}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => openDraft(blankMarketingCampaign())}><Icon name="plus"/>Add campaign</button></div>
@@ -902,7 +1045,7 @@ function MarketingTools({ workspaceActive, toast }) {
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (
           <div className="mt-poster-grid">
-            {visible.map((item) => <button type="button" key={item.id} className="mt-poster-card" onClick={() => openDraft(item)} aria-label={`Buka ${item.name}`}>{item.imageUrl ? <img src={item.imageUrl} alt={item.name} loading="lazy"/> : <span className="mt-poster-empty">Tiada poster</span>}<strong>{item.name}</strong></button>)}
+            {visible.map((item) => <button type="button" key={item.id} className="mt-poster-card" onClick={() => openDraft(item)} aria-label={`Buka ${item.name}`}>{item.imageUrl || (item.extraImageIds || []).length ? <StoredImageGallery primarySrc={item.imageUrl} extraImageIds={item.extraImageIds} primaryName={item.imageName} alt={item.name} /> : <span className="mt-poster-empty">Tiada poster</span>}<strong data-user-content>{item.name}</strong></button>)}
           </div>
         )}
       </section>
@@ -910,7 +1053,7 @@ function MarketingTools({ workspaceActive, toast }) {
       {draft ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
           <form className="modal plan-modal" onSubmit={save}>
-            <div className="modal-head"><div><span className="eyebrow">MARKETING TOOLS</span><h2>{draft.id ? 'Edit campaign' : 'Add campaign'}</h2></div><button type="button" className="icon-button" onClick={() => setDraft(null)}><Icon name="close"/></button></div>
+            <div className="modal-head"><div>{SHOW_MT_FORM_EYEBROW ? <span className="eyebrow">MARKETING TOOLS</span> : null}<h2>{draft.id ? 'Edit campaign' : 'Add campaign'}</h2></div><button type="button" className="icon-button" onClick={() => setDraft(null)}><Icon name="close"/></button></div>
             <label>Campaign name<input required value={draft.name} onChange={update('name')} placeholder="e.g. Kota Kinabalu roadside billboard"/></label>
             <div className="two-fields"><label>Tool<select value={draft.tool} onChange={update('tool')}>{MARKETING_TOOLS.map((tool) => <option key={tool}>{tool}</option>)}</select></label><label>Brand<input value={draft.brand} onChange={update('brand')}/></label></div>
             {draft.tool === 'KOL' ? null : <label>Location / Platform<input value={draft.location} onChange={update('location')} placeholder="e.g. Jalan Tuaran / Instagram"/></label>}
@@ -920,8 +1063,8 @@ function MarketingTools({ workspaceActive, toast }) {
               <div className="two-fields">{KOL_CONTACT_FIELDS.slice(0, 2).map(([field, label]) => <label key={field}>{label} (optional)<input type="url" value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
               <div className="two-fields">{KOL_CONTACT_FIELDS.slice(2).map(([field, label]) => <label key={field}>{label} (optional)<input type="url" value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
             </>) : (<>
-              <div className="two-fields"><label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label><label>Status<select value={draft.status} onChange={update('status')}>{MARKETING_TOOL_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label></div>
-              <label>Cost note<input type="text" value={draft.costNote || ''} onChange={update('costNote')} placeholder="e.g. Barter: 1 Sukod Desk, no cash"/></label>
+              {SHOW_MT_STATUS_FIELD || SHOW_MT_COST_NUMBER ? <div className="two-fields">{SHOW_MT_COST_NUMBER ? <label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label> : null}{SHOW_MT_STATUS_FIELD ? <label>Status<select value={draft.status} onChange={update('status')}>{MARKETING_TOOL_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label> : null}</div> : null}
+              <label>Kos (RM)<input type="text" value={draft.costNote || ''} onChange={update('costNote')} placeholder="e.g. 500 / Barter: 1 Sukod Desk"/></label>
             </>)}
             {draft.tool === 'KOL' ? (
               <div className="mt-notes-field">
@@ -933,11 +1076,19 @@ function MarketingTools({ workspaceActive, toast }) {
                   </div>
                 </div>
                 {notesMode === 'text' ? <textarea id="mt-notes-input" className="mt-notes-box" rows={3} value={draft.notes} onChange={update('notes')}/> : (
-                  draft.imageDataUrl || draft.imageUrl ? (
-                    <div className="mt-notes-box mt-notes-image"><KolImageThumb className="mt-kol-thumb large" url={draft.imageDataUrl || draft.imageUrl} alt="Pratonton gambar KOL"/><small>{draft.imageName || 'Gambar disimpan'}</small><button type="button" className="button secondary small" onClick={dropImage}>Buang gambar</button></div>
-                  ) : (
-                    <label className="mt-notes-box mt-notes-drop">{imageBusy ? 'Mengecilkan gambar…' : 'Klik untuk pilih gambar'}<input type="file" accept="image/*" onChange={pickImage} disabled={imageBusy}/></label>
-                  )
+                  <div className="mt-notes-box mt-notes-image">
+                    <ProductPhotoStrip
+                      primarySrc={draft.imageDataUrl || draft.imageUrl || ''}
+                      primaryName={draft.imageName || ''}
+                      extraImageIds={draft.extraImageIds}
+                      onAddFiles={pickImage}
+                      onRemoveAt={removeKolAt}
+                      onDownload={(item) => downloadProductPhoto(item.src, { name: draft.name || item.name || 'KOL' })}
+                      busy={imageBusy}
+                      error=""
+                      helper="You can add up to 6 images."
+                    />
+                  </div>
                 )}
                 {imageError ? <small className="mt-kol-image-error">{imageError}</small> : null}
               </div>
@@ -972,10 +1123,10 @@ function BrandLibrary() {
 }
 
 
-function productDownloadFilename(product) {
+function productDownloadFilename(product, index = 0) {
   const raw = String(product?.name || product?.id || 'Product').trim() || 'Product'
   const safe = raw.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Product'
-  return `${safe}.jpg`
+  return index > 0 ? `${safe}-${index + 1}.jpg` : `${safe}.jpg`
 }
 
 function readVisualPhotoSrc(root) {
@@ -986,8 +1137,8 @@ function readVisualPhotoSrc(root) {
   return img ? (img.currentSrc || img.src) : ''
 }
 
-async function downloadProductPhoto(url, product) {
-  const filename = productDownloadFilename(product)
+async function downloadProductPhoto(url, product, index = 0) {
+  const filename = productDownloadFilename(product, index)
   try {
     const image = await new Promise((resolve, reject) => {
       const img = new Image()
@@ -1021,8 +1172,8 @@ async function downloadProductPhoto(url, product) {
 
 function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cover' }) {
   const [hiddenMetaUrl, setHiddenMetaUrl] = useState('')
-  const override = photoOverrideFor(product)
-  const photo = override ? { src: override.src, source: override.source } : productLibraryPhoto(product, savedImage, matches)
+  const photo = primaryLibraryPhoto(product, savedImage, matches)
+  const override = photo.source === 'override' ? photoOverrideFor(product) : null
   const metaBlocked = photo.source === 'meta' && photo.src === hiddenMetaUrl
   const image = metaBlocked ? '' : photo.src
   const usingMeta = !metaBlocked && photo.source === 'meta'
@@ -1030,15 +1181,40 @@ function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cove
     ? (product.sourceStatus || 'Verified source')
     : usingMeta
       ? (photo.platform === 'instagram' ? 'Instagram post photo' : 'Facebook post photo')
+      : photo.source === 'saved' ? 'Photo confirmed'
       : (override ? 'Product photo · confirmed' : isPostPhoto(product.name) ? 'Facebook post photo' : catalogVisualFor(product.name) ? 'Catalog visual · confirmed' : 'Photo confirmed')
   const contain = fit === 'contain'
+  const { extras, urls } = useGalleryUrls(product?.extraImageIds)
+  const sources = []
+  if (image) sources.push({ src: image, name: product?.imageName || '', id: 'primary' })
+  for (const item of extras) {
+    const src = urls?.[item.id]
+    if (src) sources.push({ src, name: item.name || '', id: item.id })
+  }
   return (
-    <div className={`product-visual visual-${index % 5}${contain ? ' product-visual-contain' : ''}`}>
-      {image ? <PreferWebpImg src={image} product={product} alt={product.name} style={contain ? { width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '65vh', objectFit: 'contain' } : { width: '100%', height: '100%', objectFit: 'cover' }} referrerPolicy={usingMeta ? 'no-referrer' : undefined} onError={usingMeta ? () => setHiddenMetaUrl(photo.src) : undefined} /> : <div className="furniture-shape"><span/><span/><span/></div>}
-      <span className="photo-status">{status}</span>
+    <div className={`product-visual visual-${index % 5}${contain ? ' product-visual-contain' : ''}${sources.length ? ' has-real-product-image' : ''}`}>
+      {sources.length ? (
+        <ProductImageGallery
+          sources={sources}
+          alt={product.name}
+          product={product}
+          fit={contain ? 'contain' : 'cover'}
+          referrerPolicy={usingMeta ? 'no-referrer' : undefined}
+          onImageError={usingMeta ? () => setHiddenMetaUrl(photo.src) : undefined}
+        />
+      ) : <div className="furniture-shape"><span/><span/><span/></div>}
+      {SHOW_PRODUCT_PHOTO_BADGE ? <span className="photo-status">{status}</span> : null}
     </div>
   )
 }
+
+// Round MC avatar in the top bar. Hidden (Michelle, 26 Nov 2026). It is only a label with no click action. Set true to show it again.
+const SHOW_USER_AVATAR = false
+
+// Edit button next to View full picture / Download in the Product Library detail view (Michelle, 26 Nov 2026).
+const SHOW_PRODUCT_EDIT_BUTTON = true
+// Location field on the Edit product form (placeholder "e.g. Kota Kinabalu"). Hidden (Michelle, 26 Nov 2026). Set true to show it again. Existing saved location values are kept.
+const SHOW_PRODUCT_EDIT_LOCATION = false
 
 // Hidden for now (Michelle, Oct 2026). Set to true to bring the Meta image matching card back.
 const SHOW_META_IMAGE_MATCHING = false
@@ -1046,20 +1222,24 @@ const SHOW_META_IMAGE_MATCHING = false
 // Hidden after the 20 Nov 2026 Product Library wipe. Set to true only after the Apps Script upsert fix is deployed.
 const SHOW_SYNC_NOTION_PRODUCTS = false
 
-function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, toast }) {
+function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, onDeleteProduct, onExportEdits, deletedProductIds = [], toast }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [showReferenceForm, setShowReferenceForm] = useState(false)
-  const [reference, setReference] = useState({ id: '', name: '', category: 'Kiosk / Project', location: '', notes: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '' })
+  const [reference, setReference] = useState({ id: '', name: '', category: PRODUCT_CATEGORY_OPTIONS[0], location: '', notes: '', material: '', dimensions: '', price: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '', removeImage: false, extraImageIds: [] })
   const [imageError, setImageError] = useState('')
+  const [imageBusy, setImageBusy] = useState(false)
   const [savingReference, setSavingReference] = useState(false)
   const [imageSuggestions, setImageSuggestions] = useState([])
   const [loadingSuggestions, setLoadingSuggestions] = useState(false)
   const [confirmedImages, setConfirmedImages] = useState({})
   const [metaPosts, setMetaPosts] = useState([])
   const [selected, setSelected] = useState(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  useEffect(() => { setDetailsOpen(false) }, [selected])
   useEffect(() => {
-    if (!workspaceActive) {
+    if (!workspaceActive && !USE_GITHUB_DATA) {
       setMetaPosts([])
       return undefined
     }
@@ -1081,8 +1261,9 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const confirmImage = async (productId, postId) => {
     try { const result = await confirmProductImageMatch(productId, postId); setConfirmedImages((current) => ({ ...current, [productId]: result.imageUrl })); toast('Padanan disahkan dan disimpan ke Product Library.') } catch (error) { toast(error.message) }
   }
-  const categories = ['All', ...Array.from(new Set(productData.map((product) => product.category).filter(Boolean))).sort((a, b) => a.localeCompare(b))]
-  const allProductsWithCatalog = useMemo(() => [...productData, ...catalogProductRecords.filter((catalog) => !productData.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name))).filter((catalog, index, list) => list.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)], [productData])
+  const categories = ['All', ...PRODUCT_CATEGORY_OPTIONS]
+  const hiddenProductIds = useMemo(() => new Set((deletedProductIds || []).map((id) => String(id))), [deletedProductIds])
+  const allProductsWithCatalog = useMemo(() => [...productData, ...catalogProductRecords.filter((catalog) => !productData.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, list) => list.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)].filter((product) => !hiddenProductIds.has(String(product.id))), [productData, hiddenProductIds])
   const metaPhotos = useMemo(() => matchProductPhotos(allProductsWithCatalog, metaPosts), [allProductsWithCatalog, metaPosts])
   const strictSuggestions = useMemo(() => imageSuggestions.flatMap((item) => {
     const product = allProductsWithCatalog.find((entry) => String(entry.id) === String(item.productId))
@@ -1099,48 +1280,109 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     })
     return candidate ? [{ ...item, candidates: [candidate] }] : []
   }), [imageSuggestions, allProductsWithCatalog])
-  const visible = allProductsWithCatalog.filter((product) => (category === 'All' || product.category === category) && `${product.name} ${product.category} ${product.price || ''} ${product.material || ''}`.toLowerCase().includes(query.toLowerCase()))
+  const visible = allProductsWithCatalog.filter((product) => (category === 'All' || product.category === category) && `${product.name} ${product.category} ${product.price || ''} ${product.material || ''} ${product.id || ''}`.toLowerCase().includes(query.toLowerCase())).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
 
-  const blankReference = () => ({ id: '', name: '', category: 'Kiosk / Project', location: '', notes: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '' })
+  const blankReference = () => ({ id: '', name: '', category: PRODUCT_CATEGORY_OPTIONS[0], location: '', notes: '', material: '', dimensions: '', price: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '', removeImage: false, extraImageIds: [] })
   const closeReferenceForm = () => {
     setReference(blankReference())
     setImageError('')
     setShowReferenceForm(false)
+    setConfirmDelete(false)
+  }
+  const confirmDeleteProduct = () => {
+    const id = reference.id || reference.baseProduct?.id
+    if (!id) { setConfirmDelete(false); return }
+    onDeleteProduct?.({ id, name: reference.name })
+    setSelected(null)
+    closeReferenceForm()
   }
   const editReference = (product) => {
     setReference({
       id: product.id || '',
       name: product.name || '',
-      category: product.category || 'Kiosk / Project',
-      location: product.dimensions || '',
-      notes: product.material || '',
+      category: product.category || PRODUCT_CATEGORY_OPTIONS[0],
+      location: product.location || '',
+      notes: product.notes || '',
+      material: product.material || '',
+      dimensions: product.dimensions || '',
+      price: product.price || '',
       imageDataUrl: '',
       imageName: product.imageName || '',
-      existingImageUrl: product.imageDataUrl || '',
+      existingImageUrl: product.imageDataUrl || product.imageUrl || catalogVisualFor(product.name) || photoOverrideFor(product)?.src || '',
       driveFileId: product.driveFileId || '',
       driveUrl: product.driveUrl || '',
+      removeImage: false,
+      extraImageIds: normalizeExtraImageIds(product.extraImageIds),
       isRemoteReference: Boolean(product.isRemoteReference),
+      // Set when an existing library product (not a saved reference) is being edited: the save keeps its ID and other fields.
+      baseProduct: product.isReference ? null : product,
     })
     setImageError('')
     setShowReferenceForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-  const handleImage = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (!file.type.startsWith('image/') || file.size > 1200000) {
-      setImageError('Use an image file up to 1.2 MB.')
-      event.target.value = ''
+  // Form "Edit" button: type the name of a product that already exists and press Edit to load it for editing.
+  const loadExistingByName = () => {
+    const typed = canonicalProductKey(reference.name || '')
+    const match = typed ? allProductsWithCatalog.find((product) => canonicalProductKey(product.name) === typed) : null
+    if (match) editReference(match)
+    else toast(typed ? 'Product not found. Type the exact product name, or open the product and press Edit.' : 'Type the product name first, or open a product and press Edit.')
+  }
+  const handleImage = async (event) => {
+    const files = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (!files.length) return
+    const extras = normalizeExtraImageIds(reference.extraImageIds)
+    const hasPrimary = Boolean(reference.imageDataUrl || reference.existingImageUrl)
+    const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length)
+    if (room <= 0) { setImageError('You can add up to 6 images.'); return }
+    const picked = files.slice(0, room)
+    setImageBusy(true)
+    setImageError('')
+    try {
+      let imageDataUrl = reference.imageDataUrl
+      let imageName = reference.imageName
+      let existingImageUrl = reference.existingImageUrl
+      let removeImage = reference.removeImage
+      const nextExtras = [...extras]
+      for (const file of picked) {
+        if (!imageDataUrl && !existingImageUrl) {
+          const prepared = await prepareProductImage(file)
+          imageDataUrl = prepared.dataUrl
+          imageName = prepared.name
+          removeImage = false
+        } else {
+          const prepared = await prepareExtraImage(file)
+          nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
+        }
+      }
+      setReference((current) => ({ ...current, imageDataUrl, imageName, existingImageUrl, removeImage, extraImageIds: nextExtras }))
+      setImageError(files.length > room ? 'You can add up to 6 images.' : '')
+    } catch (error) {
+      setImageError(error.message || 'This image could not be used.')
+    } finally {
+      setImageBusy(false)
+    }
+  }
+  const removeProductPhotoAt = async (index) => {
+    const extras = normalizeExtraImageIds(reference.extraImageIds)
+    if (index <= 0) {
+      if (extras[0]) {
+        const rec = await getGalleryImage(extras[0].id)
+        if (rec?.blob) {
+          const dataUrl = await blobToDataUrl(rec.blob)
+          await deleteGalleryImage(extras[0].id)
+          setReference((current) => ({ ...current, imageDataUrl: dataUrl, imageName: extras[0].name, existingImageUrl: '', removeImage: false, extraImageIds: extras.slice(1) }))
+          return
+        }
+      }
+      setReference((current) => ({ ...current, imageDataUrl: '', imageName: '', existingImageUrl: '', removeImage: true, extraImageIds: extras }))
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setReference((current) => ({ ...current, imageDataUrl: String(reader.result || ''), imageName: file.name }))
-      setImageError('')
-    }
-    reader.readAsDataURL(file)
+    const removed = extras[index - 1]
+    if (removed) await deleteGalleryImage(removed.id)
+    setReference((current) => ({ ...current, extraImageIds: extras.filter((_, i) => i !== index - 1) }))
   }
-  const removeImage = () => setReference((current) => ({ ...current, imageDataUrl: '', imageName: '', existingImageUrl: '' }))
 
   const saveReference = async (event) => {
     event.preventDefault()
@@ -1153,12 +1395,18 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         category: reference.category,
         location: reference.location.trim(),
         notes: reference.notes.trim(),
+        material: (reference.material || '').trim(),
+        dimensions: (reference.dimensions || '').trim(),
+        price: (reference.price || '').trim(),
         imageDataUrl: reference.imageDataUrl,
         imageName: reference.imageName,
+        existingImageUrl: reference.existingImageUrl,
         driveFileId: reference.driveFileId,
         driveUrl: reference.driveUrl,
-        removeImage: Boolean(reference.driveFileId && !reference.imageDataUrl && !reference.existingImageUrl),
+        removeImage: Boolean(reference.removeImage),
+        extraImageIds: normalizeExtraImageIds(reference.extraImageIds),
         isRemoteReference: reference.isRemoteReference,
+        baseProduct: reference.baseProduct || null,
       })
       closeReferenceForm()
     } finally {
@@ -1171,7 +1419,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     return true
   }
 
-  const selectedImage = selected ? (confirmedImages[selected.id] || catalogVisualFor(selected.name) || selected.imageDataUrl || selected.imageUrl) : ''
+  const selectedImage = selected ? (selected.imageDataUrl || confirmedImages[selected.id] || '') : ''
   const selectedIndex = selected ? Math.max(0, visible.findIndex((product) => (product.id || product.name) === (selected.id || selected.name))) : 0
   const modalVisualRef = useRef(null)
   const [modalPhotoSrc, setModalPhotoSrc] = useState('')
@@ -1211,19 +1459,38 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   }, [lightboxSrc])
 
   return (
-    <div className="page">
-      <PageHeader eyebrow="VERIFIED PRODUCT SOURCE" title="Product Library" description="Use verified product details from BRUTTI sources. Notion sync can load the full product table through the secured backend." actions={<div className="page-actions"><span className="source-count">{productData.length} loaded</span>{SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}<button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add kiosk / project</button></div>} />
-      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}><div className="panel-heading"><div><span className="eyebrow">FUTURE REFERENCE</span><h3>{reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div><form onSubmit={saveReference}><div className="two-fields"><label>Project / kiosk name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. SK Kiosk – Rail Station event"/></label><label>Reference type<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}><option>Kiosk / Project</option><option>Custom Furniture</option><option>Event Setup</option><option>Past Installation</option></select></label></div><div className="two-fields"><label>Location / client (optional)<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label><label>Notes / posting direction<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><label>Reference image (optional)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImage}/></label>{imageError ? <p className="settings-copy" style={{ color: '#a44', marginTop: 8 }}>{imageError}</p> : null}{reference.imageDataUrl || reference.existingImageUrl ? <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10 }}><img src={reference.imageDataUrl || reference.existingImageUrl} alt="Reference preview" style={{ width: 84, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }}/><small>{reference.imageName || 'Saved reference image'}</small><button className="button secondary small" type="button" onClick={removeImage}>Remove image</button></div> : null}<div className="modal-actions"><span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : 'Connect Google Workspace to save a shared team reference.'}</span><div><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button primary" disabled={savingReference} type="submit">{savingReference ? 'Saving…' : reference.id ? 'Save changes' : 'Save reference'}</button></div></div></form></section> : null}
+    <div className="page product-library-page">
+      <PageHeader eyebrow={SHOW_PRODUCT_LIBRARY_LABELS ? 'VERIFIED PRODUCT SOURCE' : undefined} title="Product Library" description="Use verified product details from BRUTTI sources. Notion sync can load the full product table through the secured backend." />
+      <div className="product-library-top">
+        <div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products, category or price…"/></div>
+        <select className="category-list" aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+        <span className="source-count">{productData.length} loaded</span>
+        <button className="button secondary small" type="button" onClick={onExportEdits}>Export edits</button>
+        {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
+        <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
+      </div>
+      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{(PRODUCT_CATEGORY_OPTIONS.includes(reference.category) || !reference.category ? PRODUCT_CATEGORY_OPTIONS : [reference.category, ...PRODUCT_CATEGORY_OPTIONS]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<input value={reference.price} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))}/></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><span className="field-label">Image</span><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
+      {confirmDelete ? (
+        <div className="idea-overlay product-delete-overlay" role="dialog" aria-modal="true" aria-labelledby="product-delete-title" onClick={() => setConfirmDelete(false)}>
+          <div className="modal plan-modal product-delete-dialog" onClick={(event) => event.stopPropagation()}>
+            <h2 id="product-delete-title">Delete this product?</h2>
+            <div className="modal-actions product-ref-buttons">
+              <button type="button" className="button secondary" onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <button type="button" className="button danger-subtle" onClick={confirmDeleteProduct}>Delete</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
-      <div className="product-browse"><div className="library-toolbar product-toolbar"><div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products, category or price…"/></div><select className="category-list" aria-label="Filter by category" size={Math.min(categories.length, 10)} value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((value) => <option key={value} value={value}>{value}</option>)}</select></div><div className="product-browse-main">
-      <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p>
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = confirmedImages[product.id] || catalogVisualFor(product.name) || product.imageDataUrl || product.imageUrl; return <article className="product-card" key={product.id || product.name} data-photo-override={photoOverrideFor(product) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article> })}</div>
+      <div className="product-browse">
+      {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <article className="product-card" key={product.id || product.name} data-photo-override={photoOverrideFor(product) && !product.imageDataUrl ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={photoOverrideFor(selected) ? '1' : undefined}>
-            <div className="modal-head"><div><span className="eyebrow">PRODUCT LIBRARY</span><h2>{selected.name}</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={() => setSelected(null)}>✕</button></div>
-            <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc ? <div className="product-photo-actions"><button type="button" className="button secondary small" onClick={() => setLightboxSrc(modalPhotoSrc)}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected)}>Download</button></div> : null}</div>
-            <div className="product-modal-body"><div><span>{selected.id} · {selected.category || 'Uncategorised'}</span></div><p>{selected.price ? <><strong>{selected.price}</strong><br/></> : null}{selected.material || selected.dimensions ? `${selected.material || ''}${selected.material && selected.dimensions ? ' · ' : ''}${selected.dimensions || ''}` : 'Verified name. Add specifications from the source before making product claims.'}</p><button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button>{selected.isReference ? <div className="row-actions" style={{ marginTop: 12 }}><button className="button secondary small" type="button" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit reference</button><button className="button danger-subtle small" type="button" onClick={async () => { if (await removeReference(selected)) setSelected(null) }}>Delete reference</button></div> : null}</div>
+            <div className="modal-head"><div>{SHOW_PRODUCT_MODAL_EYEBROW ? <span className="eyebrow">PRODUCT LIBRARY</span> : null}<h2>{selected.name}</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={() => setSelected(null)}>✕</button></div>
+            <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc || SHOW_PRODUCT_EDIT_BUTTON ? <div className="product-photo-actions">{modalPhotoSrc ? <><button type="button" className="button secondary small" onClick={() => setLightboxSrc(modalPhotoSrc)}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}</div>
+            <div className="product-modal-body">{SHOW_PRODUCT_ID_BADGE || selected.category ? <div><span>{[SHOW_PRODUCT_ID_BADGE ? selected.id : '', selected.category].filter(Boolean).join(' · ')}</span></div> : null}{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}{(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}{selected.isReference ? <div className="row-actions" style={{ marginTop: 12 }}><button className="button secondary small" type="button" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit reference</button><button className="button danger-subtle small" type="button" onClick={async () => { if (await removeReference(selected)) setSelected(null) }}>Delete reference</button></div> : null}</div>
           </div>
         </div>
         ) : null}
@@ -1233,7 +1500,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
           <img src={lightboxSrc} alt={selected?.name || 'Product photo'} />
         </div>
         ) : null}
-      {!visible.length ? <div className="empty-list">No products match this search.</div> : null}</div></div>
+      {!visible.length ? <div className="empty-list">No products match this search.</div> : null}</div>
     </div>
   )
 }
@@ -1306,7 +1573,7 @@ function Analytics({ content, plans, productData, integrations, workspaceActive,
   useEffect(() => { syncInsights() }, [syncInsights])
   const facebookCount = metaInsights?.facebook?.topPosts?.length || 0
   const instagramCount = metaInsights?.instagram?.topPosts?.length || 0
-  const syncTime = metaInsights?.sourceUpdatedAt ? new Date(metaInsights.sourceUpdatedAt).toLocaleString('ms-MY') : 'Belum ada'
+  const syncTime = metaInsights?.sourceUpdatedAt ? formatDisplayDateTime(metaInsights.sourceUpdatedAt) : 'Belum ada'
   const totalSynced = metaInsights?.syncedPostCount || facebookCount + instagramCount
   const platformStatus = (count) => metaInsights?.sourceUpdatedAt && count > 0 ? 'Connected' : metaInsights?.sourceUpdatedAt ? 'No posts read' : 'Pending'
   const sources = [['Follower export','Facebook','12,001 records','Imported snapshot'],['Reaction export','Facebook','728 records','Imported snapshot'],['Media archive','Facebook','7,062 files','Reference count'],['Product source','Notion / Google',`${productData.length} loaded`,productData.length >= 88 ? 'Full product set' : 'Partial sync'],['Facebook posts','Facebook',`${facebookCount} synced`,facebookCount ? 'Connected' : 'No post snapshot'],['Instagram posts','Instagram',`${instagramCount} synced`,instagramCount ? 'Connected' : 'No post snapshot'],['Meta Insights','Facebook / Instagram',metaInsights?.sourceUpdatedAt ? `Synced · ${metaInsights.syncedPostCount || 0} posts` : 'Awaiting sync',metaInsights?.sourceUpdatedAt ? 'Verified source' : 'Sync required']]
@@ -1330,6 +1597,8 @@ function Analytics({ content, plans, productData, integrations, workspaceActive,
 
 // Hidden for now (Michelle, Nov 2026). Set to true to show the Integrations list in Settings again.
 const SHOW_SETTINGS_INTEGRATIONS = false
+// Settings list: Access row (key icon, "Data source and review rules"). Hidden (Michelle, 26 Nov 2026). Set true to show it again. Access panel code is kept.
+const SHOW_SETTINGS_ACCESS = false
 // Old static Reminders card, replaced by the notifications panel (Michelle, Nov 2026). Set to true to show it again.
 const SHOW_LEGACY_NOTIFICATION_PANEL = false
 
@@ -1351,7 +1620,7 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
   const [brightness, setBrightness] = useState(readBrightness)
   const settingsSections = [
     { id: 'display', title: 'Display', description: 'Brightness and light or dark mode', icon: 'monitor' },
-    { id: 'access', title: 'Access', description: 'Workspace key, connection and review rules', icon: 'key' },
+    { id: 'access', title: 'Access', description: SHOW_GOOGLE_CONNECT ? 'Workspace key, connection and review rules' : 'Data source and review rules', icon: 'key' },
     { id: 'notification', title: 'Notification', description: 'Action Center reminders', icon: 'bell' },
     { id: 'language', title: 'Language', description: 'Bahasa Melayu / English', icon: 'globe' },
   ]
@@ -1386,7 +1655,7 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
       ) : null}
       {!section ? (
         <nav className="settings-list" aria-label="Settings">
-          {settingsSections.map((item) => (
+          {settingsSections.filter((item) => item.id !== 'access' || SHOW_SETTINGS_ACCESS).map((item) => (
             <button type="button" className="settings-list-row" key={item.id} onClick={() => setSection(item.id)}>
               <span className="settings-list-icon"><Icon name={item.icon} size={22}/></span>
               <span className="settings-list-copy"><strong>{item.title}</strong><small>{item.description}</small></span>
@@ -1412,11 +1681,11 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
           </div>
         </div>
       </div>
-      <div className="settings-section-access" hidden={section !== 'access'}>
-        <section className="panel cloud-access-panel">
+      <div className="settings-section-access" hidden={section !== 'access' || !SHOW_SETTINGS_ACCESS}>
+        {SHOW_GOOGLE_CONNECT ? <section className="panel cloud-access-panel">
         <div className="panel-heading"><div><span className="eyebrow">INTERNAL ACCESS</span><h3 className="system-copy-hidden">{workspaceActive ? 'Google workspace connected' : googleConfigured ? 'Enter the BRUTTI workspace key' : 'Apps Script deployment required'}</h3></div><span className={`status-chip ${workspaceActive ? 'connected' : 'pending'}`}><span/>{workspaceActive ? 'Connected' : 'Setup required'}</span></div>
         {workspaceActive ? <div className="cloud-session"><div><strong>BRUTTI Google operations</strong><p>Shared content, planner records, Drive assets and Free Assist tools are available.</p></div><div><button className="button secondary" onClick={onRefreshIntegrations}>Refresh status</button><button className="button danger-subtle" onClick={onDisconnect}>Disconnect</button></div></div> : googleConfigured ? <form className="cloud-login-form" onSubmit={connect}><label>Internal workspace key<input type="password" required value={accessKey} onChange={(event) => setAccessKey(event.target.value)} autoComplete="off" placeholder="Enter key for this session"/></label><label className="remember-device"><input type="checkbox" checked={rememberDevice} onChange={(event) => setRememberDevice(event.target.checked)} /> Remember this device</label><small className="settings-copy">Use this only on your own device. The workspace key will stay saved here until you disconnect.</small><button className="button primary" disabled={connecting}>{connecting ? 'Connecting…' : 'Connect Google workspace'}</button></form> : <p className="settings-copy">Deploy the included Apps Script and add its public deployment URL as VITE_APPS_SCRIPT_URL. No paid AI credential is required; Meta credentials remain optional in Apps Script Properties.</p>}
-      </section>
+      </section> : <section className="panel cloud-access-panel"><div className="panel-heading"><div><span className="eyebrow">DATA</span><h3>Sumber data</h3></div><span className="status-chip connected"><span/>GitHub</span></div><p className="settings-copy">Data Meta, produk, KOL dan Marketing Tools dibaca daripada repo GitHub Brutti (brutti-hub-data) dan dikemas kini secara automatik setiap 6 jam. Nota planner dan content disimpan dalam peranti ini sahaja.</p></section>}
         <div className="settings-grid">
         <section className="panel"><div className="panel-heading"><div><span className="eyebrow">WORKFLOW RULES</span><h3>Review-first controls</h3></div></div><div className="setting-row"><div><strong>Human approval required</strong><p>Content must be approved before scheduling or publishing.</p></div><span className="switch on"><i/></span></div><div className="setting-row"><div><strong>Block unsupported facts</strong><p>Flag prices, promotions, delivery dates and KPI without sources.</p></div><span className="switch on"><i/></span></div><div className="setting-row"><div><strong>Facebook-only operations</strong><p>Other platforms remain disabled until data and connections exist.</p></div><span className="switch on"><i/></span></div></section>
         <section className="panel"><div className="panel-heading"><div><span className="eyebrow">{workspaceActive ? 'GOOGLE DATA' : 'LOCAL DATA'}</span><h3>{workspaceActive ? 'Shared internal workspace' : 'Browser workspace'}</h3></div></div><p className="settings-copy">{workspaceActive ? 'Content and planner edits are stored in BRUTTI Google Sheets. Assets remain in the existing Google Drive structure.' : 'Until Apps Script is connected, content and planner edits stay in this browser only.'}</p>{!workspaceActive ? <button className="button danger" onClick={resetWorkspace}><Icon name="trash"/>Reset local demo data</button> : null}<div className="logo-pending"><div className="logo-mark brutti-logo-forced" data-brutti-static-logo="true" data-brutti-official-logo="true" style={{ padding: 0, overflow: 'hidden', background: '#fff' }}><img className="brutti-static-brand-logo" src={`${import.meta.env.BASE_URL}icons/brutti-official-logo.svg`} alt="BRUTTI" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /></div><div><strong>Drive-first assets</strong><p>Official logo and product files remain in their approved BRUTTI Drive folders.</p></div></div></section>
@@ -1493,11 +1762,14 @@ function App() {
   const [generator, setGenerator] = useState({ title:'', platform:'Facebook', type:'Behind the Scenes', product:'General / No Product', language:'Bahasa Melayu', tone:'Brutti Sabahan Casual', length:'short', brief:'', includeHashtags:true, driveFileId:'', assetName:'', driveLink:'' })
   const [productData, setProductData] = useState(products)
   const [customProducts, setCustomProducts] = useStoredState('brutti-product-references-v1', [])
+  const [deletedProductIds, setDeletedProductIds] = useStoredState('brutti-product-deleted-v1', [])
   const [sharedProductReferences, setSharedProductReferences] = useState([])
   const [syncingProducts, setSyncingProducts] = useState(false)
   const [output, setOutput] = useState('')
   const [workspaceActive, setWorkspaceActive] = useState(false)
   const [integrations, setIntegrations] = useState({ appsScript:false, sheets:false, drive:false, notion:false, meta:false })
+  // Checked before the first save so a device that already has notes is never overwritten.
+  const [seedNeeded] = useState(() => (USE_GITHUB_DATA ? { plans: deviceListNeedsSeed('brutti-plans-v2', initialPlans), content: deviceListNeedsSeed('brutti-content-v2', initialContent) } : { plans: false, content: false }))
 
   const toast = useCallback((message) => {
     setToastMessage(message)
@@ -1506,6 +1778,16 @@ function App() {
   }, [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  // GitHub data: products for everyone; planner/content seeded once on an empty device.
+  useEffect(() => {
+    if (!USE_GITHUB_DATA) return undefined
+    let cancelled = false
+    loadGitHubProducts().then((list) => { if (!cancelled && list.length) setProductData((current) => (current === products ? list : current)) }).catch(() => { /* keep bundled product names */ })
+    if (seedNeeded.plans) loadGitHubSeed('plans').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-plans-v2'); if (list.length) setPlans((current) => (deviceListNeedsSeedNow(current, initialPlans) ? list : current)) }).catch(() => {})
+    if (seedNeeded.content) loadGitHubSeed('content').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-content-v2'); if (list.length) setContent((current) => (deviceListNeedsSeedNow(current, initialContent) ? list : current)) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [seedNeeded, setPlans, setContent])
 
   const refreshIntegrations = useCallback(async () => {
     if (!hasWorkspaceKey()) {
@@ -1616,19 +1898,73 @@ function App() {
     }
   }
 
-  const allProductData = useMemo(() => [...sharedProductReferences, ...customProducts, ...productData], [sharedProductReferences, customProducts, productData])
+  const allProductData = useMemo(() => {
+    const hidden = new Set((deletedProductIds || []).map((id) => String(id)))
+    const overrides = [...sharedProductReferences, ...customProducts]
+    const mergedOverrides = overrides.map((item) => {
+      const original = productData.find((row) => String(row.id) === String(item.id)) || productData.find((row) => canonicalProductKey(row.name) === canonicalProductKey(item.name))
+      return withOriginalPhoto(item, original)
+    }).filter((item) => !hidden.has(String(item.id)))
+    const overridden = new Set(mergedOverrides.map((item) => String(item.id)))
+    return [...mergedOverrides, ...productData.filter((item) => !overridden.has(String(item.id)) && !hidden.has(String(item.id)))]
+  }, [sharedProductReferences, customProducts, productData, deletedProductIds])
+  const deleteProductLocally = (product) => {
+    const id = String(product?.id || '')
+    if (!id) return
+    setDeletedProductIds((ids) => ids.map(String).includes(id) ? ids : [...ids, id])
+    toast('Deleted successfully')
+  }
+  const exportLocalProductEdits = () => {
+    const result = downloadLocalProductEdits({
+      edits: customProducts,
+      deletedIds: deletedProductIds,
+      catalog: [...productData, ...catalogProductRecords],
+    })
+    toast(result.message)
+  }
   const saveProductReference = async (reference) => {
+    // Editing an existing library product (from products.json or the catalog): keep its ID and every field the form does not show,
+    // and store the change as an override in this browser. The shared data file is not changed from the app.
+    if (reference.baseProduct) {
+      const base = reference.baseProduct
+      const edited = {
+        ...base,
+        id: base.id || `edited-${Date.now()}`,
+        name: reference.name,
+        category: reference.category,
+        location: reference.location || base.location || '',
+        notes: reference.notes || '',
+        dimensions: reference.dimensions || '',
+        material: reference.material || '',
+        // Price stays in this browser's edit store only. It is never written to products.json or the data repo.
+        price: reference.price || '',
+        isEdited: true,
+      }
+      if (reference.imageDataUrl) Object.assign(edited, { imageDataUrl: reference.imageDataUrl, imageName: reference.imageName || '', photoConfirmed: true })
+      else if (reference.removeImage) Object.assign(edited, { imageDataUrl: '', imageUrl: '', imageName: '' })
+      else {
+        const kept = withOriginalPhoto(edited, base)
+        Object.assign(edited, { imageDataUrl: kept.imageDataUrl || edited.imageDataUrl, imageUrl: kept.imageUrl || edited.imageUrl })
+      }
+      Object.assign(edited, { extraImageIds: normalizeExtraImageIds(reference.extraImageIds) })
+      setCustomProducts((items) => items.some((item) => item.id === edited.id) ? items.map((item) => item.id === edited.id ? edited : item) : [edited, ...items])
+      toast('Saved successfully')
+      return edited
+    }
     const localItem = {
       id: reference.id || `reference-${Date.now()}`,
       name: reference.name,
       category: reference.category,
-      price: '',
-      material: reference.notes || 'Saved kiosk or project reference',
-      dimensions: reference.location || '',
+      // Price is local-only; this object is written to localStorage, not to products.json.
+      price: reference.price || '',
+      material: reference.material || reference.notes || 'Saved kiosk or project reference',
+      dimensions: reference.dimensions || reference.location || '',
+      notes: reference.notes || '',
       sourceStatus: 'Saved reference',
       photoConfirmed: Boolean(reference.imageDataUrl || reference.existingImageUrl),
       imageDataUrl: reference.imageDataUrl || reference.existingImageUrl || '',
       imageName: reference.imageName || '',
+      extraImageIds: normalizeExtraImageIds(reference.extraImageIds),
       driveFileId: reference.driveFileId || '',
       driveUrl: reference.driveUrl || '',
       isReference: true,
@@ -1636,8 +1972,10 @@ function App() {
     }
     try {
       if (workspaceActive) {
-        const saved = await saveGoogleProductReference(reference)
-        setSharedProductReferences((items) => reference.id ? items.map((item) => item.id === saved.id ? saved : item) : [saved, ...items])
+        const { price: _localPrice, extraImageIds: extrasToKeep, ...referenceForSheet } = reference
+        const saved = await saveGoogleProductReference(referenceForSheet)
+        const savedWithExtras = { ...saved, extraImageIds: normalizeExtraImageIds(extrasToKeep) }
+        setSharedProductReferences((items) => reference.id ? items.map((item) => item.id === savedWithExtras.id ? savedWithExtras : item) : [savedWithExtras, ...items])
         toast(reference.id ? 'Shared kiosk / project reference updated.' : 'Kiosk / project reference saved to Google Sheet and Drive.')
         return saved
       }
@@ -1700,8 +2038,7 @@ function App() {
   }
   const useProduct = (product) => {
     const details = [product.price, product.material, product.dimensions, product.colour].filter(Boolean).join('; ')
-    const override = photoOverrideFor(product)
-    const visualUrl = preferRepoWebp(override ? override.src : catalogVisualFor(product.name) || product.imageDataUrl || product.imageUrl || product.existingImageUrl || '', product)
+    const visualUrl = preferRepoWebp(primaryLibraryPhoto(product, '', null).src || product.existingImageUrl || '', product)
     const visualName = visualUrl ? `${product.name} · Product Library visual` : ''
     setGenerator((form) => ({
       ...form,
@@ -1729,7 +2066,7 @@ function App() {
     planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} />,
     'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} />,
     brand: <BrandLibrary />,
-    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} toast={toast} />,
+    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={deletedProductIds} toast={toast} />,
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
     'ai-tools': <AITools onUsePrompt={usePrompt} />,
     analytics: <Analytics content={content} plans={plans} productData={allProductData} integrations={integrations} workspaceActive={workspaceActive} onUseIdea={usePerformanceIdea} toast={toast} />,

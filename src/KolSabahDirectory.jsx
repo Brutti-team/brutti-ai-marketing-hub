@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listGoogleKolSabah } from './lib/googleWorkspace'
-import { filterKols, normalizeKol, sampleKolSabah } from './lib/kolSabah'
+import { USE_GITHUB_DATA, loadGitHubKols } from './lib/dataSource.js'
+import { filterKols, isHiddenKol, normalizeKol, sampleKolSabah } from './lib/kolSabah'
 import { PreferWebpImg } from './lib/PreferWebpImg.jsx'
 
 export default function KolSabahDirectory({ workspaceActive }) {
@@ -8,14 +9,14 @@ export default function KolSabahDirectory({ workspaceActive }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
   useEffect(() => {
-    if (!workspaceActive) return undefined
+    if (!workspaceActive && !USE_GITHUB_DATA) return undefined
     let cancelled = false
-    listGoogleKolSabah()
-      .then((rows) => { if (!cancelled && Array.isArray(rows) && rows.length) { setKols(rows.map(normalizeKol).filter((k) => k.name)) } })
+    ;(workspaceActive ? listGoogleKolSabah() : loadGitHubKols())
+      .then((rows) => { if (!cancelled && Array.isArray(rows) && rows.length) { setKols(rows.map(normalizeKol).filter((k) => k.name && !isHiddenKol(k))) } })
       .catch(() => { /* Apps Script action not deployed yet: keep bundled sample data. */ })
     return () => { cancelled = true }
   }, [workspaceActive])
-  const visible = filterKols(kols, query, 'All')
+  const visible = filterKols(kols, query, 'All').slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
   return (
     <section className="panel kol-directory">
       <div className="panel-heading"><div><span className="eyebrow">KOL SABAH DIRECTORY</span><h3>{visible.length} of {kols.length}</h3></div></div>

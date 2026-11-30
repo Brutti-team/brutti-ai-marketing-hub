@@ -1,3 +1,4 @@
+import { formatDisplayDateFromKey, formatDisplayTimeFromHm } from './formatDate'
 import { parsePlanObjective } from './plannerNote'
 // Calendar Planner reminders (Michelle, 26 Nov). Reads the same planner notes the calendar saves
 // (localStorage 'brutti-plans-v2', mirrored from the Daily Planner sheet when connected). The time of a note is
@@ -32,17 +33,22 @@ export function calendarAlerts(now = new Date()) {
   const tomorrow = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))
   const alerts = []
   readPlans().forEach((plan) => {
-    const { time, hour, minute, note } = splitNote(plan)
+    const { time, hour, minute } = splitNote(plan)
     const day = parseDay(plan.date)
     const when = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute)
-    const detail = [plan.date, time].filter(Boolean).join(' · ') + (note.trim() ? ` · ${note.trim()}` : '')
+    // Panel only shows title + date/time. Note text stays in the planner; OS notifications keep their own body.
+    const timeLabel = time ? formatDisplayTimeFromHm(time) : ''
+    const detail = [formatDisplayDateFromKey(plan.date), timeLabel].filter(Boolean).join(' · ')
     const base = { level: 'reminder', action: 'Calendar Planner', button: 'Open Calendar', detail, order: when.getTime() }
     if (time && now >= when && now - when < 24 * 3600 * 1000) alerts.push({ ...base, id: `cal-${plan.id}-due`, title: `Reminder: ${plan.title}`, level: 'alert' })
-    else if (plan.date === today && !(time && now >= when)) alerts.push({ ...base, id: `cal-${plan.id}-today`, title: `Hari ini${time ? ` ${time}` : ''}: ${plan.title}` })
-    else if (plan.date === tomorrow) alerts.push({ ...base, id: `cal-${plan.id}-tomorrow`, title: `Esok${time ? ` ${time}` : ''}: ${plan.title}` })
+    else if (plan.date === today && !(time && now >= when)) alerts.push({ ...base, id: `cal-${plan.id}-today`, title: plan.title })
+    else if (plan.date === tomorrow) alerts.push({ ...base, id: `cal-${plan.id}-tomorrow`, title: plan.title })
   })
   return alerts.sort((a, b) => a.order - b.order).slice(0, 12)
 }
+
+// Phone / browser notifications are shown outside the page, so they follow the App language setting here.
+const uiLanguage = () => { try { return window.localStorage.getItem('brutti-ui-language-v1') === 'en' ? 'en' : 'bm' } catch { return 'bm' } }
 
 export const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window
 export const notificationPermission = () => (notificationsSupported() ? Notification.permission : 'unsupported')
@@ -67,7 +73,7 @@ async function show(title, body, tag) {
 
 // Fire system notifications that are due and not yet sent on this device.
 export function fireDueSystemNotifications(prefs, now = new Date()) {
-  if (notificationPermission() !== 'granted' || !prefs.enabled || !prefs.calendar || prefs.dnd) return
+  if (notificationPermission() !== 'granted' || !prefs.enabled || !prefs.calendar || prefs.dnd || prefs.systemOptOut) return
   const sent = readNotified()
   let changed = false
   readPlans().forEach((plan) => {
@@ -75,12 +81,14 @@ export function fireDueSystemNotifications(prefs, now = new Date()) {
     const day = parseDay(plan.date)
     const when = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute)
     const eve = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, EVE_HOUR, 0)
-    const body = [time, note.trim()].filter(Boolean).join(' · ') || 'Calendar Planner'
-    ;[[`${plan.id}-on`, when, plan.title], [`${plan.id}-eve`, eve, `Esok: ${plan.title}`]].forEach(([key, at, title]) => {
+    const timeLabel = time ? formatDisplayTimeFromHm(time) : ''
+    const dateLabel = formatDisplayDateFromKey(plan.date)
+    const body = [timeLabel, note.trim()].filter(Boolean).join(' · ') || (uiLanguage() === 'en' ? 'Calendar Planner' : 'Perancang Kalendar')
+    ;[[`${plan.id}-on`, when, plan.title], [`${plan.id}-eve`, eve, `${uiLanguage() === 'en' ? 'Tomorrow' : 'Esok'}: ${plan.title}`]].forEach(([key, at, title]) => {
       if (sent.has(key) || now < at || now - at > WINDOW_MS) return
       sent.add(key)
       changed = true
-      show(title, key.endsWith('-eve') ? `${plan.date}${time ? ` ${time}` : ''}` : body, `brutti-cal-${key}`)
+      show(title, key.endsWith('-eve') ? `${dateLabel}${timeLabel ? ` ${timeLabel}` : ''}` : body, `brutti-cal-${key}`)
     })
   })
   if (changed) {
