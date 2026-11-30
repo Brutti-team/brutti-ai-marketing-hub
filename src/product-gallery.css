@@ -282,3 +282,6 @@ html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
   border-color: #A8E6CF;
   background: rgba(168, 230, 207, 0.12);
 }
+
+/* Image heading uses the same label style as Notes (30 Nov 2026) */
+.form-label-center > .photo-field-heading { margin-bottom: 6px; }

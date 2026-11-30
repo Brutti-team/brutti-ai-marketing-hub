@@ -586,6 +586,7 @@ function AssetLibraryEnhancer() {
         const dropHint = document.createElement('p')
         dropHint.className = 'asset-drop-hint'
         dropHint.textContent = 'Drag, paste (Ctrl+V) or choose a photo'
+        dropHint.hidden = true // hidden on Michelle's request (30 Nov 2026)
         const toolbarEl = panel.querySelector('.asset-upgrade-toolbar')
         if (toolbarEl) toolbarEl.insertAdjacentElement('afterend', dropHint)
         else panel.insertBefore(dropHint, statusLine)
