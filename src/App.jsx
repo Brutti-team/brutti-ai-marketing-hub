@@ -835,15 +835,26 @@ function KolContactLine({ item }) {
   return <small className="mt-kol-contacts">{links.map(([field, label]) => <a key={field} href={item[field]} target="_blank" rel="noreferrer">{label}</a>)}{item.phone ? <a href={`tel:${item.phone.replace(/[^\d+]/g, '')}`}>{item.phone}</a> : null}</small>
 }
 
-// KOL campaign image: shrink in the browser (longest side 1280px, JPEG) so it stays under the 1.2 MB upload limit.
+// Uploads: accept originals up to 30 MB, then shrink in the browser so the stored
+// data URL stays under the 1.2 MB Apps Script / browser-storage cap. Apps Script is unchanged.
+const UPLOAD_ORIGINAL_MAX_BYTES = 30 * 1024 * 1024
+const STORED_IMAGE_MAX_BYTES = 1200000
 const KOL_IMAGE_MAX_SIDE = 1280
-const KOL_IMAGE_MAX_BYTES = 1200000
+const PRODUCT_IMAGE_MAX_SIDE = 1920
 const dataUrlBytes = (dataUrl) => Math.ceil(((dataUrl.split(',')[1] || '').length * 3) / 4)
-async function shrinkKolImage(file) {
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('This image could not be read.'))
+    reader.readAsDataURL(file)
+  })
+}
+async function shrinkImageToJpeg(file, maxSide) {
   const objectUrl = URL.createObjectURL(file)
   try {
     const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('This image could not be read.')); img.src = objectUrl })
-    const scale = Math.min(1, KOL_IMAGE_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight))
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
@@ -853,12 +864,25 @@ async function shrinkKolImage(file) {
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     for (const quality of [0.82, 0.7, 0.55]) {
       const dataUrl = canvas.toDataURL('image/jpeg', quality)
-      if (dataUrlBytes(dataUrl) <= KOL_IMAGE_MAX_BYTES) return dataUrl
+      if (dataUrlBytes(dataUrl) <= STORED_IMAGE_MAX_BYTES) return dataUrl
     }
     throw new Error('Image is still larger than 1.2 MB after shrinking.')
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
+}
+async function shrinkKolImage(file) {
+  return shrinkImageToJpeg(file, KOL_IMAGE_MAX_SIDE)
+}
+// Keep a small original as-is so GIF animation and PNG transparency are preserved.
+// Larger photos are resized to JPEG so they still fit the 1.2 MB stored cap.
+async function prepareProductImage(file) {
+  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
+  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+  if (file.size <= STORED_IMAGE_MAX_BYTES) return { dataUrl: await readFileAsDataUrl(file), name: file.name }
+  const dataUrl = await shrinkImageToJpeg(file, PRODUCT_IMAGE_MAX_SIDE)
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'image'
+  return { dataUrl, name: `${baseName}.jpg` }
 }
 // Browsers block opening data: URLs directly in a new tab, so open those as a blob.
 function openKolImage(event, url) {
@@ -885,6 +909,7 @@ function MarketingTools({ workspaceActive, toast }) {
     event.target.value = ''
     if (!file) return
     if (!file.type.startsWith('image/')) { setImageError('Pilih fail gambar (PNG, JPG, WEBP atau GIF).'); return }
+    if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) { setImageError('Use an image file up to 30 MB.'); return }
     setImageBusy(true)
     try {
       const dataUrl = await shrinkKolImage(file)
@@ -1102,6 +1127,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const [showReferenceForm, setShowReferenceForm] = useState(false)
   const [reference, setReference] = useState({ id: '', name: '', category: PRODUCT_CATEGORY_OPTIONS[0], location: '', notes: '', material: '', dimensions: '', price: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '', removeImage: false })
   const [imageError, setImageError] = useState('')
+  const [imageBusy, setImageBusy] = useState(false)
   const [savingReference, setSavingReference] = useState(false)
   const [imageSuggestions, setImageSuggestions] = useState([])
   const [loadingSuggestions, setLoadingSuggestions] = useState(false)
@@ -1200,20 +1226,21 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     if (match) editReference(match)
     else toast(typed ? 'Product not found. Type the exact product name, or open the product and press Edit.' : 'Type the product name first, or open a product and press Edit.')
   }
-  const handleImage = (event) => {
+  const handleImage = async (event) => {
     const file = event.target.files?.[0]
+    event.target.value = ''
     if (!file) return
-    if (!file.type.startsWith('image/') || file.size > 1200000) {
-      setImageError('Use an image file up to 1.2 MB.')
-      event.target.value = ''
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setReference((current) => ({ ...current, imageDataUrl: String(reader.result || ''), imageName: file.name }))
+    setImageBusy(true)
+    setImageError('')
+    try {
+      const prepared = await prepareProductImage(file)
+      setReference((current) => ({ ...current, imageDataUrl: prepared.dataUrl, imageName: prepared.name, removeImage: false }))
       setImageError('')
+    } catch (error) {
+      setImageError(error.message || 'This image could not be used.')
+    } finally {
+      setImageBusy(false)
     }
-    reader.readAsDataURL(file)
   }
   const removeImage = () => setReference((current) => ({ ...current, imageDataUrl: '', imageName: '', existingImageUrl: '', removeImage: true }))
 
@@ -1301,7 +1328,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
         <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
       </div>
-      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{(PRODUCT_CATEGORY_OPTIONS.includes(reference.category) || !reference.category ? PRODUCT_CATEGORY_OPTIONS : [reference.category, ...PRODUCT_CATEGORY_OPTIONS]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<input value={reference.price} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))}/></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><label className="form-label-center">Image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImage}/></label>{imageError ? <p className="settings-copy" style={{ color: '#a44', marginTop: 8 }}>{imageError}</p> : null}{reference.imageDataUrl || reference.existingImageUrl ? <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10 }}><img src={reference.imageDataUrl || reference.existingImageUrl} alt="Reference preview" style={{ width: 84, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }}/><small>{reference.imageName || 'Saved reference image'}</small><button className="button secondary small" type="button" onClick={removeImage}>Remove image</button></div> : null}<div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
+      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{(PRODUCT_CATEGORY_OPTIONS.includes(reference.category) || !reference.category ? PRODUCT_CATEGORY_OPTIONS : [reference.category, ...PRODUCT_CATEGORY_OPTIONS]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<input value={reference.price} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))}/></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><label className="form-label-center">Image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImage} disabled={imageBusy}/></label>{imageBusy ? <p className="settings-copy" style={{ marginTop: 8 }}>Shrinking image…</p> : imageError ? <p className="settings-copy" style={{ color: '#a44', marginTop: 8 }}>{imageError}</p> : null}{reference.imageDataUrl || reference.existingImageUrl ? <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10 }}><img src={reference.imageDataUrl || reference.existingImageUrl} alt="Reference preview" style={{ width: 84, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }}/><small>{reference.imageName || 'Saved reference image'}</small><button className="button secondary small" type="button" onClick={removeImage}>Remove image</button></div> : null}<div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
       {confirmDelete ? (
         <div className="idea-overlay product-delete-overlay" role="dialog" aria-modal="true" aria-labelledby="product-delete-title" onClick={() => setConfirmDelete(false)}>
           <div className="modal plan-modal product-delete-dialog" onClick={(event) => event.stopPropagation()}>
