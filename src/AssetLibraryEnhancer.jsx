@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { callMarketingApi, hasWorkspaceKey } from './lib/googleWorkspace'
 import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
+import { dataTransferHasFiles, filesFromClipboard, filesFromDataTransfer, isTypingTarget } from './lib/imagePickerFiles'
 
 const META_KEY = 'brutti-asset-library-metadata-v1'
 const HIDDEN_KEY = 'brutti-asset-library-hidden-v1'
@@ -488,10 +489,10 @@ function AssetLibraryEnhancer() {
         picker.multiple = true
         picker.hidden = true
         document.body.append(picker)
-        picker.addEventListener('change', async () => {
-          const files = [...(picker.files || [])]
-          if (!files.length) return
-          for (const file of files) {
+        const addPickedFiles = async (files) => {
+          const picked = [...(files || [])]
+          if (!picked.length) return
+          for (const file of picked) {
             if (file.size > 50 * 1024 * 1024) {
               toastMessage(`${file.name} terlalu besar. Maximum 50 MB untuk local staging.`)
               continue
@@ -499,7 +500,6 @@ function AssetLibraryEnhancer() {
             const id = `local-${Date.now()}-${Math.random().toString(36).slice(2,8)}`
             await saveLocalAsset({ id, name:file.name, mimeType:file.type || 'application/octet-stream', createdAt:new Date().toISOString(), blob:file })
           }
-          picker.value = ''
           objectUrls.forEach((url) => URL.revokeObjectURL(url))
           objectUrls = []
           localAssets = (await getLocalAssets()).map((record) => {
@@ -509,6 +509,11 @@ function AssetLibraryEnhancer() {
           })
           render()
           toastMessage('Asset added to local staging. Move it to Drive before publishing.')
+        }
+        picker.addEventListener('change', async () => {
+          const files = [...(picker.files || [])]
+          picker.value = ''
+          await addPickedFiles(files)
         })
 
         const headerButton = [...document.querySelectorAll('.page-header .button')].find((button) => button.textContent.includes('Add asset'))
@@ -522,6 +527,68 @@ function AssetLibraryEnhancer() {
           headerButton.textContent = 'Add asset'
           headerButton.addEventListener('click', interceptAdd, true)
         }
+
+        const assetAccept = 'image/*,video/*'
+        let assetDragDepth = 0
+        const setAssetDropTarget = (on) => { panel.classList.toggle('is-drop-target', on) }
+        const onAssetDragEnter = (event) => {
+          if (!dataTransferHasFiles(event.dataTransfer)) return
+          event.preventDefault()
+          assetDragDepth += 1
+          setAssetDropTarget(true)
+        }
+        const onAssetDragOver = (event) => {
+          if (!dataTransferHasFiles(event.dataTransfer)) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+        }
+        const onAssetDragLeave = (event) => {
+          if (!dataTransferHasFiles(event.dataTransfer) && assetDragDepth === 0) return
+          event.preventDefault()
+          assetDragDepth = Math.max(0, assetDragDepth - 1)
+          if (assetDragDepth === 0) setAssetDropTarget(false)
+        }
+        const onAssetDrop = (event) => {
+          event.preventDefault()
+          assetDragDepth = 0
+          setAssetDropTarget(false)
+          const files = filesFromDataTransfer(event.dataTransfer, assetAccept)
+          if (files.length) addPickedFiles(files)
+        }
+        const onAssetDocDragOver = (event) => {
+          if (!dataTransferHasFiles(event.dataTransfer)) return
+          event.preventDefault()
+        }
+        const onAssetDocDrop = (event) => {
+          if (!dataTransferHasFiles(event.dataTransfer)) return
+          if (!panel.contains(event.target)) event.preventDefault()
+        }
+        const onAssetPaste = (event) => {
+          if (isTypingTarget(event.target)) return
+          const files = filesFromClipboard(event.clipboardData, assetAccept)
+          if (!files.length) return
+          event.preventDefault()
+          addPickedFiles(files)
+        }
+        const onAssetDragEnd = () => {
+          assetDragDepth = 0
+          setAssetDropTarget(false)
+        }
+        panel.addEventListener('dragenter', onAssetDragEnter)
+        panel.addEventListener('dragover', onAssetDragOver)
+        panel.addEventListener('dragleave', onAssetDragLeave)
+        panel.addEventListener('drop', onAssetDrop)
+        document.addEventListener('dragover', onAssetDocDragOver)
+        document.addEventListener('drop', onAssetDocDrop)
+        document.addEventListener('paste', onAssetPaste)
+        window.addEventListener('dragend', onAssetDragEnd)
+
+        const dropHint = document.createElement('p')
+        dropHint.className = 'asset-drop-hint'
+        dropHint.textContent = 'Drag, paste (Ctrl+V) or choose a photo'
+        const toolbarEl = panel.querySelector('.asset-upgrade-toolbar')
+        if (toolbarEl) toolbarEl.insertAdjacentElement('afterend', dropHint)
+        else panel.insertBefore(dropHint, statusLine)
 
         const helper = document.createElement('div')
         helper.className = 'asset-upgrade-helper'
@@ -547,8 +614,18 @@ function AssetLibraryEnhancer() {
           grid.remove()
           empty.remove()
           helper.remove()
+          dropHint.remove()
           statusLine.remove()
           picker.remove()
+          panel.classList.remove('is-drop-target')
+          panel.removeEventListener('dragenter', onAssetDragEnter)
+          panel.removeEventListener('dragover', onAssetDragOver)
+          panel.removeEventListener('dragleave', onAssetDragLeave)
+          panel.removeEventListener('drop', onAssetDrop)
+          document.removeEventListener('dragover', onAssetDocDragOver)
+          document.removeEventListener('drop', onAssetDocDrop)
+          document.removeEventListener('paste', onAssetPaste)
+          window.removeEventListener('dragend', onAssetDragEnd)
           if (headerButton) headerButton.removeEventListener('click', interceptAdd, true)
           nativeGrid.classList.remove('asset-grid-native')
           nativeGrid.removeAttribute('aria-hidden')

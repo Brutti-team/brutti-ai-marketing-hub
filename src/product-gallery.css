@@ -251,3 +251,34 @@ html[data-theme="dark"] .form-label-center > .field-label {
   opacity: 1;
 }
 
+
+.photo-editor {
+  padding: 10px 8px 8px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+}
+
+.photo-editor.is-drop-target {
+  border: 2px dashed #3D9A76;
+  background: rgba(61, 154, 118, 0.08);
+}
+
+.photo-editor.is-drop-target .photo-strip-add {
+  border: 2px dashed #3D9A76;
+  background: rgba(61, 154, 118, 0.12);
+}
+
+.photo-strip-drop-hint {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+html[data-theme="dark"] .photo-editor.is-drop-target {
+  background: rgba(168, 230, 207, 0.1);
+  outline-color: #A8E6CF;
+}
+
+html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
+  border-color: #A8E6CF;
+  background: rgba(168, 230, 207, 0.12);
+}

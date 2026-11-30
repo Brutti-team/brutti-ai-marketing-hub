@@ -1,6 +1,16 @@
+import { useEffect, useRef, useState } from 'react'
 import ProductImageGallery from './ProductImageGallery'
 import { gallerySourcesForProduct, useGalleryUrls } from './lib/productGallery'
 import { MAX_GALLERY_IMAGES } from './lib/productImageStore'
+import {
+  asFileInputEvent,
+  dataTransferHasFiles,
+  filesFromClipboard,
+  filesFromDataTransfer,
+  isTypingTarget,
+} from './lib/imagePickerFiles'
+
+const DROP_HINT = 'Drag, paste (Ctrl+V) or choose a photo'
 
 export default function ProductPhotoStrip({
   primarySrc = '',
@@ -19,9 +29,86 @@ export default function ProductPhotoStrip({
   const sources = gallerySourcesForProduct(primarySrc, extras, urls, primaryName)
   const count = sources.length
   const atMax = count >= MAX_GALLERY_IMAGES
+  const rootRef = useRef(null)
+  const dragDepth = useRef(0)
+  const [dragOver, setDragOver] = useState(false)
+
+  const deliverFiles = (files) => {
+    if (disabled || busy || !onAddFiles || !files.length) return
+    onAddFiles(asFileInputEvent(files))
+  }
+
+  const onDragEnter = (event) => {
+    if (disabled || !dataTransferHasFiles(event.dataTransfer)) return
+    event.preventDefault()
+    dragDepth.current += 1
+    setDragOver(true)
+  }
+
+  const onDragOver = (event) => {
+    if (disabled || !dataTransferHasFiles(event.dataTransfer)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  const onDragLeave = (event) => {
+    if (!dataTransferHasFiles(event.dataTransfer) && dragDepth.current === 0) return
+    event.preventDefault()
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDragOver(false)
+  }
+
+  const onDrop = (event) => {
+    event.preventDefault()
+    dragDepth.current = 0
+    setDragOver(false)
+    if (disabled || busy) return
+    deliverFiles(filesFromDataTransfer(event.dataTransfer, accept))
+  }
+
+  useEffect(() => {
+    if (disabled) return undefined
+    const resetDrag = () => {
+      dragDepth.current = 0
+      setDragOver(false)
+    }
+    const onDocDragOver = (event) => {
+      if (!dataTransferHasFiles(event.dataTransfer)) return
+      event.preventDefault()
+    }
+    const onDocDrop = (event) => {
+      if (!dataTransferHasFiles(event.dataTransfer)) return
+      if (!rootRef.current?.contains(event.target)) event.preventDefault()
+    }
+    const onPaste = (event) => {
+      if (disabled || busy || !onAddFiles) return
+      if (isTypingTarget(event.target)) return
+      const files = filesFromClipboard(event.clipboardData, accept)
+      if (!files.length) return
+      event.preventDefault()
+      onAddFiles(asFileInputEvent(files))
+    }
+    document.addEventListener('dragover', onDocDragOver)
+    document.addEventListener('drop', onDocDrop)
+    document.addEventListener('paste', onPaste)
+    window.addEventListener('dragend', resetDrag)
+    return () => {
+      document.removeEventListener('dragover', onDocDragOver)
+      document.removeEventListener('drop', onDocDrop)
+      document.removeEventListener('paste', onPaste)
+      window.removeEventListener('dragend', resetDrag)
+    }
+  }, [accept, busy, disabled, onAddFiles])
 
   return (
-    <div className="photo-editor">
+    <div
+      ref={rootRef}
+      className={`photo-editor${dragOver ? ' is-drop-target' : ''}`}
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       {sources.length > 1 ? (
         <div className="photo-editor-preview" style={{ height: 180, maxWidth: 280, margin: '0 auto 0.7rem', borderRadius: 12, overflow: 'hidden', background: '#111' }}>
           <ProductImageGallery sources={sources} alt={primaryName || 'Photos'} fit="contain" showDownload={false} plainImg imgClassName="photo-editor-preview-img" />
@@ -43,7 +130,15 @@ export default function ProductPhotoStrip({
           </label>
         ) : null}
       </div>
-      <p className="photo-strip-hint">{busy ? 'Shrinking image…' : `${helper || 'You can add up to 6 images.'} ${count} / ${MAX_GALLERY_IMAGES}`}</p>
+      <p className="photo-strip-hint">
+        {busy ? 'Shrinking image…' : (
+          <>
+            <span className="photo-strip-drop-hint">{DROP_HINT}</span>
+            <span>{helper || 'You can add up to 6 images.'}</span>
+            {` ${count} / ${MAX_GALLERY_IMAGES}`}
+          </>
+        )}
+      </p>
       {error ? <p className="photo-strip-error">{error}</p> : null}
     </div>
   )
