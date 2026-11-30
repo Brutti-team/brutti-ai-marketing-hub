@@ -1,4 +1,4 @@
-.bm-caption-studio { margin-top: 4px; }
+.bm-caption-studio { margin-top: 4px; padding-bottom: 96px; }
 .bm-caption-layout { display: grid; grid-template-columns: minmax(300px, .86fr) minmax(320px, 1.14fr); gap: 16px; align-items: start; }
 .bm-caption-form,
 .bm-caption-results {
@@ -82,3 +82,7 @@
   .bm-caption-form .bm-details-value { flex: 1 1 100%; order: 3; }
 }
 
+
+.bm-caption-card.is-compact textarea {
+  min-height: 88px;
+}

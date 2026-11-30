@@ -1,5 +1,14 @@
 import fs from 'node:fs'
 import { captionDisplayName, generateBmCaptions, isBlankField } from '../src/lib/bmCaptionGenerator.js'
+import { RECENT_CAPTIONS_KEY } from '../src/lib/bmStyleBankCaptions.js'
+
+function memoryStore(initial = []) {
+  const data = { [RECENT_CAPTIONS_KEY]: JSON.stringify(initial) }
+  return {
+    getItem: (key) => (Object.hasOwn(data, key) ? data[key] : null),
+    setItem: (key, value) => { data[key] = String(value) },
+  }
+}
 
 function assert(condition, message) {
   if (!condition) throw new Error(message)
@@ -121,22 +130,27 @@ function assertNoBlankLeak(text, product, note = '') {
   assert(!/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/.test(text), `Invented date:\n${text}`)
 }
 
+function assertNoBannedVoice(text, key) {
+  assert(!text.includes('#'), `${key} must not contain a hashtag:\n${text}`)
+  assert(!/\bnak\b/i.test(text), `Banned whole word nak in ${key}:\n${text}`)
+  assert(!/\bbah\b/i.test(text), `Banned whole word bah in ${key}:\n${text}`)
+  assert(!/\b(mahu|dah|tak)\b/i.test(text), `Banned word in ${key}:\n${text}`)
+  assert(!/\b(bersama|selepas)\b|diperbuat daripada|reka bentuk/i.test(text), `Stiff Malay in ${key}:\n${text}`)
+  assert(!/mesej kami bah/i.test(text), `Banned close in ${key}:\n${text}`)
+  assert(!/Price starts from/i.test(text) && !/\bRM\s*\d/i.test(text), `Price must stay out of ${key}:\n${text}`)
+  assert(!/^(?:[-•]\s+)(?:Size|Materials|Finishing):\s*$/m.test(text), `Blank product-detail line in ${key}:\n${text}`)
+}
+
 function assertPlatforms(output) {
-  assert(output.facebook !== output.instagram, 'Facebook and Instagram must not be the same caption.')
+  assert(output.facebook === output.instagram, 'Facebook and Instagram must share one caption.')
   assert(!/\b(analitik|analytics|views|reach|tontonan)\b/i.test(output.tiktok), 'TikTok caption must not include analytics.')
+  const facebookLines = bodyLines(output.facebook)
+  const tiktokLines = bodyLines(output.tiktok)
+  assert(facebookLines.length >= 4 && facebookLines.length <= 5, `Facebook & Instagram body must be 4 to 5 non-empty lines, got ${facebookLines.length}:\n${output.facebook}`)
+  assert(tiktokLines.length >= 1 && tiktokLines.length <= 2, `TikTok body must be 1 or 2 short lines, got ${tiktokLines.length}:\n${output.tiktok}`)
   for (const key of ['facebook', 'instagram', 'tiktok']) {
-    const lines = bodyLines(output[key])
-    assert(lines.length >= 4 && lines.length <= 5, `${key} caption body must be 4 to 5 non-empty lines, got ${lines.length}:\n${output[key]}`)
-    assert(!output[key].includes('#'), `${key} must not contain a hashtag:\n${output[key]}`)
-    assert(!/\bnak\b/i.test(output[key]), `Banned whole word nak in ${key}:\n${output[key]}`)
-    assert(!/\bbah\b/i.test(output[key]), `Banned whole word bah in ${key}:\n${output[key]}`)
-    assert(!/\b(mahu|bersama|selepas)\b|diperbuat daripada|reka bentuk/i.test(output[key]), `Stiff Malay in ${key}:\n${output[key]}`)
-    assert(!/mesej kami bah/i.test(output[key]), `Banned close in ${key}:\n${output[key]}`)
-    assert(!/Price starts from\s+(?:starts from|bermula|price starts from)/i.test(output[key]), `Doubled price lead-in in ${key}:\n${output[key]}`)
-    assert(!/^(?:[-•]\s+)(?:Size|Materials|Finishing):\s*$/m.test(output[key]), `Blank product-detail line in ${key}:\n${output[key]}`)
+    assertNoBannedVoice(output[key], key)
   }
-  const fourth = ['facebook', 'instagram', 'tiktok'].map((key) => bodyLines(output[key])[3])
-  assert(new Set(fourth).size === 3, `Line 4 must differ across Facebook, Instagram, and TikTok:\n${fourth.join(' | ')}`)
 }
 
 const kaanagan = {
@@ -195,11 +209,13 @@ assertDialect(filled)
 assertPlatforms(filled)
 const filledBody = captionBody(filled.facebook)
 assert(!filledBody.includes('RM890') && !filledBody.includes('Plywood') && !filledBody.includes('180 x 40 x 90 cm'), 'Price, size and material must stay out of the caption body.')
-assert(bodyLines(filled.facebook)[3].includes('Natural'), 'Colour is a design fact and belongs on line 4.')
-assert(filled.facebook.includes('Product Details:\n• Size: 180 x 40 x 90 cm\n• Materials: Plywood\n• Price starts from RM890'), 'Filled size, material and price belong in the details list.')
+assert(captionBody(filled.facebook).includes('Natural'), 'Colour is a real fact and may appear in the caption body.')
+assert(filled.facebook.includes('Product Details:\n• Size: 180 x 40 x 90 cm\n• Materials: Plywood'), 'Filled size and material belong in the details list.')
+assert(!filled.facebook.includes('Price starts from') && !filled.facebook.includes('RM890'), 'Price must never appear in the generated caption.')
 assert(!filled.facebook.includes('• Finishing:'), 'A material with no finishing part must omit Finishing.')
-assert(filled.instagram.includes('• Price starts from RM890') && filled.tiktok.includes('• Materials: Plywood'), 'Instagram and TikTok keep the same details list.')
-assert(filled.usedFacts.includes('price') && filled.usedFacts.includes('material') && filled.usedFacts.includes('dimensions') && filled.usedFacts.includes('colour'), 'Filled spec fields should be recorded as used.')
+assert(filled.instagram === filled.facebook, 'The Instagram field stays in sync with the combined caption.')
+assert(!filled.tiktok.includes('Product Details:'), 'The short TikTok caption should not carry the Product Details block.')
+assert(!filled.usedFacts.includes('price') && filled.usedFacts.includes('material') && filled.usedFacts.includes('dimensions') && filled.usedFacts.includes('colour'), 'Price is unused; other filled spec fields should be recorded.')
 
 const cleared = generateBmCaptions({ product: { ...priced, price: '   ', material: '-', dimensions: 'N/A', colour: 'tiada' }, goal: 'highlight', variation: 0 })
 assertNatural(`${cleared.facebook}\n${cleared.instagram}\n${cleared.tiktok}`)
@@ -213,10 +229,7 @@ const noted = generateBmCaptions({ product: ahtam, goal: 'customer', note: desig
 assertNatural(`${noted.facebook}\n${noted.instagram}`)
 assertDialect(noted)
 assertPlatforms(noted)
-for (const key of ['facebook', 'instagram', 'tiktok']) {
-  const lines = bodyLines(noted[key])
-  assert(lines[3].includes(designNote), `Design note should be reflected in line 4 of ${key}:\n${lines[3]}`)
-}
+assert(captionBody(noted.facebook).includes(designNote), `Design note should appear in the Facebook & Instagram caption:\n${noted.facebook}`)
 assertNoBlankLeak(`${noted.facebook}\n${noted.instagram}`, ahtam, noted.facebook)
 
 assert(captionDisplayName('AYYASH') === 'Ayyash', 'AYYASH should be written in title case.')
@@ -246,7 +259,8 @@ for (const variation of [0, 1, 2]) {
   }
 }
 const ayyashPost = generateBmCaptions({ product: ayyash, goal: 'highlight', variation: 0 })
-assert(ayyashPost.facebook.includes('Product Details:\n• Size: 5 ft H × 20 in W\n• Materials: Solid Upcycled Pine Wood\n• Finishing: Sealer & Satin Coating\n• Price starts from RM87'), 'AYYASH details should split material and finishing.')
+assert(ayyashPost.facebook.includes('Product Details:\n• Size: 5 ft H × 20 in W\n• Materials: Solid Upcycled Pine Wood\n• Finishing: Sealer & Satin Coating'), 'AYYASH details should split material and finishing, with no price.')
+assert(!ayyashPost.facebook.includes('RM87') && !ayyashPost.tiktok.includes('RM87'), 'AYYASH price must stay out of the caption.')
 assert(!/(?:[-•]\s+)(?:Size|Materials|Finishing|Price starts from):\s*\n/i.test(ayyashPost.facebook), 'Blank detail lines must be omitted.')
 
 const eunoiaSize = '3’ lebar x 1.5’ depth x 75cm height'
@@ -259,8 +273,9 @@ assertPlatforms(eunoia)
 assert(eunoia.facebook.includes('Eunoia Kiosk'), 'The Eunoia caption should use the product name.')
 assert(!/Eunoia Kiosk\s+Kiosk/i.test(eunoia.facebook), 'Category must not be appended after Eunoia Kiosk.')
 assert(!captionBody(eunoia.facebook).includes('RM487') && !captionBody(eunoia.facebook).includes(eunoiaSize), 'Eunoia price and size stay out of the caption body.')
-assert(eunoia.facebook.includes(`Product Details:\n• Size: ${eunoiaSize}\n• Price starts from RM487`), 'Eunoia details should keep the stored size and a single price lead-in.')
-assert(!eunoia.facebook.includes('• Materials:') && !eunoia.facebook.includes('• Finishing:') && !/bermula/i.test(eunoia.facebook), 'Blank material lines and the stored bermula prefix must be omitted.')
+assert(eunoia.facebook.includes(`Product Details:\n• Size: ${eunoiaSize}`), 'Eunoia details should keep the stored size.')
+assert(!eunoia.facebook.includes('RM487') && !eunoia.facebook.includes('Price starts from'), 'Eunoia price must stay out of the caption.')
+assert(!eunoia.facebook.includes('• Materials:') && !eunoia.facebook.includes('• Finishing:'), 'Blank material lines must be omitted.')
 assert(!/Price starts from\s+bermula/i.test(eunoia.facebook), 'Price lead-in must not double.')
 
 const pricedOnly = generateBmCaptions({
@@ -268,8 +283,8 @@ const pricedOnly = generateBmCaptions({
   goal: 'highlight',
   variation: 0,
 })
-assert(pricedOnly.facebook.includes('Product Details:\n• Materials: Solid Plywood & Solid Pine Wood\n• Price starts from RM1,300'), 'A stored price keeps its amount and drops a trailing only.')
-assert(!/Price starts from [^\n]*\bonly\b/i.test(pricedOnly.facebook), 'The price line must not keep a trailing only.')
+assert(pricedOnly.facebook.includes('Product Details:\n• Materials: Solid Plywood & Solid Pine Wood'), 'A stored material still belongs in the details list.')
+assert(!pricedOnly.facebook.includes('RM1,300') && !pricedOnly.facebook.includes('Price starts from'), 'A stored price must not be written into the caption.')
 assert(!pricedOnly.facebook.includes('• Size:') && !pricedOnly.facebook.includes('• Finishing:'), 'Blank size and finishing stay out of the details list.')
 
 const topicOnly = generateBmCaptions({ topic: 'susun ruang kedai', goal: 'tips', variation: 1 })
@@ -291,10 +306,46 @@ assert(!/saved kiosk or project reference/i.test(sentinel.facebook), 'Internal p
 
 assert(!generateBmCaptions({ variation: 0 }).facebook, 'Missing product and topic should not invent a caption.')
 
+const rackSample = generateBmCaptions({
+  product: { name: 'Ahtam XL Shelving Rack', category: 'Storage', material: 'Plywood', dimensions: '180 x 40 x 90 cm' },
+  goal: 'highlight',
+  note: 'untuk susun barang kedai',
+})
+const kioskSample = generateBmCaptions({
+  product: { name: 'Eunoia Kiosk', category: 'Kiosk', material: 'Pinewood', dimensions: '8 ft' },
+  goal: 'highlight',
+  note: 'untuk pasar malam',
+})
+const tableSample = generateBmCaptions({
+  product: { name: 'Dangsanak Extendable Mija', category: 'Tables', material: 'Solid pinewood', dimensions: '8 ft' },
+  goal: 'highlight',
+  note: 'boleh adjust untuk family dinner',
+})
+for (const sample of [rackSample, kioskSample, tableSample]) {
+  assertPlatforms(sample)
+  assertDialect(sample)
+  assertNoBannedVoice(sample.facebook, 'facebook')
+  assertNoBannedVoice(sample.tiktok, 'tiktok')
+}
+assert(rackSample.facebook.includes('Ahtam XL Shelving Rack') && /rak|susun/i.test(rackSample.facebook), `Rack caption should talk about a rack:\n${rackSample.facebook}`)
+assert(kioskSample.facebook.includes('Eunoia Kiosk') && /kiosk|gerai|jualan/i.test(kioskSample.facebook), `Kiosk caption should talk about a kiosk:\n${kioskSample.facebook}`)
+assert(tableSample.facebook.includes('Dangsanak Extendable Mija') && /\bmija\b/i.test(tableSample.facebook), `Table caption should keep the Brutti term mija:\n${tableSample.facebook}`)
+assert(!/\bmeja\b/i.test(tableSample.facebook) && !/\bmeja\b/i.test(tableSample.tiktok), 'The generic word meja must not replace mija.')
+assert(new Set([captionBody(rackSample.facebook), captionBody(kioskSample.facebook), captionBody(tableSample.facebook)]).size === 3, 'Three different products must not share the same caption body.')
+assert(!/RM|Price starts from/i.test([rackSample, kioskSample, tableSample].map((item) => item.facebook + item.tiktok).join('\n')), 'None of the sample captions may include a price.')
+
+const repeatStore = memoryStore()
+const firstClick = generateBmCaptions({ product: pusma, goal: 'highlight', store: repeatStore })
+const secondClick = generateBmCaptions({ product: pusma, goal: 'highlight', store: repeatStore })
+assertPlatforms(firstClick)
+assertPlatforms(secondClick)
+assert(firstClick.facebook !== secondClick.facebook, `A second click of the same product must not repeat the last Facebook & Instagram caption.\nFirst:\n${firstClick.facebook}\nSecond:\n${secondClick.facebook}`)
+assert(firstClick.tiktok !== secondClick.tiktok, `A second click of the same product must not repeat the last TikTok caption.\nFirst:\n${firstClick.tiktok}\nSecond:\n${secondClick.tiktok}`)
+
 assert(!/\b(fetch|openai|supabase|generativelanguage|api\.openai)\b/i.test(engine), 'The caption generator must stay local.')
 assert(engine.includes('HUMOUR') && engine.includes('Product Details:'), 'Phrase banks and the product details block should live in the generator.')
 assert(app.includes('BmCaptionStudio') && app.includes('Caption generator') && app.includes("useState('caption')"), 'Content Studio should open on the caption generator.')
 assert(posts.includes('meta-post-list') && posts.includes('meta-post-drawer'), 'The locked Post List and its side panel must stay in place.')
 assert(packageJson.includes('quality:bm-caption'), 'The check script must call the caption smoke test.')
 
-console.log('PASS: Bahasa Malaysia caption generator keeps blank fields out, writes Facebook and Instagram, and regenerates a different caption without inventing an RM price.')
+console.log('PASS: Bahasa Malaysia caption generator writes one Facebook & Instagram caption, a short TikTok caption, stays product-specific, and never writes a price.')

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { calendarAlerts, fireDueSystemNotifications } from './lib/calendarReminders'
 import { ALERT_PREF_BY_ID, NOTIFICATION_PREFS_EVENT, readNotificationPrefs } from './lib/notificationPrefs'
+import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
 
 const READ_KEY = 'brutti-action-center-read-v1'
 
@@ -41,7 +42,7 @@ function readDashboardSignals() {
     .map((element) => element.textContent || '')
     .join(' ')
 
-  if (/local mode/i.test(topbarStatus)) {
+  if (SHOW_GOOGLE_WORKSPACE_PROMPTS && /local mode/i.test(topbarStatus)) {
     alerts.push({
       id: 'workspace-local',
       level: 'alert',
