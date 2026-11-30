@@ -32,6 +32,7 @@ import './planner-calendar-modern.css'
 import './dropdown-style.css'
 import './light-mint-theme.css'
 import './navy-green-theme.css'
+import './product-gallery.css'
 
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
 const loadAnalyticsCopy = () => import('./AnalyticsCopyPolish.jsx')
