@@ -143,6 +143,19 @@ const isPostPhoto = (name = '') => (catalogVisualByProduct[name] || catalogVisua
 const localCatalogNames = [...new Set([...productNames, ...Object.keys(catalogVisualByProduct)])]
 const photoOverrideFor = (product) => productPhotoOverride(product, localCatalogNames)
 
+// A photo the user saved in this browser (upload or a confirmed match) must
+// win over the bundled photo override and catalog visual. Otherwise Edit can
+// show the new photo #1 while the product card still shows the old repo file.
+function primaryLibraryPhoto(product, confirmedSrc, matches) {
+  const uploaded = String(product?.imageDataUrl || '').trim()
+  if (uploaded) return { src: uploaded, source: 'saved' }
+  const confirmed = String(confirmedSrc || '').trim()
+  if (confirmed) return { src: confirmed, source: 'saved' }
+  const override = photoOverrideFor(product)
+  if (override) return { src: override.src || '', source: override.source }
+  return productLibraryPhoto(product, catalogVisualFor(product?.name) || String(product?.imageUrl || '').trim(), matches)
+}
+
 function productHasImage(item) {
   return Boolean(String(item?.imageDataUrl || '').trim() || String(item?.imageUrl || '').trim())
 }
@@ -1159,8 +1172,8 @@ async function downloadProductPhoto(url, product, index = 0) {
 
 function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cover' }) {
   const [hiddenMetaUrl, setHiddenMetaUrl] = useState('')
-  const override = photoOverrideFor(product)
-  const photo = override ? { src: override.src, source: override.source } : productLibraryPhoto(product, savedImage, matches)
+  const photo = primaryLibraryPhoto(product, savedImage, matches)
+  const override = photo.source === 'override' ? photoOverrideFor(product) : null
   const metaBlocked = photo.source === 'meta' && photo.src === hiddenMetaUrl
   const image = metaBlocked ? '' : photo.src
   const usingMeta = !metaBlocked && photo.source === 'meta'
@@ -1168,6 +1181,7 @@ function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cove
     ? (product.sourceStatus || 'Verified source')
     : usingMeta
       ? (photo.platform === 'instagram' ? 'Instagram post photo' : 'Facebook post photo')
+      : photo.source === 'saved' ? 'Photo confirmed'
       : (override ? 'Product photo · confirmed' : isPostPhoto(product.name) ? 'Facebook post photo' : catalogVisualFor(product.name) ? 'Catalog visual · confirmed' : 'Photo confirmed')
   const contain = fit === 'contain'
   const { extras, urls } = useGalleryUrls(product?.extraImageIds)
@@ -1405,7 +1419,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     return true
   }
 
-  const selectedImage = selected ? (confirmedImages[selected.id] || catalogVisualFor(selected.name) || selected.imageDataUrl || selected.imageUrl) : ''
+  const selectedImage = selected ? (selected.imageDataUrl || confirmedImages[selected.id] || '') : ''
   const selectedIndex = selected ? Math.max(0, visible.findIndex((product) => (product.id || product.name) === (selected.id || selected.name))) : 0
   const modalVisualRef = useRef(null)
   const [modalPhotoSrc, setModalPhotoSrc] = useState('')
@@ -1470,7 +1484,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
       <div className="product-browse">
       {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = confirmedImages[product.id] || catalogVisualFor(product.name) || product.imageDataUrl || product.imageUrl; return <article className="product-card" key={product.id || product.name} data-photo-override={photoOverrideFor(product) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article> })}</div>
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <article className="product-card" key={product.id || product.name} data-photo-override={photoOverrideFor(product) && !product.imageDataUrl ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={photoOverrideFor(selected) ? '1' : undefined}>
@@ -2024,8 +2038,7 @@ function App() {
   }
   const useProduct = (product) => {
     const details = [product.price, product.material, product.dimensions, product.colour].filter(Boolean).join('; ')
-    const override = photoOverrideFor(product)
-    const visualUrl = preferRepoWebp(override ? override.src : catalogVisualFor(product.name) || product.imageDataUrl || product.imageUrl || product.existingImageUrl || '', product)
+    const visualUrl = preferRepoWebp(primaryLibraryPhoto(product, '', null).src || product.existingImageUrl || '', product)
     const visualName = visualUrl ? `${product.name} · Product Library visual` : ''
     setGenerator((form) => ({
       ...form,
