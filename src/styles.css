@@ -689,3 +689,12 @@ textarea.mt-notes-box { resize: none; }
   .product-library-top .source-count,
   .product-library-top .button { flex: 1 1 100%; max-width: none; width: 100%; }
 }
+
+.github-save-panel { padding: 23px; }
+.github-save-form { display: grid; gap: 12px; margin-top: 12px; }
+.github-save-form label { display: grid; gap: 7px; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.github-save-form input { width: 100%; min-height: 42px; border: 1px solid var(--line); border-radius: 9px; padding: 0 12px; color: var(--ink); background: #fff; outline: none; }
+.github-save-form input:focus { border-color: var(--sage); box-shadow: 0 0 0 3px rgba(121,139,111,.14); }
+.github-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.github-save-pending { margin-top: 12px; }
+html[data-theme='dark'] .github-save-form input { background: #161c18; color: #f4f1ea; }

@@ -1,0 +1,15 @@
+# Brutti GitHub autosave worker.
+# Secrets are not stored here. Set them with:
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put WORKSPACE_KEY
+name = "brutti-github-save"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+[vars]
+GITHUB_OWNER = "Brutti-team"
+GITHUB_REPO = "brutti-hub-data"
+GITHUB_BRANCH = "main"
+PRODUCTS_PATH = "products.json"
+TOOLS_PATH = "marketing-tools.json"

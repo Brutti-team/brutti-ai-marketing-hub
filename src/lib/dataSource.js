@@ -4,6 +4,9 @@
 // on this device (localStorage). The Google Apps Script code paths are kept but
 // switched off with these flags so they can be turned back on later.
 export const USE_GITHUB_DATA = true
+// Save product edits to GitHub through a Cloudflare Worker. Stays inactive until
+// Settings has a Worker URL and workspace key. Set false to hide the Settings section.
+export const USE_GITHUB_AUTOSAVE = true
 // Settings → "Internal access" workspace-key form and "Connect Google" copy.
 export const SHOW_GOOGLE_CONNECT = false
 // Visible "Connect Google Workspace / Drive" prompts, buttons, and save toasts that ask the user to connect.
@@ -94,7 +97,7 @@ export async function loadMetaArchivePosts(years = []) {
 
 export async function loadGitHubProducts() {
   const data = await fetchDataJson('products.json')
-  return (data?.products || []).map((product) => ({ ...product, imageUrl: dataUrl(product.imageUrl) }))
+  return (data?.products || []).filter((product) => !product?.hidden).map((product) => ({ ...product, imageUrl: dataUrl(product.imageUrl) }))
 }
 
 export async function loadGitHubKols() {

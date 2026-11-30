@@ -1,0 +1,446 @@
+// Cloudflare Worker: trusted write path from the Brutti hub to brutti-hub-data.
+// GitHub token and workspace key stay in Worker secrets, never in the frontend.
+
+const ALLOWED_ORIGIN = 'https://brutti-team.github.io'
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024
+const MAX_RETRIES = 4
+
+const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
+const DROP_LOCAL_KEYS = new Set([
+  'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl',
+])
+
+function corsHeaders() {
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Brutti-Workspace-Key, Authorization',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  }
+}
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders() },
+  })
+}
+
+function originAllowed(request) {
+  const origin = request.headers.get('Origin') || ''
+  // Same-origin or no Origin (non-browser) is not used by the live hub.
+  // Browser calls must come from the GitHub Pages app.
+  if (!origin) return request.method === 'OPTIONS' ? false : true
+  return origin === ALLOWED_ORIGIN
+}
+
+function timingSafeEqual(a, b) {
+  const enc = new TextEncoder()
+  const left = enc.encode(String(a || ''))
+  const right = enc.encode(String(b || ''))
+  const len = Math.max(left.length, right.length, 1)
+  let diff = left.length ^ right.length
+  for (let i = 0; i < len; i += 1) {
+    const x = i < left.length ? left[i] : 0
+    const y = i < right.length ? right[i] : 0
+    diff |= x ^ y
+  }
+  return diff === 0
+}
+
+function readWorkspaceKey(request) {
+  const header = request.headers.get('X-Brutti-Workspace-Key') || ''
+  if (header) return header
+  const auth = request.headers.get('Authorization') || ''
+  const match = /^Bearer\s+(.+)$/i.exec(auth)
+  return match ? match[1].trim() : ''
+}
+
+function isSensitiveKey(key) {
+  const name = String(key || '').trim()
+  if (!name) return false
+  if (DROP_LOCAL_KEYS.has(name)) return true
+  if (SENSITIVE_KEY.test(name.replace(/[\s-]+/g, ''))) return true
+  if (/price/i.test(name) || /internal.*cost|cost.*internal/i.test(name)) return true
+  return false
+}
+
+export function stripSensitiveFields(value) {
+  if (Array.isArray(value)) return value.map((item) => stripSensitiveFields(item))
+  if (!value || typeof value !== 'object') return value
+  const out = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (isSensitiveKey(key)) continue
+    out[key] = stripSensitiveFields(item)
+  }
+  return out
+}
+
+function nextProductId(rows) {
+  let max = 0
+  for (const row of rows) {
+    const match = /^BR-(\d+)$/i.exec(String(row?.id || ''))
+    if (match) max = Math.max(max, Number(match[1]))
+  }
+  const next = max + 1
+  return `BR-${String(next).padStart(next >= 1000 ? 4 : 3, '0')}`
+}
+
+function decodeDataUrl(dataUrl) {
+  const match = /^data:([^;,]+)?(;base64)?,([\s\S]+)$/i.exec(String(dataUrl || '').trim())
+  if (!match) throw new Error('Photo must be sent as a data URL.')
+  const mime = (match[1] || 'application/octet-stream').toLowerCase()
+  const isB64 = Boolean(match[2])
+  const payload = match[3]
+  let bytes
+  if (isB64) {
+    const raw = atob(payload)
+    bytes = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i)
+  } else {
+    bytes = new TextEncoder().encode(decodeURIComponent(payload))
+  }
+  if (bytes.length > MAX_PHOTO_BYTES) throw new Error('Photo is larger than 2 MB.')
+  return { mime, bytes }
+}
+
+function bytesToBase64(bytes) {
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
+function textToBase64(text) {
+  return bytesToBase64(new TextEncoder().encode(text))
+}
+
+function extensionFor(mime) {
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpg'
+  if (mime === 'image/png') return 'png'
+  if (mime === 'image/webp') return 'webp'
+  if (mime === 'image/gif') return 'gif'
+  return 'jpg'
+}
+
+function imagePath(kind, id, slot, ext = 'jpg') {
+  const safeId = String(id || '').replace(/[^A-Za-z0-9._-]/g, '-')
+  const suffix = slot && Number(slot) > 1 ? `-${Number(slot)}` : ''
+  if (kind === 'kol' || kind === 'marketing') return `images/marketing/${safeId}${suffix}.${ext}`
+  return `images/products/${safeId}${suffix}.${ext}`
+}
+
+async function github(env, path, init = {}) {
+  const token = env.GITHUB_TOKEN
+  if (!token) {
+    const error = new Error('GitHub token is not configured.')
+    error.status = 503
+    throw error
+  }
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'brutti-github-save',
+      ...(init.headers || {}),
+    },
+  })
+  if (response.status === 204) return { status: 204, json: null }
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(payload?.message || `GitHub request failed (${response.status}).`)
+    error.status = response.status
+    error.retryable = response.status === 409 || response.status === 422 || response.status >= 500
+    throw error
+  }
+  return { status: response.status, json: payload }
+}
+
+async function getRepoFile(env, filePath) {
+  const owner = env.GITHUB_OWNER
+  const repo = env.GITHUB_REPO
+  const branch = env.GITHUB_BRANCH || 'main'
+  try {
+    const { json } = await github(env, `/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`)
+    const decoded = json.encoding === 'base64' ? decodeURIComponent(escape(atob(String(json.content || '').replace(/\n/g, '')))) : ''
+    return { sha: json.sha, text: decoded, exists: true }
+  } catch (error) {
+    if (error.status === 404) return { sha: null, text: '', exists: false }
+    throw error
+  }
+}
+
+async function putRepoFile(env, filePath, contentBase64, message, sha) {
+  const owner = env.GITHUB_OWNER
+  const repo = env.GITHUB_REPO
+  const branch = env.GITHUB_BRANCH || 'main'
+  const body = { message, content: contentBase64, branch }
+  if (sha) body.sha = sha
+  return github(env, `/repos/${owner}/${repo}/contents/${filePath}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+async function withShaRetry(task) {
+  let last
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+    try {
+      return await task()
+    } catch (error) {
+      last = error
+      if (!error.retryable || attempt === MAX_RETRIES - 1) throw error
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
+    }
+  }
+  throw last
+}
+
+function parseProducts(text) {
+  if (!text) return { exportedAt: null, count: 0, driveHostedImages: 0, products: [] }
+  const data = JSON.parse(text)
+  if (Array.isArray(data)) return { exportedAt: null, count: data.length, products: data }
+  return {
+    ...data,
+    products: Array.isArray(data.products) ? data.products : [],
+  }
+}
+
+function publicProductRow(input, existing = {}) {
+  const clean = stripSensitiveFields({ ...existing, ...input })
+  const id = String(clean.id || existing.id || '').trim()
+  const row = {
+    id,
+    name: String(clean.name || existing.name || '').trim(),
+    category: String(clean.category || existing.category || '').trim(),
+    material: String(clean.material || existing.material || '').trim(),
+    dimensions: String(clean.dimensions || existing.dimensions || '').trim(),
+    colour: String(clean.colour || existing.colour || '').trim(),
+    status: clean.hidden ? 'Hidden' : String(clean.status || existing.status || 'Active'),
+    sourceStatus: String(clean.sourceStatus || existing.sourceStatus || 'Hub edit'),
+    imageUrl: String(clean.imageUrl || existing.imageUrl || '').replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, ''),
+    imageSource: clean.imageUrl || existing.imageUrl ? (clean.imageSource || existing.imageSource || 'GitHub Pages') : (existing.imageSource || ''),
+    photoConfirmed: Boolean(clean.photoConfirmed || existing.photoConfirmed || clean.imageUrl || existing.imageUrl),
+  }
+  if (clean.notes || existing.notes) row.notes = String(clean.notes || existing.notes || '').trim()
+  if (Array.isArray(clean.extraImageUrls) && clean.extraImageUrls.length) {
+    row.extraImageUrls = clean.extraImageUrls.map((item) => String(item || '').replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, '')).filter(Boolean)
+  } else if (Array.isArray(existing.extraImageUrls) && existing.extraImageUrls.length) {
+    row.extraImageUrls = existing.extraImageUrls
+  }
+  if (existing.driveFileId && !row.driveFileId) row.driveFileId = existing.driveFileId
+  if (clean.hidden || existing.hidden) row.hidden = true
+  if (clean.hidden === false) delete row.hidden
+  return stripSensitiveFields(row)
+}
+
+async function writeProductsFile(env, mutator, message) {
+  const filePath = env.PRODUCTS_PATH || 'products.json'
+  return withShaRetry(async () => {
+    const file = await getRepoFile(env, filePath)
+    const data = parseProducts(file.text)
+    const result = mutator(data)
+    data.products = result.products
+    data.count = data.products.length
+    data.exportedAt = new Date().toISOString()
+    const text = `${JSON.stringify(data, null, 2)}\n`
+    await putRepoFile(env, filePath, textToBase64(text), message, file.sha)
+    return result
+  })
+}
+
+async function writeImage(env, path, bytes, message) {
+  return withShaRetry(async () => {
+    const current = await getRepoFile(env, path)
+    await putRepoFile(env, path, bytesToBase64(bytes), message, current.sha)
+    return { path }
+  })
+}
+
+async function savePhotos(env, kind, id, photos = []) {
+  const urls = []
+  for (const photo of photos) {
+    const slot = Number(photo.slot) || (urls.length + 1)
+    const { mime, bytes } = decodeDataUrl(photo.dataUrl || photo.dataURL || '')
+    const ext = extensionFor(mime)
+    const path = photo.path || imagePath(kind, id, slot, ext)
+    await writeImage(env, path, bytes, `hub: photo ${path}`)
+    urls.push({ slot, path })
+  }
+  return urls
+}
+
+async function handleSaveProduct(env, body) {
+  const incoming = stripSensitiveFields(body.product || body)
+  if (!incoming || !String(incoming.name || '').trim()) {
+    const error = new Error('Product name is required.')
+    error.status = 400
+    throw error
+  }
+  const photos = Array.isArray(body.photos) ? body.photos : []
+  const saved = await writeProductsFile(env, (data) => {
+    const rows = data.products
+    let id = String(incoming.id || '').trim()
+    let index = id ? rows.findIndex((row) => String(row.id) === id) : -1
+    if (index < 0 && incoming.name) {
+      const named = rows.findIndex((row) => String(row.name || '').trim().toLowerCase() === String(incoming.name).trim().toLowerCase())
+      if (named >= 0) index = named
+    }
+    if (index < 0) {
+      if (!/^BR-\d+$/i.test(id)) id = nextProductId(rows)
+      const row = publicProductRow({ ...incoming, id, hidden: false })
+      delete row.hidden
+      rows.push(row)
+      return { products: rows, id, row, created: true }
+    }
+    id = String(rows[index].id)
+    const row = publicProductRow({ ...incoming, id, hidden: false }, rows[index])
+    delete row.hidden
+    rows[index] = { ...rows[index], ...row }
+    rows[index] = stripSensitiveFields(rows[index])
+    return { products: rows, id, row: rows[index], created: false }
+  }, `hub: save product ${incoming.name}`)
+
+  let imageUrl = saved.row.imageUrl || ''
+  const extraImageUrls = Array.isArray(saved.row.extraImageUrls) ? [...saved.row.extraImageUrls] : []
+  if (photos.length) {
+    const uploaded = await savePhotos(env, 'product', saved.id, photos)
+    for (const item of uploaded) {
+      if (item.slot <= 1) imageUrl = item.path
+      else extraImageUrls[item.slot - 2] = item.path
+    }
+    await writeProductsFile(env, (data) => {
+      const rows = data.products
+      const index = rows.findIndex((row) => String(row.id) === saved.id)
+      if (index >= 0) {
+        rows[index] = stripSensitiveFields({
+          ...rows[index],
+          imageUrl: imageUrl || rows[index].imageUrl,
+          imageSource: 'GitHub Pages',
+          photoConfirmed: Boolean(imageUrl || rows[index].imageUrl),
+          extraImageUrls: extraImageUrls.filter(Boolean),
+        })
+      }
+      return { products: rows, id: saved.id, row: rows[index] || saved.row }
+    }, `hub: attach photos ${saved.id}`)
+  }
+  return { ok: true, id: saved.id, created: saved.created, imageUrl, extraImageUrls: extraImageUrls.filter(Boolean) }
+}
+
+async function handleDeleteProduct(env, body) {
+  const id = String(body.id || body.productId || '').trim()
+  if (!id) {
+    const error = new Error('Product id is required.')
+    error.status = 400
+    throw error
+  }
+  await writeProductsFile(env, (data) => {
+    const rows = data.products
+    const index = rows.findIndex((row) => String(row.id) === id)
+    if (index >= 0) {
+      rows[index] = stripSensitiveFields({ ...rows[index], hidden: true, status: 'Hidden' })
+    } else {
+      rows.push(stripSensitiveFields({ id, name: body.name || id, hidden: true, status: 'Hidden', category: '', sourceStatus: 'Hub edit' }))
+    }
+    return { products: rows, id }
+  }, `hub: hide product ${id}`)
+  return { ok: true, id, hidden: true }
+}
+
+async function handleImage(env, body) {
+  const kind = body.kind === 'kol' || body.kind === 'marketing' ? 'marketing' : 'product'
+  const id = String(body.id || body.productId || body.campaignId || '').trim()
+  if (!id) {
+    const error = new Error('Photo id is required.')
+    error.status = 400
+    throw error
+  }
+  const photos = Array.isArray(body.photos) ? body.photos : [body]
+  const uploaded = await savePhotos(env, kind, id, photos)
+  if (kind === 'marketing' && uploaded[0]) {
+    const filePath = env.TOOLS_PATH || 'marketing-tools.json'
+    await withShaRetry(async () => {
+      const file = await getRepoFile(env, filePath)
+      const data = file.exists ? JSON.parse(file.text) : { count: 0, tools: [] }
+      const tools = Array.isArray(data.tools) ? data.tools : []
+      const index = tools.findIndex((tool) => String(tool.id) === id)
+      const imageUrl = uploaded.find((item) => item.slot <= 1)?.path || uploaded[0].path
+      const extraImageUrls = uploaded.filter((item) => item.slot > 1).map((item) => item.path)
+      if (index >= 0) {
+        tools[index] = stripSensitiveFields({ ...tools[index], imageUrl, extraImageUrls: extraImageUrls.length ? extraImageUrls : tools[index].extraImageUrls })
+      } else if (body.campaign) {
+        const campaign = stripSensitiveFields({ ...body.campaign, id, imageUrl, extraImageUrls })
+        tools.push(campaign)
+      }
+      data.tools = tools
+      data.count = tools.length
+      data.exportedAt = new Date().toISOString()
+      await putRepoFile(env, filePath, textToBase64(`${JSON.stringify(data, null, 2)}\n`), `hub: campaign photo ${id}`, file.sha)
+    })
+  }
+  return { ok: true, id, files: uploaded }
+}
+
+async function handleSync(env, body) {
+  const results = { products: [], deleted: [], photos: [] }
+  for (const product of body.products || []) {
+    results.products.push(await handleSaveProduct(env, { product, photos: product.photos || [] }))
+  }
+  for (const id of body.deletedIds || []) {
+    results.deleted.push(await handleDeleteProduct(env, { id }))
+  }
+  for (const photo of body.photos || []) {
+    results.photos.push(await handleImage(env, photo))
+  }
+  return { ok: true, ...results }
+}
+
+async function authorize(request, env) {
+  if (!env.WORKSPACE_KEY) {
+    const error = new Error('Workspace key is not configured.')
+    error.status = 503
+    throw error
+  }
+  const provided = readWorkspaceKey(request)
+  if (!provided || !timingSafeEqual(provided, env.WORKSPACE_KEY)) {
+    const error = new Error('Unauthorized.')
+    error.status = 401
+    throw error
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') {
+      if (!originAllowed(request) && request.headers.get('Origin')) {
+        return new Response(null, { status: 403 })
+      }
+      return new Response(null, { status: 204, headers: corsHeaders() })
+    }
+    if (request.headers.get('Origin') && !originAllowed(request)) {
+      return json({ error: 'Origin is not allowed.' }, 403)
+    }
+    const url = new URL(request.url)
+    const path = url.pathname.replace(/\/+$/, '') || '/'
+    try {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
+      await authorize(request, env)
+      const body = await request.json().catch(() => ({}))
+      if (path === '/v1/product' || path === '/product') return json(await handleSaveProduct(env, body))
+      if (path === '/v1/product/delete' || path === '/product/delete') return json(await handleDeleteProduct(env, body))
+      if (path === '/v1/image' || path === '/image') return json(await handleImage(env, body))
+      if (path === '/v1/sync' || path === '/sync') return json(await handleSync(env, body))
+      return json({ error: 'Not found.' }, 404)
+    } catch (error) {
+      const status = error.status && error.status >= 400 ? error.status : 500
+      return json({ error: error.message || 'Save failed.' }, status)
+    }
+  },
+}
