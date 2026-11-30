@@ -1,0 +1,111 @@
+// Collect image (or accepted media) files from a file picker, drag-and-drop,
+// or clipboard paste so every add-photo path can reuse the same compress / save handlers.
+
+export function isImageFile(file) {
+  if (!file) return false
+  if (file.type && file.type.startsWith('image/')) return true
+  return /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(file.name || '')
+}
+
+export function isVideoFile(file) {
+  if (!file) return false
+  if (file.type && file.type.startsWith('video/')) return true
+  return /\.(mp4|mov|webm|m4v|avi|mpeg|mpg)$/i.test(file.name || '')
+}
+
+export function isAcceptedFile(file, accept = 'image/*') {
+  if (!file) return false
+  const tokens = String(accept || 'image/*').split(',').map((token) => token.trim()).filter(Boolean)
+  if (!tokens.length) return isImageFile(file)
+  return tokens.some((token) => {
+    if (token === 'image/*') return isImageFile(file)
+    if (token === 'video/*') return isVideoFile(file)
+    if (token.endsWith('/*')) return Boolean(file.type) && file.type.startsWith(token.slice(0, -1))
+    if (file.type && file.type === token) return true
+    const ext = token.includes('/') ? token.split('/')[1] : token.replace(/^\./, '')
+    if (!ext) return false
+    const aliases = ext === 'jpeg' ? '(jpe?g)' : ext.replace(/x-/, '')
+    return new RegExp(`\\.${aliases}$`, 'i').test(file.name || '')
+  })
+}
+
+export function dataTransferHasFiles(dataTransfer) {
+  if (!dataTransfer) return false
+  const types = Array.from(dataTransfer.types || [])
+  return types.includes('Files') || types.includes('application/x-moz-file')
+}
+
+function withInferredType(file) {
+  if (!file || file.type) return file
+  const match = /\.(png|jpe?g|webp|gif|bmp|mp4|mov|webm|m4v)$/i.exec(file.name || '')
+  if (!match) return file
+  const ext = match[1].toLowerCase()
+  const mime = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    bmp: 'image/bmp',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+    webm: 'video/webm',
+    m4v: 'video/mp4',
+  }[ext]
+  if (!mime) return file
+  return new File([file], file.name, { type: mime, lastModified: file.lastModified })
+}
+
+function namedFile(file, fallback = 'pasted-image') {
+  const typed = withInferredType(file)
+  if (typed.name) return typed
+  const subtype = (typed.type && typed.type.split('/')[1]) || 'png'
+  const ext = subtype === 'jpeg' ? 'jpg' : subtype.replace(/[^a-z0-9]+/gi, '') || 'png'
+  return new File([typed], `${fallback}.${ext}`, { type: typed.type || 'image/png', lastModified: typed.lastModified })
+}
+
+function uniqueAccepted(files, accept) {
+  const seen = new Set()
+  const out = []
+  for (const raw of files) {
+    const file = namedFile(raw)
+    if (!isAcceptedFile(file, accept)) continue
+    const key = `${file.name}:${file.size}:${file.lastModified}:${file.type}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(file)
+  }
+  return out
+}
+
+function collectFromList(data, accept) {
+  if (!data) return []
+  const collected = []
+  for (const item of Array.from(data.items || [])) {
+    if (item.kind !== 'file') continue
+    if (item.type && accept && !isAcceptedFile({ type: item.type, name: '' }, accept) && !item.type.startsWith('image/')) continue
+    const file = item.getAsFile()
+    if (file) collected.push(file)
+  }
+  for (const file of Array.from(data.files || [])) collected.push(file)
+  return uniqueAccepted(collected, accept)
+}
+
+export function filesFromDataTransfer(dataTransfer, accept = 'image/*') {
+  return collectFromList(dataTransfer, accept)
+}
+
+export function filesFromClipboard(clipboardData, accept = 'image/*') {
+  return collectFromList(clipboardData, accept)
+}
+
+export function asFileInputEvent(files) {
+  return { target: { files: Array.from(files || []), value: '' } }
+}
+
+export function isTypingTarget(target) {
+  if (!target || typeof target.closest !== 'function') return false
+  const el = target.closest('input, textarea, select, [contenteditable="true"]')
+  if (!el) return false
+  return el.getAttribute('type') !== 'file'
+}

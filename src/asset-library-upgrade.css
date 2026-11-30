@@ -387,3 +387,22 @@
   .asset-upgrade-field:nth-child(5),
   .asset-upgrade-edit-form .asset-upgrade-modal-actions { grid-column: auto; }
 }
+
+.asset-panel.is-drop-target {
+  outline: 2px dashed #3D9A76;
+  outline-offset: 8px;
+  background: rgba(61, 154, 118, 0.06);
+  border-radius: 16px;
+}
+
+.asset-drop-hint {
+  margin: 0 0 10px;
+  color: var(--muted, #6b7280);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+html[data-theme="dark"] .asset-panel.is-drop-target {
+  outline-color: #A8E6CF;
+  background: rgba(168, 230, 207, 0.08);
+}

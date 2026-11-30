@@ -182,6 +182,7 @@ const PAIRS = [
   ['Add photos', 'Tambah gambar'],
   ['Add photo', 'Tambah gambar'],
   ['You can add up to 6 images.', 'Boleh letak sampai 6 gambar.'],
+  ['Drag, paste (Ctrl+V) or choose a photo', 'Seret, tampal (Ctrl+V) atau pilih gambar'],
   ['Remove photo', 'Buang gambar'],
   ['Previous photo', 'Gambar sebelum'],
   ['Next photo', 'Gambar seterusnya'],
