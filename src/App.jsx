@@ -118,6 +118,8 @@ const normalizeProductName = (name = '') => String(name).toLowerCase().replace(/
 // Catalog card names that refer to a differently named library row.
 const catalogNameAliases = {
   [normalizeProductName('BESPOKE RACK')]: normalizeProductName('Bespoke Rack – Open Concept Modular Closet'),
+  [normalizeProductName('AGATANG Display Rack')]: normalizeProductName('Mr Agatang Display Rack'),
+  [normalizeProductName('SULOB Bespoke Shoe Rack')]: normalizeProductName('Sulob Shoe Rack'),
 }
 const canonicalProductKey = (name = '') => {
   const key = normalizeProductName(name)
