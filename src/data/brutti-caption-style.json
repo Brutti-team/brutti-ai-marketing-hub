@@ -10,7 +10,7 @@
       "empty_or_no_text": 69
     },
     "target": "Use the 2025–2026 product-post shape, in the same casual Sabah voice Brutti has used since 2020. Content Studio still writes 4–5 short lines and omits hashtags; Berlys can add the hashtag set below.",
-    "notes": "Figures and quotes come from the live posts. Prices in this file are written as RM… unless a pattern needs a public caption example. Phone numbers are not stored. Client and artisan names are not copied into templates."
+    "notes": "Figures and quotes come from the live posts. Prices in this file are written as RM… unless a pattern needs a public caption example. Phone numbers are not stored. Client and artisan names are not copied into templates. The word 'mija' is Brutti's own term for a table; keep it in captions, do not replace it with 'meja'."
   },
   "voice": {
     "language": "About 80% Bahasa Malaysia, 11% English, 2% mixed. Facebook and Instagram use almost the same voice; many posts are cross-posted.",
@@ -60,7 +60,8 @@
       "tahan lama",
       "senang mau bawa",
       "terima kasih"
-    ]
+    ],
+    "mija": "Perkataan 'mija' ialah istilah Brutti sendiri untuk meja. Jangan tukar jadi 'meja' dalam caption."
   },
   "eras": [
     {
@@ -119,7 +120,7 @@
       "Time for a reveal!",
       "Do you still remember this piece? 🤭",
       "Kamu nda pasti cara mau pasang?",
-      "Pieces ni memang power.",
+      "Piece ni memang power.",
       "Behind the scene.",
       "Cantiknya hasil ni 😍",
       "Kalau tinguk sekali nampak biasa ja kan"
@@ -176,7 +177,7 @@
     "studio": "Do not add a WhatsApp number, DM, or inbox line unless the user wrote it in the note. Prefer a soft close.",
     "variants": [
       "Hanya di Brutti",
-      "Kalau kamu mau piece ikut ruang kamu, cerita je pada kami.",
+      "Kalau kamu mau piece ikut ruang kamu, cerita ja kat kami.",
       "Jangan lupa, piece ni custom ikut kamu.",
       "Nampak simple, tapi ada kerja."
     ]
@@ -189,9 +190,9 @@
     "highlight": {
       "aim": "One hook, one reason the piece fits the space, one real detail, then Product Details if facts exist.",
       "openers": [
-        "Pieces ni memang power.",
+        "Piece ni memang power.",
         "Banyak juga yang suka piece ni kan? 🤭",
-        "Ruang kecil, piece biasa tidak muat kan? ✨"
+        "Ruang kecil, piece biasa nda muat kan? ✨"
       ]
     },
     "promo": {
@@ -203,7 +204,7 @@
     "customer": {
       "aim": "Thank the client in general terms. Do not invent a client name, artisan name, or private story.",
       "openers": [
-        "Ada ruang yang piece biasa tidak muat. ✨",
+        "Ada ruang yang piece biasa nda muat. ✨",
         "Terima kasih sebab percaya kerja tangan sini."
       ]
     },
@@ -244,25 +245,25 @@
       "date": "2020-11-25",
       "platform": "facebook",
       "type": "behind",
-      "text": "Behind the scenes setiap kali product photshoot."
+      "text": "Behind the scene masa photoshoot produk."
     },
     {
       "date": "2025-09-27",
       "platform": "instagram",
       "type": "highlight",
-      "text": "✨ Meja Dangsanak Extandable ✨\n\nPieces ni memang power sebab buli adjust ikut suka kamu urang.\n\nDari 8ft terus buli jadi 12ft, ngam betul kalau family dinner, gathering sama kawan-kawan ataupun ada majlis ramai orang kan? 😍\n\nPastu top mija ni menggunakan pinewood solid."
+      "text": "✨ Meja Dangsanak Extendable ✨\n\nPiece ni memang power, sebab boleh adjust ikut suka kamu.\n\nDari 8ft terus boleh jadi 12ft, ngam betul kalau family dinner, gathering sama kawan-kawan, atau ada majlis ramai orang kan? 😍\n\nPastu top mija ni guna pinewood solid."
     },
     {
       "date": "2026-06-18",
       "platform": "facebook",
       "type": "customer",
-      "text": "Another cabinets untuk deliver dan install di Lok Kawi~\n\nClient ni support kami dari first kami mula lagi."
+      "text": "Lagi satu kabinet, mau deliver dan pasang di Lok Kawi~\n\nClient ni support kami dari awal kami mula lagi."
     },
     {
       "date": "2024-07-14",
       "platform": "instagram",
       "type": "tips",
-      "text": "Mid-century Interior Design✨\n\nBermula dari Bauhaus movement pada 1940-an dan popular lepas Perang Dunia Kedua, Mid-Century Modern design suka guna bahan natural macam kayu teak dan walnut.\n\nAda siapa suka design mid-century? 🤔"
+      "text": "Mid-century Interior Design✨\n\nStyle Mid-Century ni sudah lama, tapi masih lawa sampai sekarang. Suka guna kayu natural macam teak dan walnut.\n\nAda siapa suka design mid-century? 🤔"
     },
     {
       "date": "2025-11-23",
@@ -280,7 +281,7 @@
       "date": "2026-10-04",
       "platform": "instagram",
       "type": "behind",
-      "text": "Custom Wooden Push Cart✨\n\nTime for a reveal! NI la projek Artisan Brutti bulan lepas\n\nTeam buat kiosk untuk vendor yang berniaga dalam mall\n\nSo multifunction in 1 piece kannnn 😆"
+      "text": "Custom Wooden Push Cart✨\n\nTime for a reveal! Ni lah projek artisan Brutti bulan lepas.\n\nTeam buat kiosk untuk vendor yang berniaga dalam mall\n\nJadi multifunction dalam 1 piece, kann 😆"
     },
     {
       "date": "2025-02-26",
@@ -298,19 +299,19 @@
       "date": "2025-04-29",
       "platform": "facebook",
       "type": "highlight",
-      "text": "Sebenarnya, bukan lighting yang power, tapi Wooden Arch tu yang bikin gambar stand out 🤩\n\nLetak kain, tambah daun sikit, terus siap jadi spot bergambar yang lawa\n\nKayu solid pinewood yang digunakan ringan, tahan, dan mudah dibawa ke mana-mana"
+      "text": "Sebenarnya, bukan lighting yang power, tapi Wooden Arch tu yang bikin gambar stand out 🤩\n\nLetak kain, tambah daun sikit, terus siap jadi spot bergambar yang lawa\n\nKayu solid pinewood ni ringan, tahan, dan senang bawa pigi mana-mana."
     },
     {
       "date": "2025-08-01",
       "platform": "facebook",
       "type": "highlight",
-      "text": "Eh eh okay gais ni namanya Rak Jiwa, baca nama pun tau sudah kan vibenya kena di hati terus\n\nRak Jiwa ni senang kamu mahu pasang, mahu bawa pigi mana-mana pun ndala kamu sakit kepala."
+      "text": "Eh eh okay gais ni namanya Rak Jiwa, baca nama pun tau sudah kan vibenya kena di hati terus\n\nRak Jiwa ni senang kamu mau pasang, mau bawa pigi mana-mana pun, nda lah kamu sakit kepala."
     },
     {
       "date": "2022-03-30",
       "platform": "instagram",
       "type": "behind",
-      "text": "Behind the scenes untuk photoshoot bersama Breeze Magazine March 2022 edition 😍"
+      "text": "Behind the scene masa photoshoot dengan Breeze Magazine, edisi Mac 2022 😍"
     },
     {
       "date": "2025-08-09",
@@ -322,7 +323,7 @@
       "date": "2025-06-16",
       "platform": "instagram",
       "type": "customer",
-      "text": "Sweet Amore Candywall 🍭\n\nRemember the sweet couple who came to pick up this candywall from our place?\nReally loves the big ribbon they added, it makes the whole setup look more cute and sweet 🎀"
+      "text": "Sweet Amore Candywall 🍭\n\nRemember the sweet couple who came to pick up this candywall from our place?\nSuka sangat ribbon besar yang diorang tambah, terus nampak lebih comel dan manis 🎀"
     },
     {
       "date": "2020-10-31",
@@ -367,6 +368,8 @@
     "Do not add a WhatsApp number or a DM line unless the user wrote it.",
     "Do not copy a whole old caption, and do not move another post's facts onto this product.",
     "Do not paste founder biography, health stories, or community-crisis stories into a product caption.",
-    "Do not mention analytics, views or reach."
+    "Do not mention analytics, views or reach.",
+    "Do not paste English Product details labels (Dimensions, Materials & Finishing, Price) into a caption sentence. Leave those facts in the Product Details block only.",
+    "Do not write stiff lines such as 'storage yang mau setiap barang ada tempat'. Prefer 'ngam untuk storage, setiap barang ada tempat'."
   ]
 }
