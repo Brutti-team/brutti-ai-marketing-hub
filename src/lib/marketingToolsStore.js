@@ -2,6 +2,7 @@
 // Uses the "Marketing Tools" Google Sheet (via Apps Script) when the Google
 // workspace is connected; falls back to browser localStorage otherwise.
 // The API client is loaded lazily so this module stays importable in Node checks.
+import { normalizeExtraImageIds, readKolExtraImages, writeKolExtraImages } from './productImageStore.js'
 const api = () => import('./googleWorkspace.js')
 
 export const MARKETING_TOOLS = ['Bunting', 'Billboard', 'KOL']
@@ -40,6 +41,7 @@ const cleanCampaign = (record) => {
   clean.removeImage = Boolean(record.removeImage) && !clean.imageDataUrl
   clean.imageUrl = String(record.imageUrl || '')
   clean.imageFileId = String(record.imageFileId || '')
+  clean.extraImageIds = clean.tool === 'KOL' ? normalizeExtraImageIds(record.extraImageIds) : []
   return clean
 }
 
@@ -47,6 +49,7 @@ const cleanCampaign = (record) => {
 const localCampaign = (clean) => {
   const { imageDataUrl, removeImage, imageName, ...rest } = clean
   void imageName
+  if (!rest.extraImageIds?.length) delete rest.extraImageIds
   if (imageDataUrl) return { ...rest, imageUrl: imageDataUrl, imageFileId: '' }
   if (removeImage) return { ...rest, imageUrl: '', imageFileId: '' }
   return rest
@@ -57,6 +60,8 @@ const remoteCampaign = (clean) => {
   const out = { ...clean }
   if (!out.imageDataUrl) { delete out.imageDataUrl; delete out.imageName }
   if (!out.removeImage) delete out.removeImage
+  // Extra gallery photos stay in this browser (IndexedDB + id sidecar). The sheet still holds one image.
+  delete out.extraImageIds
   return out
 }
 
@@ -88,17 +93,21 @@ export function clearLocalMarketingCampaigns() {
 // --- Google Sheet backend (used when the workspace is connected) ---
 export async function loadRemoteMarketingCampaigns() {
   const list = await (await api()).listGoogleMarketingTools()
-  return Array.isArray(list) ? list.filter((item) => MARKETING_TOOLS.includes(item?.tool)) : []
+  const rows = Array.isArray(list) ? list.filter((item) => MARKETING_TOOLS.includes(item?.tool)) : []
+  return rows.map((item) => (item.tool === 'KOL' ? { ...item, extraImageIds: readKolExtraImages(item.id) } : item))
 }
 
 export async function saveRemoteMarketingCampaign(list, record) {
   const clean = cleanCampaign(record)
+  const extras = clean.extraImageIds
   if (clean.id) {
     const saved = await (await api()).updateGoogleMarketingTool(remoteCampaign(clean))
-    return list.map((item) => (item.id === saved.id ? saved : item))
+    writeKolExtraImages(saved.id, extras)
+    return list.map((item) => (item.id === saved.id ? { ...saved, extraImageIds: extras } : item))
   }
   const saved = await (await api()).createGoogleMarketingTool(remoteCampaign(clean))
-  return [...list, saved]
+  writeKolExtraImages(saved.id, extras)
+  return [...list, { ...saved, extraImageIds: extras }]
 }
 
 export async function deleteRemoteMarketingCampaign(list, id) {
