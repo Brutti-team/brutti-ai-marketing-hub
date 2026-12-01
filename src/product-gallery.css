@@ -285,3 +285,74 @@ html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
 
 /* Image heading uses the same label style as Notes (30 Nov 2026) */
 .form-label-center > .photo-field-heading { margin-bottom: 6px; }
+
+/* Price field: fixed "Starts from RM" prefix, amount typed beside it */
+.price-input {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid #dcdad4;
+  border-radius: 8px;
+  background: #fffefa;
+  color: var(--charcoal);
+  padding: 0 11px;
+  gap: 6px;
+  box-sizing: border-box;
+  transition: .15s;
+}
+.price-input:focus-within {
+  border-color: #98a69e;
+  outline: 3px solid rgba(18,55,42,.06);
+}
+.price-input-prefix {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #6b736e;
+}
+.price-input input {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 10px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.price-input input:focus,
+.price-input input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .price-input {
+  background: #0A0A0A;
+  color: #FFFFFF;
+  border-color: #222222;
+}
+html[data-theme='dark'] .price-input-prefix {
+  color: #9A9A9A;
+}
+html[data-theme='dark'] .price-input input,
+html[data-theme='dark'] .price-input input:focus,
+html[data-theme='dark'] .price-input input:focus-visible {
+  background: transparent;
+  color: #FFFFFF;
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
+}
+html[data-theme='dark'] .price-input input::placeholder {
+  color: #7A7A7A;
+}
+html[data-theme='dark'] .price-input:focus-within {
+  border-color: #A8E6CF;
+  outline: 3px solid rgba(168, 230, 207, 0.16);
+}
