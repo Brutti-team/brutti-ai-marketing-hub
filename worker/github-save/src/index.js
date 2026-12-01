@@ -366,7 +366,7 @@ async function handleSaveProduct(env, body, replaceGallery = false, protectedUpd
     id = String(rows[index].id)
     if (protectedUpdate && gallery) assertGalleryBase(rows[index], base, photos.length ? null : gallery, editId)
     if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit) && (photos.length || gallery)) throw Object.assign(new Error('This gallery has a newer protected edit. Reopen the product in the latest AI Hub.'), { status: 409, code: 'GALLERY_CONFLICT' })
-    if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) for (const key of ['imageUrl', 'extraImageUrls', 'galleryCleared', 'photoConfirmed', 'imageSource']) delete incoming[key]
+    if (!protectedUpdate && !gallery && !photos.length) for (const key of ['imageUrl', 'extraImageUrls', 'galleryCleared', 'photoConfirmed', 'imageSource']) delete incoming[key]
     // New products need an ID reservation. Existing products can publish their
     // fields and photo links together once all the uploads have succeeded.
     if (photos.length) return { products: rows, id, row: rows[index], created: false }
