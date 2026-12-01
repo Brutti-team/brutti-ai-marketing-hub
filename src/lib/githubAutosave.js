@@ -1,7 +1,7 @@
 // Local-first GitHub autosave. The Worker URL and workspace key stay in this
 // browser only. Nothing is sent until both are set, even if the flag is on.
 import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
-import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue } from './githubSaveStorage.js'
+import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 
 export { USE_GITHUB_AUTOSAVE }
@@ -13,6 +13,15 @@ export const QUEUE_EVENT = 'brutti-github-save-queue'
 export const SYNC_EVENT = 'brutti-github-sync-status'
 let syncState = { phase: 'idle', error: '', lastSaved: null }
 let pendingCount = 0
+let pendingJobs = []
+export const PRODUCT_RECEIPTS_KEY = 'brutti-product-sync-receipts-v1'
+export const PRODUCT_SYNC_EVENT = 'brutti-product-sync-ack'
+export async function readProductSyncMetadata() {
+  const queue = await readQueue()
+  const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])
+  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '' })), receipts }
+}
+export function getPendingProductJobs() { return pendingJobs }
 let queueReady = false
 const failedEnqueues = new Map()
 let enqueueTail = Promise.resolve()
@@ -50,7 +59,7 @@ export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.w
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
   'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
-  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly',
 ])
 
 function readStorage(key) {
@@ -108,6 +117,7 @@ async function readQueue(mutate) {
   const items = await updateGithubQueue(mutate)
   const changed = !queueReady || pendingCount !== items.length
   pendingCount = items.length
+  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '' }))
   queueReady = true
   if (changed || mutate) {
     try { window.dispatchEvent(new CustomEvent(QUEUE_EVENT, { detail: { count: pendingCount } })) } catch { /* no event */ }
@@ -244,12 +254,19 @@ async function drainGithubSaveQueue() {
     while (queue.length) {
       const job = queue[0]
       const photos = await unpackQueuePhotos(job.photos || [])
+      let result
       if (job.type === 'delete') {
-        await postToWorker('/v1/product/delete', { id: job.id, name: job.name || '' })
+        result = await postToWorker('/v1/product/delete', { id: job.id, name: job.name || '' })
       } else if (job.type === 'kol') {
         await postToWorker('/v1/image', { kind: 'kol', id: job.id, campaign: stripSensitiveFields(job.campaign || {}), photos })
       } else {
-        await postToWorker('/v1/product', { product: stripSensitiveFields(job.product || {}), photos })
+        result = await postToWorker('/v1/product', { product: stripSensitiveFields(job.product || {}), photos })
+      }
+      if (result && job.type !== 'kol') {
+        const localId = String(job.product?.id || job.id || '')
+        const receipt = { localId, id: String(result.id || localId), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', acknowledgedAt: Date.now(), imageUrl: result.imageUrl || '', extraImageUrls: result.extraImageUrls || [] }
+        await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], rows => [...rows.filter(row => row.localId !== localId), receipt])
+        try { window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT)) } catch { /* no browser event */ }
       }
       // Acknowledgements remove only the exact job sent; newer edits survive.
       queue = await readQueue((current) => current.filter((item) => item.queueId !== job.queueId))
@@ -262,12 +279,13 @@ async function drainGithubSaveQueue() {
 }
 
 export function queueGithubProductSave(product, { flush = true } = {}) {
-  const job = { type: 'upsert', product: stripSensitiveFields(product), id: product?.id }
+  const job = { type: 'upsert', product: stripSensitiveFields(product), id: product?.id, draftRevision: product?.syncDraftRevision || '' }
+  delete job.product.syncDraftRevision
   return scheduleEnqueue(entityKey(job), async () => enqueue({ ...job, photos: await collectProductPhotos(product) }), flush)
 }
 
 export function queueGithubProductDelete(product, { flush = true } = {}) {
-  const job = { type: 'delete', id: String(product?.id || ''), name: product?.name || '' }
+  const job = { type: 'delete', id: String(product?.id || ''), name: product?.name || '', draftRevision: product?.syncDraftRevision || '' }
   return scheduleEnqueue(entityKey(job), () => enqueue(job), flush)
 }
 
