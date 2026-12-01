@@ -291,14 +291,13 @@ html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 38px;
+  min-height: 42px;
   border: 1px solid #dcdad4;
   border-radius: 8px;
   background: #fffefa;
   color: var(--charcoal);
   padding: 0 11px;
   gap: 6px;
-  box-sizing: border-box;
   transition: .15s;
 }
 .price-input:focus-within {
@@ -308,9 +307,9 @@ html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
 .price-input-prefix {
   flex: 0 0 auto;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: var(--readable-control, 15px);
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.55;
   color: #6b736e;
 }
 .price-input input {
