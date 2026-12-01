@@ -1,0 +1,239 @@
+// Local-first GitHub autosave. The Worker URL and workspace key stay in this
+// browser only. Nothing is sent until both are set, even if the flag is on.
+import { getGalleryImage, normalizeExtraImageIds, blobToDataUrl } from './productImageStore'
+import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
+
+export { USE_GITHUB_AUTOSAVE }
+
+export const WORKER_URL_KEY = 'brutti-github-worker-url-v1'
+export const WORKSPACE_KEY_KEY = 'brutti-github-workspace-key-v1'
+export const QUEUE_KEY = 'brutti-github-save-queue-v1'
+export const QUEUE_EVENT = 'brutti-github-save-queue'
+
+const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
+const DROP_LOCAL_KEYS = new Set([
+  'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl',
+])
+
+function readStorage(key) {
+  try {
+    return window.localStorage.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    if (value) window.localStorage.setItem(key, value)
+    else window.localStorage.removeItem(key)
+  } catch {
+    // Storage blocked.
+  }
+}
+
+export function readGithubSaveSettings() {
+  return {
+    url: readStorage(WORKER_URL_KEY).trim(),
+    key: readStorage(WORKSPACE_KEY_KEY),
+  }
+}
+
+export function writeGithubSaveSettings({ url, key }) {
+  const nextUrl = String(url || '').trim().replace(/\/+$/, '')
+  writeStorage(WORKER_URL_KEY, nextUrl)
+  if (key !== undefined) writeStorage(WORKSPACE_KEY_KEY, String(key || '').trim())
+  return readGithubSaveSettings()
+}
+
+export function isGithubAutosaveActive() {
+  if (!USE_GITHUB_AUTOSAVE) return false
+  const { url, key } = readGithubSaveSettings()
+  return /^https:\/\//i.test(url) && Boolean(key)
+}
+
+export function stripSensitiveFields(value) {
+  if (Array.isArray(value)) return value.map((item) => stripSensitiveFields(item))
+  if (!value || typeof value !== 'object') return value
+  const out = {}
+  for (const [field, item] of Object.entries(value)) {
+    if (DROP_LOCAL_KEYS.has(field)) continue
+    if (SENSITIVE_KEY.test(field.replace(/[\s-]+/g, ''))) continue
+    if (/^price$/i.test(field) || /price/i.test(field) || /internal.*cost|cost.*internal/i.test(field)) continue
+    out[field] = stripSensitiveFields(item)
+  }
+  return out
+}
+
+function readQueue() {
+  try {
+    const raw = window.localStorage.getItem(QUEUE_KEY)
+    const value = raw ? JSON.parse(raw) : []
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
+  }
+}
+
+function writeQueue(items) {
+  try {
+    window.localStorage.setItem(QUEUE_KEY, JSON.stringify(items))
+  } catch {
+    // Quota: keep trying later.
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(QUEUE_EVENT, { detail: { count: items.length } }))
+  } catch {
+    // Ignore.
+  }
+}
+
+export function githubSaveQueueLength() {
+  return readQueue().length
+}
+
+export function subscribeGithubSaveQueue(callback) {
+  const handler = () => callback(githubSaveQueueLength())
+  window.addEventListener(QUEUE_EVENT, handler)
+  window.addEventListener('storage', handler)
+  return () => {
+    window.removeEventListener(QUEUE_EVENT, handler)
+    window.removeEventListener('storage', handler)
+  }
+}
+
+export async function collectProductPhotos(product) {
+  const photos = []
+  const primary = String(product?.imageDataUrl || '').trim()
+  if (primary.startsWith('data:')) {
+    photos.push({ slot: 1, dataUrl: primary, name: product.imageName || 'photo.jpg' })
+  }
+  const extras = normalizeExtraImageIds(product?.extraImageIds)
+  for (let index = 0; index < extras.length; index += 1) {
+    const record = await getGalleryImage(extras[index].id)
+    if (!record?.blob) continue
+    photos.push({
+      slot: index + 2,
+      dataUrl: await blobToDataUrl(record.blob),
+      name: extras[index].name || `photo-${index + 2}.jpg`,
+    })
+  }
+  return photos
+}
+
+function enqueue(job) {
+  const queue = readQueue()
+  const id = `${job.type}:${job.product?.id || job.id || job.campaign?.id || Date.now()}:${job.slot || ''}`
+  const next = queue.filter((item) => `${item.type}:${item.product?.id || item.id || item.campaign?.id || ''}:${item.slot || ''}` !== id)
+  next.push({ ...job, queuedAt: Date.now() })
+  writeQueue(next)
+  return next.length
+}
+
+async function postToWorker(path, body) {
+  const { url, key } = readGithubSaveSettings()
+  if (!url || !key) throw new Error('GitHub save is not set up yet.')
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 12000)
+  let response
+  try {
+    response = await fetch(`${url}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Brutti-Workspace-Key': key,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('GitHub save timed out.')
+    throw error
+  } finally {
+    window.clearTimeout(timer)
+  }
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(payload.error || `GitHub save failed (${response.status}).`)
+  return payload
+}
+
+let flushing = false
+
+export async function flushGithubSaveQueue() {
+  if (flushing || !isGithubAutosaveActive()) return { ok: false, remaining: githubSaveQueueLength(), skipped: true }
+  const before = readQueue().length
+  if (!before) return { ok: true, remaining: 0, empty: true }
+  flushing = true
+  try {
+    let queue = readQueue()
+    while (queue.length) {
+      const job = queue[0]
+      if (job.type === 'delete') {
+        await postToWorker('/v1/product/delete', { id: job.id, name: job.name || '' })
+      } else if (job.type === 'kol') {
+        await postToWorker('/v1/image', {
+          kind: 'kol',
+          id: job.id,
+          campaign: stripSensitiveFields(job.campaign || {}),
+          photos: job.photos || [],
+        })
+      } else {
+        const product = stripSensitiveFields(job.product || {})
+        await postToWorker('/v1/product', { product, photos: job.photos || [] })
+      }
+      queue = readQueue().slice(1)
+      writeQueue(queue)
+    }
+    return { ok: true, remaining: 0, flushed: before }
+  } catch (error) {
+    return { ok: false, remaining: githubSaveQueueLength(), error, flushed: 0 }
+  } finally {
+    flushing = false
+  }
+}
+
+export async function queueGithubProductSave(product, { flush = true } = {}) {
+  const photos = await collectProductPhotos(product)
+  enqueue({ type: 'upsert', product: stripSensitiveFields(product), photos, id: product?.id })
+  if (!flush) return { queued: true }
+  return flushGithubSaveQueue()
+}
+
+export async function queueGithubProductDelete(product, { flush = true } = {}) {
+  enqueue({ type: 'delete', id: String(product?.id || ''), name: product?.name || '' })
+  if (!flush) return { queued: true }
+  return flushGithubSaveQueue()
+}
+
+export async function queueGithubKolPhotos(campaign, { flush = true } = {}) {
+  const photos = await collectProductPhotos(campaign)
+  if (!photos.length && !campaign?.id) return { ok: true, skipped: true }
+  enqueue({
+    type: 'kol',
+    id: String(campaign?.id || `kol-${Date.now()}`),
+    campaign: stripSensitiveFields(campaign || {}),
+    photos,
+  })
+  if (!flush) return { queued: true }
+  return flushGithubSaveQueue()
+}
+
+export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = {}) {
+  if (!isGithubAutosaveActive()) return { ok: false, error: new Error('GitHub save is not set up yet.') }
+  for (const product of products) {
+    await queueGithubProductSave(product, { flush: false })
+  }
+  for (const id of deletedIds) {
+    await queueGithubProductDelete({ id }, { flush: false })
+  }
+  return flushGithubSaveQueue()
+}
+
+export function notifyGithubSaveResult(toast, result, { waitingText, savedText, failText } = {}) {
+  if (!toast) return result
+  if (result?.skipped) return result
+  if (result?.ok) toast(savedText || 'Saved to GitHub')
+  else if (result?.error) toast(failText || waitingText || 'Saved on this device, waiting for GitHub')
+  return result
+}

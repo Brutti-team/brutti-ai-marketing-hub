@@ -37,7 +37,7 @@ import { formatDisplayDate, formatDisplayDateFromKey, formatDisplayDateTime, for
 import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './lib/metaProductPhoto'
 import { downloadLocalProductEdits } from './lib/exportProductEdits'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
-import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_DATA, deviceListNeedsSeed, loadGitHubProducts, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
+import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadGitHubProducts, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
@@ -50,6 +50,8 @@ import { MAX_GALLERY_IMAGES, blobToDataUrl, dataUrlToBlob, deleteGalleryImage, g
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
+import GithubSaveSettings from './GithubSaveSettings.jsx'
+import { flushGithubSaveQueue, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave } from './lib/githubAutosave.js'
 import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
@@ -1038,7 +1040,15 @@ function MarketingTools({ workspaceActive, toast }) {
   const save = (event) => {
     event.preventDefault()
     if (!workspaceActive) {
-      try { setCampaigns(saveMarketingCampaign(campaigns, draft)); setDraft(null) }
+      try {
+        setCampaigns(saveMarketingCampaign(campaigns, draft))
+        const savedDraft = draft
+        setDraft(null)
+        if (isGithubAutosaveActive()) {
+          toast?.('Saved on this device, waiting for GitHub')
+          queueGithubKolPhotos(savedDraft).then((result) => notifyGithubSaveResult(toast, result))
+        }
+      }
       catch (error) { toast?.(/quota/i.test(error?.message || '') ? 'Browser storage is full. Remove the image or connect Google.' : (error.message || 'Could not save campaign.')) }
       return
     }
@@ -1620,7 +1630,7 @@ const SHOW_SETTINGS_ACCESS = false
 // Old static Reminders card, replaced by the notifications panel (Michelle, Nov 2026). Set to true to show it again.
 const SHOW_LEGACY_NOTIFICATION_PANEL = false
 
-function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefreshIntegrations, onConnect, onDisconnect }) {
+function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefreshIntegrations, onConnect, onDisconnect, onCollectLocalEdits }) {
   const [accessKey, setAccessKey] = useState('')
   const [rememberDevice, setRememberDevice] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -1639,6 +1649,7 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
   const settingsSections = [
     { id: 'display', title: 'Display', description: 'Brightness and light or dark mode', icon: 'monitor' },
     { id: 'access', title: 'Access', description: SHOW_GOOGLE_CONNECT ? 'Workspace key, connection and review rules' : 'Data source and review rules', icon: 'key' },
+    { id: 'github-save', title: 'GitHub save', description: 'Save product edits to GitHub', icon: 'file' },
     { id: 'notification', title: 'Notification', description: 'Action Center reminders', icon: 'bell' },
     { id: 'language', title: 'Language', description: 'Bahasa Melayu / English', icon: 'globe' },
   ]
@@ -1673,7 +1684,7 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
       ) : null}
       {!section ? (
         <nav className="settings-list" aria-label="Settings">
-          {settingsSections.filter((item) => item.id !== 'access' || SHOW_SETTINGS_ACCESS).map((item) => (
+          {settingsSections.filter((item) => (item.id !== 'access' || SHOW_SETTINGS_ACCESS) && (item.id !== 'github-save' || USE_GITHUB_AUTOSAVE)).map((item) => (
             <button type="button" className="settings-list-row" key={item.id} onClick={() => setSection(item.id)}>
               <span className="settings-list-icon"><Icon name={item.icon} size={22}/></span>
               <span className="settings-list-copy"><strong>{item.title}</strong><small>{item.description}</small></span>
@@ -1709,6 +1720,9 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
         <section className="panel"><div className="panel-heading"><div><span className="eyebrow">{workspaceActive ? 'GOOGLE DATA' : 'LOCAL DATA'}</span><h3>{workspaceActive ? 'Shared internal workspace' : 'Browser workspace'}</h3></div></div><p className="settings-copy">{workspaceActive ? 'Content and planner edits are stored in BRUTTI Google Sheets. Assets remain in the existing Google Drive structure.' : 'Until Apps Script is connected, content and planner edits stay in this browser only.'}</p>{!workspaceActive ? <button className="button danger" onClick={resetWorkspace}><Icon name="trash"/>Reset local demo data</button> : null}<div className="logo-pending"><div className="logo-mark brutti-logo-forced" data-brutti-static-logo="true" data-brutti-official-logo="true" style={{ padding: 0, overflow: 'hidden', background: '#fff' }}><img className="brutti-static-brand-logo" src={`${import.meta.env.BASE_URL}icons/brutti-official-logo.svg`} alt="BRUTTI" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /></div><div><strong>Drive-first assets</strong><p>Official logo and product files remain in their approved BRUTTI Drive folders.</p></div></div></section>
       </div>
         <div className="settings-access-slot"></div>
+      </div>
+      <div className="settings-section-github-save" hidden={section !== 'github-save' || !USE_GITHUB_AUTOSAVE}>
+        <GithubSaveSettings toast={toast} onCollectLocalEdits={onCollectLocalEdits} />
       </div>
       <div className="settings-section-notification" hidden={section !== 'notification'}>
         {SHOW_LEGACY_NOTIFICATION_PANEL ? <section className="panel settings-notification-panel"><div className="panel-heading"><div><span className="eyebrow">ACTION CENTER</span><h3>Reminders</h3></div></div><p className="settings-copy">Reminders for review, today’s plan and workspace connection appear in the bell at the top of the app.</p></section> : null}
@@ -1796,6 +1810,23 @@ function App() {
   }, [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  useEffect(() => {
+    if (!isGithubAutosaveActive()) return undefined
+    const run = () => {
+      flushGithubSaveQueue().then((result) => {
+        if (result?.ok && result.flushed) toast('Saved to GitHub')
+      })
+    }
+    run()
+    const onOnline = () => run()
+    window.addEventListener('online', onOnline)
+    const timer = window.setInterval(run, 60000)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.clearInterval(timer)
+    }
+  }, [toast])
 
   // GitHub data: products for everyone; planner/content seeded once on an empty device.
   useEffect(() => {
@@ -1934,7 +1965,12 @@ function App() {
       const list = sanitizeIdList(ids)
       return list.includes(id) ? list : [...list, id]
     })
-    toast('Deleted successfully')
+    if (isGithubAutosaveActive()) {
+      toast('Saved on this device, waiting for GitHub')
+      queueGithubProductDelete(product).then((result) => notifyGithubSaveResult(toast, result))
+    } else {
+      toast('Deleted successfully')
+    }
   }
   const exportLocalProductEdits = () => {
     const result = downloadLocalProductEdits({
@@ -1973,7 +2009,12 @@ function App() {
         const list = sanitizeRecordList(items)
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
-      toast('Saved successfully')
+      if (isGithubAutosaveActive()) {
+        toast('Saved on this device, waiting for GitHub')
+        queueGithubProductSave(edited).then((result) => notifyGithubSaveResult(toast, result))
+      } else {
+        toast('Saved successfully')
+      }
       return edited
     }
     const localItem = {
@@ -2008,7 +2049,12 @@ function App() {
         const list = sanitizeRecordList(items)
         return reference.id ? list.map((item) => item.id === reference.id ? localItem : item) : [localItem, ...list]
       })
-      toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Reference saved in this browser. Connect Google Workspace to share it with the team.' : 'Saved successfully')
+      if (isGithubAutosaveActive()) {
+        toast('Saved on this device, waiting for GitHub')
+        queueGithubProductSave(localItem).then((result) => notifyGithubSaveResult(toast, result))
+      } else {
+        toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Reference saved in this browser. Connect Google Workspace to share it with the team.' : 'Saved successfully')
+      }
       return localItem
     } catch (error) {
       toast(error.message)
@@ -2024,7 +2070,12 @@ function App() {
         return
       }
       setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
-      toast('Local kiosk / project reference deleted.')
+      if (isGithubAutosaveActive()) {
+        toast('Saved on this device, waiting for GitHub')
+        queueGithubProductDelete(reference).then((result) => notifyGithubSaveResult(toast, result))
+      } else {
+        toast('Local kiosk / project reference deleted.')
+      }
     } catch (error) {
       toast(error.message)
       throw error
@@ -2098,7 +2149,7 @@ function App() {
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
     'ai-tools': <AITools onUsePrompt={usePrompt} />,
     analytics: <Analytics content={content} plans={plans} productData={allProductData} integrations={integrations} workspaceActive={workspaceActive} onUseIdea={usePerformanceIdea} toast={toast} />,
-    settings: <Settings toast={toast} resetWorkspace={resetWorkspace} workspaceActive={workspaceActive} integrations={integrations} onRefreshIntegrations={refreshIntegrations} onConnect={connectWorkspace} onDisconnect={disconnectWorkspace} />,
+    settings: <Settings toast={toast} resetWorkspace={resetWorkspace} workspaceActive={workspaceActive} integrations={integrations} onRefreshIntegrations={refreshIntegrations} onConnect={connectWorkspace} onDisconnect={disconnectWorkspace} onCollectLocalEdits={async () => ({ products: sanitizeRecordList(customProducts), deletedIds: sanitizeIdList(deletedProductIds) })} />,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts])
 
