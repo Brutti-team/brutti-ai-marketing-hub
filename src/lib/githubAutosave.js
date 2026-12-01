@@ -1,6 +1,6 @@
 // Local-first GitHub autosave. The Worker URL and workspace key stay in this
 // browser only. Nothing is sent until both are set, even if the flag is on.
-import { getGalleryImage, normalizeExtraImageIds, blobToDataUrl } from './productImageStore'
+import { getGalleryImage, normalizeExtraImageIds, blobToDataUrl } from './productImageStore.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 
 export { USE_GITHUB_AUTOSAVE }
@@ -81,7 +81,7 @@ function writeQueue(items) {
   try {
     window.localStorage.setItem(QUEUE_KEY, JSON.stringify(items))
   } catch {
-    // Quota: keep trying later.
+    throw new Error('Browser storage is full or unavailable. Edits were not queued for GitHub.')
   }
   try {
     window.dispatchEvent(new CustomEvent(QUEUE_EVENT, { detail: { count: items.length } }))
@@ -127,7 +127,7 @@ function enqueue(job) {
   const queue = readQueue()
   const id = `${job.type}:${job.product?.id || job.id || job.campaign?.id || Date.now()}:${job.slot || ''}`
   const next = queue.filter((item) => `${item.type}:${item.product?.id || item.id || item.campaign?.id || ''}:${item.slot || ''}` !== id)
-  next.push({ ...job, queuedAt: Date.now() })
+  next.push({ ...job, queuedAt: Date.now(), queueId: globalThis.crypto?.randomUUID?.() || `job-${Date.now()}-${Math.random()}` })
   writeQueue(next)
   return next.length
 }
@@ -150,22 +150,29 @@ async function postToWorker(path, body) {
     })
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('GitHub save timed out.')
-    throw error
+    throw new Error('Cannot reach the GitHub Worker. Check the URL, internet connection and Worker deployment.')
   } finally {
     window.clearTimeout(timer)
   }
   const payload = await response.json().catch(() => ({}))
+  if (response.status === 401) throw new Error('Workspace key is incorrect. Check the Worker key.')
   if (!response.ok) throw new Error(payload.error || `GitHub save failed (${response.status}).`)
+  if (payload.ok !== true) throw new Error('GitHub Worker returned an invalid response.')
   return payload
 }
 
-let flushing = false
+let flushing = null
 
-export async function flushGithubSaveQueue() {
-  if (flushing || !isGithubAutosaveActive()) return { ok: false, remaining: githubSaveQueueLength(), skipped: true }
-  const before = readQueue().length
-  if (!before) return { ok: true, remaining: 0, empty: true }
-  flushing = true
+export function flushGithubSaveQueue() {
+  if (!isGithubAutosaveActive()) return Promise.resolve({ ok: false, remaining: githubSaveQueueLength(), skipped: true })
+  if (flushing) return flushing
+  if (!readQueue().length) return Promise.resolve({ ok: true, remaining: 0, empty: true })
+  flushing = drainGithubSaveQueue().finally(() => { flushing = null })
+  return flushing
+}
+
+async function drainGithubSaveQueue() {
+  let flushed = 0
   try {
     let queue = readQueue()
     while (queue.length) {
@@ -183,14 +190,17 @@ export async function flushGithubSaveQueue() {
         const product = stripSensitiveFields(job.product || {})
         await postToWorker('/v1/product', { product, photos: job.photos || [] })
       }
-      queue = readQueue().slice(1)
-      writeQueue(queue)
+      // New edits may have been queued while the request was in flight.
+      const current = readQueue()
+      const index = current.findIndex((item) => job.queueId ? item.queueId === job.queueId : JSON.stringify(item) === JSON.stringify(job))
+      if (index >= 0) current.splice(index, 1)
+      writeQueue(current)
+      flushed += 1
+      queue = readQueue()
     }
-    return { ok: true, remaining: 0, flushed: before }
+    return { ok: true, remaining: 0, flushed }
   } catch (error) {
-    return { ok: false, remaining: githubSaveQueueLength(), error, flushed: 0 }
-  } finally {
-    flushing = false
+    return { ok: false, remaining: githubSaveQueueLength(), error, flushed }
   }
 }
 
@@ -228,7 +238,17 @@ export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = 
   for (const id of deletedIds) {
     await queueGithubProductDelete({ id }, { flush: false })
   }
-  return flushGithubSaveQueue()
+  const result = await flushGithubSaveQueue()
+  if (result.ok && !result.flushed) {
+    // Empty sync authenticates against the existing Worker without writing data.
+    try {
+      await postToWorker('/v1/sync', { products: [], deletedIds: [], photos: [] })
+      return { ...result, verified: true }
+    } catch (error) {
+      return { ok: false, remaining: githubSaveQueueLength(), error }
+    }
+  }
+  return result
 }
 
 export function notifyGithubSaveResult(toast, result, { waitingText, savedText, failText } = {}) {

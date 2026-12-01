@@ -14,31 +14,44 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
   const [key, setKey] = useState(saved.key)
   const [pending, setPending] = useState(() => githubSaveQueueLength())
   const [sending, setSending] = useState(false)
+  const [feedback, setFeedback] = useState(null)
 
   useEffect(() => subscribeGithubSaveQueue(setPending), [])
 
   const saveAndSync = async (event) => {
     event.preventDefault()
+    if (sending) return
     const nextUrl = url.trim().replace(/\/+$/, '')
-    if (nextUrl && !/^https:\/\//i.test(nextUrl)) {
-      toast?.('Worker URL must start with https://')
+    const nextKey = key.trim()
+    const report = (message, error = false) => {
+      setFeedback({ message, error })
+      toast?.(message)
+    }
+    if (!nextUrl || !nextKey) {
+      report('Enter the Worker URL and workspace key first.', true)
       return
     }
-    writeGithubSaveSettings({ url: nextUrl, key })
-    if (!isGithubAutosaveActive()) {
-      toast?.('Saved successfully')
+    try {
+      const parsed = new URL(nextUrl)
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error()
+    } catch {
+      report('Worker URL must start with https://', true)
       return
     }
     setSending(true)
+    setFeedback(null)
     try {
+      const stored = writeGithubSaveSettings({ url: nextUrl, key: nextKey })
+      if (stored.url !== nextUrl || stored.key !== nextKey || !isGithubAutosaveActive()) {
+        throw new Error('GitHub save settings could not be stored.')
+      }
       const payload = onCollectLocalEdits ? await onCollectLocalEdits() : { products: [], deletedIds: [] }
       const result = await sendAllEditsToGithub(payload)
-      const hasWork = Boolean((payload.products && payload.products.length) || (payload.deletedIds && payload.deletedIds.length) || result.flushed)
-      if (result.ok && result.flushed) toast?.('Saved to GitHub')
-      else if (result.ok && !hasWork) toast?.('No edits waiting.')
-      else toast?.('Saved on this device, waiting for GitHub')
+      if (!result.ok) throw result.error || new Error('Saved on this device, waiting for GitHub')
+      if (result.flushed) report('Saved to GitHub')
+      else report('Worker connected. No edits waiting.')
     } catch (error) {
-      toast?.(error.message || 'Saved on this device, waiting for GitHub')
+      report(error?.message || 'Saved on this device, waiting for GitHub', true)
     } finally {
       setSending(false)
       setPending(githubSaveQueueLength())
@@ -59,7 +72,8 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           <input
             type="url"
             value={url}
-            onChange={(event) => setUrl(event.target.value)}
+            onChange={(event) => { setUrl(event.target.value); setFeedback(null) }}
+            disabled={sending}
             autoComplete="off"
             placeholder="https://brutti-github-save.brutti-ai.workers.dev"
           />
@@ -69,7 +83,8 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           <input
             type="password"
             value={key}
-            onChange={(event) => setKey(event.target.value)}
+            onChange={(event) => { setKey(event.target.value); setFeedback(null) }}
+            disabled={sending}
             autoComplete="new-password"
             placeholder="Enter the workspace key"
           />
@@ -80,6 +95,11 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           </button>
         </div>
       </form>
+      {feedback ? (
+        <p role={feedback.error ? 'alert' : 'status'} style={{ margin: '12px 0 0', fontSize: 13, lineHeight: 1.5, fontWeight: 600 }}>
+          {feedback.message}
+        </p>
+      ) : null}
       {pending > 0 ? (
         <p className="settings-copy github-save-pending">
           {`${pending} edit${pending === 1 ? '' : 's'} waiting to be sent.`}

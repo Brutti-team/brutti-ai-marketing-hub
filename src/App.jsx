@@ -1813,8 +1813,8 @@ function App() {
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
-    if (!isGithubAutosaveActive()) return undefined
     const run = () => {
+      if (!isGithubAutosaveActive()) return
       flushGithubSaveQueue().then((result) => {
         if (result?.ok && result.flushed) toast('Saved to GitHub')
       })
