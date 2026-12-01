@@ -26,11 +26,13 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
     const receipt = receiptByLocal.get(id)
     return receipt?.id || (byId.has(id) ? id : (!isCanonical(id) && byName.get(nameKey(name))?.id) || id)
   }
+  const draftIds = new Set(drafts.filter(Boolean).map(idOf))
   for (const draft of drafts.filter(Boolean)) {
     const id = idOf(draft)
     if (!id) continue
     const receipt = receiptByLocal.get(id)
     const canonicalId = String(resolveId(id, draft.name))
+    if (canonicalId !== id && draftIds.has(canonicalId)) continue
     const remote = byId.get(canonicalId)
     const job = jobById.get(id) || jobById.get(canonicalId)
     const unacknowledged = Boolean(draft.syncDraftRevision && draft.syncDraftRevision !== receipt?.draftRevision)
