@@ -19,7 +19,7 @@ export const PRODUCT_SYNC_EVENT = 'brutti-product-sync-ack'
 export async function readProductSyncMetadata() {
   const queue = await readQueue()
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])
-  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '' })), receipts }
+  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict) })), receipts }
 }
 export function getPendingProductJobs() { return pendingJobs }
 let queueReady = false
@@ -59,7 +59,7 @@ export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.w
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
   'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
-  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged', 'syncProtected', 'syncBaseGallery', 'syncBaseDraftRevision',
 ])
 
 function readStorage(key) {
@@ -117,7 +117,7 @@ async function readQueue(mutate) {
   const items = await updateGithubQueue(mutate)
   const changed = !queueReady || pendingCount !== items.length
   pendingCount = items.length
-  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '' }))
+  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict) }))
   queueReady = true
   if (changed || mutate) {
     try { window.dispatchEvent(new CustomEvent(QUEUE_EVENT, { detail: { count: pendingCount } })) } catch { /* no event */ }
@@ -207,14 +207,15 @@ async function postToWorker(path, body) {
     })
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('GitHub save timed out.')
-    throw new Error('Cannot reach the GitHub Worker. Check the URL, internet connection and Worker deployment.')
+    throw Object.assign(new Error('Cannot reach the GitHub Worker. Check the URL, internet connection and Worker deployment.'), { stopQueue: true })
   } finally {
     window.clearTimeout(timer)
   }
   const payload = await response.json().catch(() => ({}))
+  if (response.status === 404 && path === '/v1/product/update') throw Object.assign(new Error('Changes are safely queued. Deploy the latest Cloudflare Worker to continue syncing.'), { stopQueue: true })
   if (response.status === 404 && path === '/v1/product/gallery') throw new Error('Photo change is safely queued. The Cloudflare Worker needs the latest gallery update.')
-  if (response.status === 401) throw new Error('Workspace key is incorrect. Check the Worker key.')
-  if (!response.ok) throw new Error(payload.error || `GitHub save failed (${response.status}).`)
+  if (response.status === 401) throw Object.assign(new Error('Workspace key is incorrect. Check the Worker key.'), { stopQueue: true })
+  if (!response.ok) throw Object.assign(new Error(payload.error || `GitHub save failed (${response.status}).`), { galleryConflict: payload.code === 'GALLERY_CONFLICT', stopQueue: response.status === 429 || response.status === 503 })
   if (payload.ok !== true) throw new Error('GitHub Worker returned an invalid response.')
   return payload
 }
@@ -251,34 +252,65 @@ export function flushGithubSaveQueue() {
 
 async function drainGithubSaveQueue() {
   let flushed = 0
+  const attempted = new Set()
+  const failures = []
   try {
     let queue = await readQueue()
     while (queue.length) {
-      const job = queue[0]
-      const photos = await unpackQueuePhotos(job.photos || [])
-      let result
-      const localId = String(job.product?.id || job.id || '')
-      const previousReceipt = job.type === 'kol' ? null : (await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])).find(row => row.localId === localId)
-      const targetId = previousReceipt?.id || localId
-      if (job.type === 'delete') {
-        result = await postToWorker('/v1/product/delete', { id: targetId, name: job.name || '' })
-      } else if (job.type === 'kol') {
-        await postToWorker('/v1/image', { kind: 'kol', id: job.id, campaign: stripSensitiveFields(job.campaign || {}), photos })
-      } else {
-        const product = { ...stripSensitiveFields(job.product || {}), id: targetId }
-        if (job.gallery) {
-          result = await postToWorker('/v1/product/gallery', { product, photos, gallery: job.gallery })
-          if (result.galleryReplaced !== true) throw new Error('Gallery update was not acknowledged. The change is still queued.')
-        } else result = await postToWorker('/v1/product', { product, photos })
+      const job = queue.find(item => !attempted.has(item.queueId) && !item.galleryConflict)
+      if (!job) break
+      attempted.add(job.queueId)
+      try {
+        const photos = await unpackQueuePhotos(job.photos || [])
+        let result
+        const localId = String(job.product?.id || job.id || '')
+        const previousReceipt = job.type === 'kol' ? null : (await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])).find(row => row.localId === localId)
+        const targetId = previousReceipt?.id || localId
+        if (job.type === 'delete') {
+          result = await postToWorker('/v1/product/delete', { id: targetId, name: job.name || '' })
+        } else if (job.type === 'kol') {
+          await postToWorker('/v1/image', { kind: 'kol', id: job.id, campaign: stripSensitiveFields(job.campaign || {}), photos })
+        } else {
+          const product = { ...stripSensitiveFields(job.product || {}), id: targetId }
+          if (job.protectedUpdate) {
+            const baseGallery = job.baseDraftRevision && previousReceipt?.draftRevision === job.baseDraftRevision
+              ? { cover: previousReceipt.imageUrl || '', extras: previousReceipt.extraImageUrls || [] }
+              : job.baseGallery
+            result = await postToWorker('/v1/product/update', {
+              product, photos, editId: job.queueId, ...(job.gallery ? { gallery: job.gallery, baseGallery } : {}),
+            })
+            if (result.protectedUpdate !== true || (job.gallery && result.galleryReplaced !== true)) throw new Error('Product update was not acknowledged. The change is still queued.')
+          } else if (job.gallery) {
+            result = await postToWorker('/v1/product/gallery', { product, photos, gallery: job.gallery })
+            if (result.galleryReplaced !== true) throw new Error('Gallery update was not acknowledged. The change is still queued.')
+          } else result = await postToWorker('/v1/product', { product, photos })
+        }
+        if (result && job.type !== 'kol') {
+          const receipt = { localId, id: String(result.id || localId), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', acknowledgedAt: Date.now(), imageUrl: result.imageUrl || '', extraImageUrls: result.extraImageUrls || [], galleryReplaced: result.galleryReplaced === true, galleryCleared: result.galleryCleared === true }
+          await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], rows => [...rows.filter(row => row.localId !== localId), receipt])
+          try { window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT)) } catch { /* no browser event */ }
+        }
+        // Acknowledge only the exact job sent, even if a newer job replaced it.
+        queue = await readQueue(current => current.filter(item => item.queueId !== job.queueId))
+        flushed += 1
+      } catch (error) {
+        failures.push({ name: job.product?.name || job.name || job.id || 'Edit', error })
+        // An obsolete gallery must be reopened before retry. Keep its draft and
+        // binary data intact; an explicit new Save replaces the old queue item.
+        if (error.galleryConflict) queue = await readQueue(current => current.map(item => item.queueId === job.queueId ? { ...item, galleryConflict: true } : item))
+        else queue = await readQueue()
+        if (error.stopQueue || (typeof navigator !== 'undefined' && navigator.onLine === false)) break
       }
-      if (result && job.type !== 'kol') {
-        const receipt = { localId, id: String(result.id || localId), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', acknowledgedAt: Date.now(), imageUrl: result.imageUrl || '', extraImageUrls: result.extraImageUrls || [], galleryReplaced: result.galleryReplaced === true, galleryCleared: result.galleryCleared === true }
-        await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], rows => [...rows.filter(row => row.localId !== localId), receipt])
-        try { window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT)) } catch { /* no browser event */ }
-      }
-      // Acknowledgements remove only the exact job sent; newer edits survive.
-      queue = await readQueue((current) => current.filter((item) => item.queueId !== job.queueId))
-      flushed += 1
+    }
+    if (queue.length) {
+      const conflict = queue.some(job => job.galleryConflict)
+      const message = conflict
+        ? 'A gallery changed. Open the latest product and save again to resolve the old photo edit.'
+        : (failures[0]?.error?.message || 'Changes remain queued.')
+      const error = failures.length === 1 && !conflict && !flushed
+        ? failures[0].error
+        : new Error(`${flushed ? flushed + ' synced. ' : ''}${queue.length} pending. ${message}`)
+      return { ok: false, remaining: queue.length, error, flushed }
     }
     return { ok: true, remaining: 0, flushed }
   } catch (error) {
@@ -288,11 +320,15 @@ async function drainGithubSaveQueue() {
 
 export function queueGithubProductSave(product, { flush = true } = {}) {
   const job = { type: 'upsert', product: stripSensitiveFields(product), id: product?.id, draftRevision: product?.syncDraftRevision || '' }
-  delete job.product.syncDraftRevision
+  if (product?.syncProtected) {
+    job.protectedUpdate = true
+    job.baseGallery = product.syncBaseGallery || null
+    job.baseDraftRevision = product.syncBaseDraftRevision || ''
+  }
   if (product?.galleryChanged) {
     job.gallery = { cover: String(product.imageUrl || ''), extras: [...(product.extraImageUrls || [])] }
   }
-  return scheduleEnqueue(entityKey(job), async () => enqueue({ ...job, photos: await collectProductPhotos(product) }), flush)
+  return scheduleEnqueue(entityKey(job), async () => enqueue({ ...job, photos: job.protectedUpdate && !job.gallery ? [] : await collectProductPhotos(product) }), flush)
 }
 
 export function queueGithubProductDelete(product, { flush = true } = {}) {
