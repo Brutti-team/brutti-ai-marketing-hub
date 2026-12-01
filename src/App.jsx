@@ -350,10 +350,11 @@ function GithubSyncControl({ onSetup, toast }) {
       else toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
     } catch (error) { toast(error.message || 'Sync failed.') }
   }
-  const tone = failed || waiting ? '#a16207' : saved ? '#16794c' : 'inherit'
+  const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
-    <button type="button" className="icon-button github-topbar-sync" disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: 'auto', minWidth: 42, padding: '0 10px', flexShrink: 0, whiteSpace: 'nowrap', color: tone }}>
-      <Icon name={saved ? 'check' : 'sync'} size={18}/><span aria-live="polite" style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
+    <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
+      <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
+      <span className="github-sync-label" aria-live="polite">{label}</span>
     </button>
   )
 }
