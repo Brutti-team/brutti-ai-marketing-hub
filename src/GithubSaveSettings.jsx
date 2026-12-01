@@ -76,7 +76,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             autoComplete="off"
-            placeholder="https://brutti-github-save.example.workers.dev"
+            placeholder="https://brutti-github-save.brutti-ai.workers.dev"
           />
         </label>
         <label>

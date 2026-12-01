@@ -9,6 +9,7 @@ export const WORKER_URL_KEY = 'brutti-github-worker-url-v1'
 export const WORKSPACE_KEY_KEY = 'brutti-github-workspace-key-v1'
 export const QUEUE_KEY = 'brutti-github-save-queue-v1'
 export const QUEUE_EVENT = 'brutti-github-save-queue'
+export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.workers.dev'
 
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
@@ -35,7 +36,7 @@ function writeStorage(key, value) {
 
 export function readGithubSaveSettings() {
   return {
-    url: readStorage(WORKER_URL_KEY).trim(),
+    url: readStorage(WORKER_URL_KEY).trim() || DEFAULT_GITHUB_WORKER_URL,
     key: readStorage(WORKSPACE_KEY_KEY),
   }
 }
