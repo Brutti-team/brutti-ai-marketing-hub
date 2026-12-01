@@ -40,8 +40,14 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
     if (overlay && job?.type !== 'delete') {
       const value = { ...remote, ...draft, id: canonicalId }
       if (receipt?.type === 'upsert' && !unacknowledged && !job) {
-        value.imageUrl = photoUrl(receipt.imageUrl) || value.imageUrl
+        value.imageUrl = receipt.galleryReplaced ? photoUrl(receipt.imageUrl) : (photoUrl(receipt.imageUrl) || value.imageUrl)
         value.extraImageUrls = (receipt.extraImageUrls || []).map(photoUrl)
+        if (receipt.galleryReplaced) {
+          value.imageDataUrl = ''
+          value.extraImageIds = []
+          value.galleryCleared = receipt.galleryCleared === true
+          value.galleryChanged = false
+        }
         value.isReference = false
       }
       rows.set(canonicalId, value)
