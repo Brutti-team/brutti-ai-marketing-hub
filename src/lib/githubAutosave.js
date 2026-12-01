@@ -346,15 +346,25 @@ export function queueGithubKolPhotos(campaign, { flush = true } = {}) {
 
 export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = {}) {
   if (!isGithubAutosaveActive()) return { ok: false, error: new Error('GitHub save is not set up yet.') }
+  const recoveryFailures = []
   for (const product of products) {
-    const queued = await queueGithubProductSave(product, { flush: false })
-    if (!queued.queued) return queued
+    // Older drafts without an acknowledged baseline are never blindly
+    // reuploaded. Protect their photo edits and keep them if review is needed.
+    const recovered = product.syncDraftRevision && !product.syncProtected
+      ? { ...product, syncProtected: true, syncBaseGallery: null, galleryChanged: Boolean(product.galleryChanged || product.imageDataUrl || normalizeExtraImageIds(product.extraImageIds).length) }
+      : product
+    const queued = await queueGithubProductSave(recovered, { flush: false })
+    if (!queued.queued) recoveryFailures.push(queued.error)
   }
   for (const id of deletedIds) {
     const queued = await queueGithubProductDelete({ id }, { flush: false })
-    if (!queued.queued) return queued
+    if (!queued.queued) recoveryFailures.push(queued.error)
   }
   const result = await flushGithubSaveQueue()
+  if (recoveryFailures.length) {
+    const error = recoveryFailures[0] || new Error('Some edits could not be queued. Recover them in Settings.')
+    return { ...result, ok: false, error }
+  }
   if (result.ok && !result.flushed) {
     // Empty sync authenticates against the existing Worker without writing data.
     try {
