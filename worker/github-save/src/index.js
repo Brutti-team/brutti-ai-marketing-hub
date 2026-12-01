@@ -308,7 +308,7 @@ function assertGalleryBase(row, base, desired, editId) {
   const current = galleryState(row)
   if (base && sameGallery(current, base)) return
   if (desired && sameGallery(current, desired)) return
-  throw Object.assign(new Error('Gallery changed since this edit. Open the latest product and save your intended photos again. Your old edit remains on this device.'), { status: 409 })
+  throw Object.assign(new Error('Gallery changed since this edit. Open the latest product and save your intended photos again. Your old edit remains on this device.'), { status: 409, code: 'GALLERY_CONFLICT' })
 }
 
 function exactGallery(body) {
@@ -365,7 +365,7 @@ async function handleSaveProduct(env, body, replaceGallery = false, protectedUpd
     }
     id = String(rows[index].id)
     if (protectedUpdate && gallery) assertGalleryBase(rows[index], base, photos.length ? null : gallery, editId)
-    if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit) && (photos.length || gallery)) throw Object.assign(new Error('This gallery has a newer protected edit. Reopen the product in the latest AI Hub.'), { status: 409 })
+    if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit) && (photos.length || gallery)) throw Object.assign(new Error('This gallery has a newer protected edit. Reopen the product in the latest AI Hub.'), { status: 409, code: 'GALLERY_CONFLICT' })
     if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) for (const key of ['imageUrl', 'extraImageUrls', 'galleryCleared', 'photoConfirmed', 'imageSource']) delete incoming[key]
     // New products need an ID reservation. Existing products can publish their
     // fields and photo links together once all the uploads have succeeded.
@@ -387,7 +387,7 @@ async function handleSaveProduct(env, body, replaceGallery = false, protectedUpd
       const index = rows.findIndex((item) => String(item.id) === saved.id)
       if (index < 0) throw new Error('Product no longer exists. Its photos could not be attached.')
       if (protectedUpdate && gallery) assertGalleryBase(rows[index], base, null, editId)
-      if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) throw Object.assign(new Error('This gallery has changed. Reopen the product.'), { status: 409 })
+      if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) throw Object.assign(new Error('This gallery has changed. Reopen the product.'), { status: 409, code: 'GALLERY_CONFLICT' })
       let updated = publicProductRow({ ...incoming, id: saved.id, hidden: false }, rows[index])
       const extras = [...(updated.extraImageUrls || [])]
       for (const item of uploaded) {
@@ -517,7 +517,7 @@ export default {
       return json({ error: 'Not found.' }, 404)
     } catch (error) {
       const status = error.status && error.status >= 400 ? error.status : 500
-      return json({ error: error.message || 'Save failed.' }, status)
+      return json({ error: error.message || 'Save failed.', ...(error.code === 'GALLERY_CONFLICT' ? { code: error.code } : {}) }, status)
     }
   },
 }
