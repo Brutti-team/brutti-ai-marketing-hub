@@ -2155,6 +2155,10 @@ function App() {
         price: reference.price || '',
         isEdited: true,
         syncDraftRevision: globalThis.crypto?.randomUUID?.() || String(Date.now()),
+        syncProtected: true,
+        syncBaseGallery: base.syncBaseGallery && base.galleryChanged ? base.syncBaseGallery : { cover: base.imageUrl || '', extras: base.extraImageUrls || [] },
+        syncBaseDraftRevision: base.galleryChanged ? (base.syncDraftRevision || '') : '',
+        galleryChanged: Boolean(reference.galleryChanged),
       }
       if (reference.galleryChanged) {
         const cover = reference.imageDataUrl || reference.existingImageUrl || ''
@@ -2188,8 +2192,8 @@ function App() {
       category: reference.category,
       // Price is local-only; this object is written to IndexedDB, not to products.json.
       price: reference.price || '',
-      material: reference.material || reference.notes || 'Saved kiosk or project reference',
-      dimensions: reference.dimensions || reference.location || '',
+      material: reference.material || '',
+      dimensions: reference.dimensions || '',
       notes: reference.notes || '',
       sourceStatus: 'Saved reference',
       photoConfirmed: Boolean(reference.imageDataUrl || reference.existingImageUrl),
@@ -2205,6 +2209,8 @@ function App() {
       isReference: true,
       isRemoteReference: false,
       syncDraftRevision: globalThis.crypto?.randomUUID?.() || String(Date.now()),
+      syncProtected: true,
+      syncBaseGallery: { cover: '', extras: [] },
     }
     try {
       if (workspaceActive) {
