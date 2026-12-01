@@ -391,7 +391,10 @@ function GithubSyncControl({ onSetup, toast }) {
       const result = await sendAllEditsToGithub()
       const current = getGithubSyncStatus()
       if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
-      else toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
+      else {
+        window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
+        toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
+      }
     } catch (error) { toast(error.message || 'Sync failed.') }
   }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
@@ -1374,6 +1377,13 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     const extra = catalogProductRecords.filter((catalog) => !list.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, rows) => rows.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)
     return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenNames.has(canonicalProductKey(product.name)))
   }, [productData, hiddenProductIds, hiddenNames])
+  useEffect(() => {
+    setSelected(current => {
+      if (!current) return current
+      const next = allProductsWithCatalog.find(row => String(row.id) === String(current.id)) || allProductsWithCatalog.find(row => canonicalProductKey(row.name) === canonicalProductKey(current.name))
+      return next && JSON.stringify(next) === JSON.stringify(current) ? current : next || null
+    })
+  }, [allProductsWithCatalog])
   const metaPhotos = useMemo(() => matchProductPhotos(allProductsWithCatalog, metaPosts), [allProductsWithCatalog, metaPosts])
   const strictSuggestions = useMemo(() => imageSuggestions.flatMap((item) => {
     const product = allProductsWithCatalog.find((entry) => String(entry.id) === String(item.productId))
@@ -1599,7 +1609,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
       <div className="product-browse">
       {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={photoOverrideFor(product) && !product.imageDataUrl ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.localOnly ? <small className="settings-copy">Local draft — save to share</small> : null}<button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={photoOverrideFor(selected) ? '1' : undefined}>
@@ -1931,12 +1941,12 @@ function App() {
       refreshing = true
       try {
         const snapshot = await loadLiveProductSnapshot()
-        if (!cancelled) setProductSnapshot(current => current?.exportedAt && snapshot.exportedAt && Date.parse(current.exportedAt) > Date.parse(snapshot.exportedAt) ? current : snapshot)
+        if (!cancelled) setProductSnapshot(current => current?.exportedAt && snapshot.exportedAt && Date.parse(current.exportedAt) >= Date.parse(snapshot.exportedAt) ? current : snapshot)
       } catch { /* Keep last successful snapshot; never replace it with demo data. */ }
       finally { refreshing = false }
     }
     const metadata = async () => {
-      try { const next = await readProductSyncMetadata(); if (!cancelled) setProductSyncMetadata(next) }
+      try { const next = await readProductSyncMetadata(); if (!cancelled) setProductSyncMetadata(current => JSON.stringify(current) === JSON.stringify(next) ? current : next) }
       catch { /* Autosave control reports storage errors. */ }
     }
     const sync = () => { metadata(); pull() }
