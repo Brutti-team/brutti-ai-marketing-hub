@@ -153,9 +153,16 @@ const photoOverrideFor = (product) => productPhotoOverride(product, localCatalog
 // A photo the user saved in this browser (upload or a confirmed match) must
 // win over the bundled photo override and catalog visual. Otherwise Edit can
 // show the new photo #1 while the product card still shows the old repo file.
+function sharedPhotoDisplayUrl(src, revision) {
+  const prefix = 'https://brutti-team.github.io/brutti-hub-data/'
+  if (!revision || !String(src || '').startsWith(prefix)) return src
+  return 'https://raw.githubusercontent.com/Brutti-team/brutti-hub-data/main/' + src.slice(prefix.length) + '?rev=' + encodeURIComponent(revision)
+}
+
 function primaryLibraryPhoto(product, confirmedSrc, matches) {
   const uploaded = String(product?.imageDataUrl || '').trim()
   if (uploaded) return { src: uploaded, source: 'saved' }
+  if (product?.sharedSnapshotRevision && product.imageUrl) return { src: sharedPhotoDisplayUrl(product.imageUrl, product.sharedSnapshotRevision), source: 'saved' }
   const confirmed = String(confirmedSrc || '').trim()
   if (confirmed) return { src: confirmed, source: 'saved' }
   const override = photoOverrideFor(product)
@@ -1286,6 +1293,9 @@ function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cove
     const src = urls?.[item.id]
     if (src) sources.push({ src, name: item.name || '', id: item.id })
   }
+  if (!extras.length) for (const [slot, src] of (product?.extraImageUrls || []).entries()) {
+    if (src && src !== product.imageUrl) sources.push({ src: sharedPhotoDisplayUrl(src, product.sharedSnapshotRevision), name: '', id: `shared-${slot}` })
+  }
   return (
     <div className={`product-visual visual-${index % 5}${contain ? ' product-visual-contain' : ''}${sources.length ? ' has-real-product-image' : ''}`}>
       {sources.length ? (
@@ -2068,7 +2078,7 @@ function App() {
   }
 
   const productView = useMemo(() => reconcileProducts({
-    shared: !workspaceActive && productSnapshot ? productSnapshot.products : sanitizeRecordList(productData),
+    shared: !workspaceActive && productSnapshot ? productSnapshot.products.map(row => ({ ...row, sharedSnapshotRevision: productSnapshot.exportedAt })) : sanitizeRecordList(productData),
     drafts: [...sanitizeRecordList(sharedProductReferences), ...sanitizeRecordList(customProducts)],
     pending: productSyncMetadata.pending,
     receipts: productSyncMetadata.receipts,
