@@ -52,7 +52,8 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus } from './lib/githubAutosave.js'
+import { flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus } from './lib/githubAutosave.js'
+import { updateProductDraft } from './lib/githubSaveStorage.js'
 import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
@@ -223,6 +224,40 @@ function useStoredState(key, fallback) {
   return [value, setValue]
 }
 
+// Keep product overrides (including cover photos and private prices) out of
+// localStorage. A save resolves only after its IndexedDB transaction commits.
+function useProductDraftState(key) {
+  const [value, setValue] = useState(() => {
+    const stored = readStoredJson(key)
+    return stored.ok && Array.isArray(stored.value) ? stored.value : []
+  })
+  const [error, setError] = useState('')
+  const revision = useRef(0)
+  useEffect(() => {
+    let cancelled = false
+    const initialRevision = revision.current
+    updateProductDraft(key, []).then((rows) => {
+      if (!cancelled && revision.current === initialRevision) setValue(rows)
+    }).catch((reason) => {
+      if (!cancelled) setError(reason.message || 'Could not load local product drafts.')
+    })
+    return () => { cancelled = true }
+  }, [key])
+  const update = useCallback(async (mutate) => {
+    try {
+      const rows = await updateProductDraft(key, [], mutate)
+      revision.current += 1
+      setValue(rows)
+      setError('')
+      return rows
+    } catch (reason) {
+      setError(reason.message || 'Could not save local product drafts.')
+      throw reason
+    }
+  }, [key])
+  return [value, update, error]
+}
+
 function Icon({ name, size = 18 }) {
   const props = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
   const shapes = {
@@ -338,10 +373,11 @@ function GithubSyncControl({ onSetup, toast }) {
   const failed = status.phase === 'error'
   const waiting = status.pending > 0 || !status.online
   const saved = status.phase === 'saved' && !waiting && status.configured
-  const label = !status.configured ? 'Set up sync' : syncing ? 'Syncing…' : failed ? 'Retry sync' : waiting ? (status.pending ? `Pending ${status.pending}` : 'Offline') : saved ? 'Synced' : 'Sync'
+  const label = !status.ready && !failed ? 'Checking…' : !status.configured ? 'Set up sync' : syncing ? 'Syncing…' : failed ? (status.needsRecovery ? 'Recover edits' : 'Retry sync') : waiting ? (status.pending ? `Pending ${status.pending}` : 'Offline') : saved ? 'Synced' : 'Sync'
   const detail = !status.configured ? 'Set up GitHub save in Settings. Edits remain on this device until synced.' : failed ? status.error : syncing ? 'Sending changes to GitHub' : waiting ? 'Changes will retry when online' : saved ? 'GitHub confirmed sync' : 'Sync pending edits and check the GitHub connection'
   const syncNow = async () => {
     if (!status.configured) { onSetup(); toast('Open GitHub save in Settings to connect this browser.'); return }
+    if (status.needsRecovery) { onSetup(); toast('Open GitHub save in Settings to recover the local edits.'); return }
     if (!status.online) { toast('Offline — changes will sync when you reconnect.'); return }
     try {
       const result = await sendAllEditsToGithub()
@@ -1351,10 +1387,10 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     setShowReferenceForm(false)
     setConfirmDelete(false)
   }
-  const confirmDeleteProduct = () => {
+  const confirmDeleteProduct = async () => {
     const id = reference.id || reference.baseProduct?.id
     if (!id) { setConfirmDelete(false); return }
-    onDeleteProduct?.({ id, name: reference.name })
+    if (await onDeleteProduct?.({ id, name: reference.name }) === false) return
     setSelected(null)
     closeReferenceForm()
   }
@@ -1450,9 +1486,12 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     event.preventDefault()
     if (!reference.name.trim() || savingReference) return
     setSavingReference(true)
+    // Keep the same draft ID if saving fails and the user retries.
+    const draftId = reference.id || (!workspaceActive && USE_GITHUB_AUTOSAVE && !reference.baseProduct ? `reference-${Date.now()}` : '')
+    if (draftId !== reference.id) setReference((current) => ({ ...current, id: draftId }))
     try {
       await onSaveReference({
-        id: reference.id,
+        id: draftId,
         name: reference.name.trim(),
         category: reference.category,
         location: reference.location.trim(),
@@ -1471,14 +1510,16 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         baseProduct: reference.baseProduct || null,
       })
       closeReferenceForm()
+    } catch (error) {
+      toast?.(error.message || 'Could not save this product. Please retry.')
     } finally {
       setSavingReference(false)
     }
   }
   const removeReference = async (product) => {
     if (!window.confirm(`Delete “${product.name}” and its saved reference image?`)) return false
-    await onDeleteReference(product)
-    return true
+    try { await onDeleteReference(product); return true }
+    catch (error) { toast?.(error.message || 'Could not delete this product.'); return false }
   }
 
   const selectedImage = selected ? (selected.imageDataUrl || confirmedImages[selected.id] || '') : ''
@@ -1827,8 +1868,8 @@ function App() {
   const toastTimer = useRef(null)
   const [generator, setGenerator] = useState({ title:'', platform:'Facebook', type:'Behind the Scenes', product:'General / No Product', language:'Bahasa Melayu', tone:'Brutti Sabahan Casual', length:'short', brief:'', includeHashtags:true, driveFileId:'', assetName:'', driveLink:'' })
   const [productData, setProductData] = useState(products)
-  const [customProducts, setCustomProducts] = useStoredState('brutti-product-references-v1', [])
-  const [deletedProductIds, setDeletedProductIds] = useStoredState('brutti-product-deleted-v1', [])
+  const [customProducts, setCustomProducts, productDraftError] = useProductDraftState('brutti-product-references-v1')
+  const [deletedProductIds, setDeletedProductIds, deletedDraftError] = useProductDraftState('brutti-product-deleted-v1')
   const [sharedProductReferences, setSharedProductReferences] = useState([])
   const [syncingProducts, setSyncingProducts] = useState(false)
   const [output, setOutput] = useState('')
@@ -1844,10 +1885,12 @@ function App() {
   }, [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+  useEffect(() => {
+    if (productDraftError || deletedDraftError) toast(productDraftError || deletedDraftError)
+  }, [productDraftError, deletedDraftError, toast])
 
   useEffect(() => {
     const run = () => {
-      if (!isGithubAutosaveActive()) return
       flushGithubSaveQueue().then((result) => {
         if (result?.ok && result.flushed) toast('Saved to GitHub')
       })
@@ -1855,9 +1898,11 @@ function App() {
     run()
     const onOnline = () => run()
     window.addEventListener('online', onOnline)
+    window.addEventListener('focus', onOnline)
     const timer = window.setInterval(run, 60000)
     return () => {
       window.removeEventListener('online', onOnline)
+      window.removeEventListener('focus', onOnline)
       window.clearInterval(timer)
     }
   }, [toast])
@@ -1992,19 +2037,24 @@ function App() {
     const overridden = new Set(mergedOverrides.map((item) => String(item.id)))
     return [...mergedOverrides, ...catalog.filter((item) => !overridden.has(String(item.id)) && !hidden.has(String(item.id)))]
   }, [sharedProductReferences, customProducts, productData, deletedProductIds])
-  const deleteProductLocally = (product) => {
+  const queueProductChange = async (queue, product) => {
+    const result = await queue(product, { flush: false })
+    if (!result.queued) throw result.error || new Error('Could not queue the change. Please retry.')
+    toast('Saved on this device, waiting for GitHub')
+    flushGithubSaveQueue().then((outcome) => notifyGithubSaveResult(toast, outcome))
+  }
+  const deleteProductLocally = async (product) => {
     const id = String(product?.id || '')
     if (!id) return
-    setDeletedProductIds((ids) => {
-      const list = sanitizeIdList(ids)
-      return list.includes(id) ? list : [...list, id]
-    })
-    if (USE_GITHUB_AUTOSAVE) {
-      toast('Saved on this device, waiting for GitHub')
-      queueGithubProductDelete(product).then((result) => notifyGithubSaveResult(toast, result))
-    } else {
-      toast('Deleted successfully')
-    }
+    try {
+      await setDeletedProductIds((ids) => {
+        const list = sanitizeIdList(ids)
+        return list.includes(id) ? list : [...list, id]
+      })
+      if (USE_GITHUB_AUTOSAVE) await queueProductChange(queueGithubProductDelete, product)
+      else toast('Deleted successfully')
+      return true
+    } catch (error) { toast(error.message); return false }
   }
   const exportLocalProductEdits = () => {
     const result = downloadLocalProductEdits({
@@ -2016,7 +2066,7 @@ function App() {
   }
   const saveProductReference = async (reference) => {
     // Editing an existing library product (from products.json or the catalog): keep its ID and every field the form does not show,
-    // and store the change as an override in this browser. The shared data file is not changed from the app.
+    // and store the change as a local IndexedDB override before queuing GitHub sync.
     if (reference.baseProduct) {
       const base = reference.baseProduct
       const edited = {
@@ -2039,13 +2089,12 @@ function App() {
         Object.assign(edited, { imageDataUrl: kept.imageDataUrl || edited.imageDataUrl, imageUrl: kept.imageUrl || edited.imageUrl })
       }
       Object.assign(edited, { extraImageIds: normalizeExtraImageIds(reference.extraImageIds) })
-      setCustomProducts((items) => {
+      await setCustomProducts((items) => {
         const list = sanitizeRecordList(items)
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
       if (USE_GITHUB_AUTOSAVE) {
-        toast('Saved on this device, waiting for GitHub')
-        queueGithubProductSave(edited).then((result) => notifyGithubSaveResult(toast, result))
+        await queueProductChange(queueGithubProductSave, edited)
       } else {
         toast('Saved successfully')
       }
@@ -2055,7 +2104,7 @@ function App() {
       id: reference.id || `reference-${Date.now()}`,
       name: reference.name,
       category: reference.category,
-      // Price is local-only; this object is written to localStorage, not to products.json.
+      // Price is local-only; this object is written to IndexedDB, not to products.json.
       price: reference.price || '',
       material: reference.material || reference.notes || 'Saved kiosk or project reference',
       dimensions: reference.dimensions || reference.location || '',
@@ -2079,13 +2128,12 @@ function App() {
         toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? (reference.id ? 'Shared kiosk / project reference updated.' : 'Kiosk / project reference saved to Google Sheet and Drive.') : 'Saved successfully')
         return saved
       }
-      setCustomProducts((items) => {
+      await setCustomProducts((items) => {
         const list = sanitizeRecordList(items)
-        return reference.id ? list.map((item) => item.id === reference.id ? localItem : item) : [localItem, ...list]
+        return list.some((item) => item.id === localItem.id) ? list.map((item) => item.id === localItem.id ? localItem : item) : [localItem, ...list]
       })
       if (USE_GITHUB_AUTOSAVE) {
-        toast('Saved on this device, waiting for GitHub')
-        queueGithubProductSave(localItem).then((result) => notifyGithubSaveResult(toast, result))
+        await queueProductChange(queueGithubProductSave, localItem)
       } else {
         toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Reference saved in this browser. Connect Google Workspace to share it with the team.' : 'Saved successfully')
       }
@@ -2103,10 +2151,9 @@ function App() {
         toast('Shared kiosk / project reference deleted.')
         return
       }
-      setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
+      await setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
       if (USE_GITHUB_AUTOSAVE) {
-        toast('Saved on this device, waiting for GitHub')
-        queueGithubProductDelete(reference).then((result) => notifyGithubSaveResult(toast, result))
+        await queueProductChange(queueGithubProductDelete, reference)
       } else {
         toast('Local kiosk / project reference deleted.')
       }
