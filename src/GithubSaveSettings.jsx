@@ -14,7 +14,6 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
   const [key, setKey] = useState(saved.key)
   const [pending, setPending] = useState(() => githubSaveQueueLength())
   const [sending, setSending] = useState(false)
-  const [configured, setConfigured] = useState(() => isGithubAutosaveActive())
 
   useEffect(() => subscribeGithubSaveQueue(setPending), [])
 
@@ -26,7 +25,6 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       return
     }
     writeGithubSaveSettings({ url: nextUrl, key })
-    setConfigured(isGithubAutosaveActive())
     toast?.('Saved successfully')
   }
 
@@ -60,14 +58,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           <span className="eyebrow">GITHUB</span>
           <h3>Save edits to GitHub</h3>
         </div>
-        <span className={`status-chip ${configured ? 'connected' : 'pending'}`}>
-          <span />
-          {configured ? 'Ready to save to GitHub' : 'Not set up yet'}
-        </span>
       </div>
-      <p className="settings-copy">
-        Saves stay on this device first, then go to GitHub through a private Worker. The workspace key is kept in this browser only. Price is never sent.
-      </p>
       <form className="github-save-form" onSubmit={saveSettings}>
         <label>
           Worker URL
@@ -96,9 +87,11 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           </button>
         </div>
       </form>
-      <p className="settings-copy github-save-pending">
-        {pending ? `${pending} edit${pending === 1 ? '' : 's'} waiting to be sent.` : 'No edits waiting.'}
-      </p>
+      {pending > 0 ? (
+        <p className="settings-copy github-save-pending">
+          {`${pending} edit${pending === 1 ? '' : 's'} waiting to be sent.`}
+        </p>
+      ) : null}
     </section>
   )
 }
