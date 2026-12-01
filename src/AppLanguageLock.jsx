@@ -185,6 +185,8 @@ const PAIRS = [
   ['Save settings', 'Simpan tetapan'],
   ['Send my edits to GitHub', 'Hantar suntingan saya ke GitHub'],
   ['Sending…', 'Sedang hantar…'],
+  ['Save & Sync to GitHub', 'Simpan & hantar ke GitHub'],
+  ['Syncing…', 'Sedang hantar…'],
   ['Ready to save to GitHub', 'Sedia simpan ke GitHub'],
   ['Not set up yet', 'Belum disediakan'],
   ['No edits waiting.', 'Tiada suntingan menunggu.'],
