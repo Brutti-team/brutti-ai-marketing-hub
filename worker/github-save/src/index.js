@@ -225,22 +225,22 @@ function publicProductRow(input, existing = {}) {
     id,
     name: String(clean.name || existing.name || '').trim(),
     category: String(clean.category || existing.category || '').trim(),
-    material: String(clean.material || existing.material || '').trim(),
-    dimensions: String(clean.dimensions || existing.dimensions || '').trim(),
-    colour: String(clean.colour || existing.colour || '').trim(),
+    material: String(clean.material ?? '').trim(),
+    dimensions: String(clean.dimensions ?? '').trim(),
+    colour: String(clean.colour ?? '').trim(),
     status: clean.hidden ? 'Hidden' : String(clean.status || existing.status || 'Active'),
     sourceStatus: String(clean.sourceStatus || existing.sourceStatus || 'Hub edit'),
     imageUrl: String(clean.imageUrl || existing.imageUrl || '').replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, ''),
     imageSource: clean.imageUrl || existing.imageUrl ? (clean.imageSource || existing.imageSource || 'GitHub Pages') : (existing.imageSource || ''),
     photoConfirmed: Boolean(clean.photoConfirmed || existing.photoConfirmed || clean.imageUrl || existing.imageUrl),
   }
-  if (clean.notes || existing.notes) row.notes = String(clean.notes || existing.notes || '').trim()
+  if (Object.hasOwn(clean, 'notes')) row.notes = String(clean.notes ?? '').trim()
   if (Array.isArray(clean.extraImageUrls) && clean.extraImageUrls.length) {
     row.extraImageUrls = clean.extraImageUrls.map((item) => String(item || '').replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, '')).filter(Boolean)
   } else if (Array.isArray(existing.extraImageUrls) && existing.extraImageUrls.length) {
     row.extraImageUrls = existing.extraImageUrls
   }
-  if (clean.galleryCleared === true) row.galleryCleared = true
+  if (typeof clean.galleryCleared === 'boolean') row.galleryCleared = clean.galleryCleared
   if (existing.driveFileId && !row.driveFileId) row.driveFileId = existing.driveFileId
   if (clean.hidden || existing.hidden) row.hidden = true
   if (clean.hidden === false) delete row.hidden
@@ -293,14 +293,31 @@ async function savePhotos(env, kind, id, photos = [], versioned = false) {
   return urls
 }
 
+function normalizeGalleryUrl(url) {
+  return String(url || '').trim().replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, '')
+}
+
+function galleryState(row = {}) {
+  return { cover: normalizeGalleryUrl(row.imageUrl), extras: (row.extraImageUrls || []).map(normalizeGalleryUrl).filter(Boolean) }
+}
+
+function sameGallery(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
+
+function assertGalleryBase(row, base, desired, editId) {
+  if (editId && row.lastGalleryEdit === editId) return
+  const current = galleryState(row)
+  if (base && sameGallery(current, base)) return
+  if (desired && sameGallery(current, desired)) return
+  throw Object.assign(new Error('Gallery changed since this edit. Open the latest product and save your intended photos again. Your old edit remains on this device.'), { status: 409 })
+}
+
 function exactGallery(body) {
   const gallery = body.gallery
   if (!gallery || typeof gallery.cover !== 'string' || !Array.isArray(gallery.extras) || gallery.extras.length > 5 || gallery.extras.some(url => typeof url !== 'string')) {
     throw Object.assign(new Error('A complete product gallery is required.'), { status: 400 })
   }
-  const normalize = url => url.trim().replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, '')
-  const cover = normalize(gallery.cover)
-  const extras = gallery.extras.map(normalize).filter(Boolean)
+  const cover = normalizeGalleryUrl(gallery.cover)
+  const extras = gallery.extras.map(normalizeGalleryUrl).filter(Boolean)
   // Keep existing public links only. Binary uploads are carried in photos.
   if ([cover, ...extras].some(url => /^(data:|blob:|javascript:)/i.test(url))) throw Object.assign(new Error('Invalid gallery URL.'), { status: 400 })
   return { cover, extras }
@@ -313,8 +330,13 @@ function applyExactGallery(row, gallery, uploads = []) {
   return { ...row, imageUrl: urls[0] || '', extraImageUrls: urls.slice(1), photoConfirmed: urls.length > 0, imageSource: urls.length ? 'GitHub Pages' : '', galleryCleared: urls.length === 0 }
 }
 
-async function handleSaveProduct(env, body, replaceGallery = false) {
+async function handleSaveProduct(env, body, replaceGallery = false, protectedUpdate = false) {
   const incoming = stripSensitiveFields(body.product || body)
+  const editId = protectedUpdate ? String(body.editId || '') : ''
+  const base = protectedUpdate && body.baseGallery ? exactGallery({ gallery: body.baseGallery }) : null
+  if (protectedUpdate && !editId) throw Object.assign(new Error('Edit ID is required.'), { status: 400 })
+  // Metadata-only saves cannot overwrite any existing photo links.
+  if (protectedUpdate) for (const key of ['imageUrl', 'extraImageUrls', 'galleryCleared', 'photoConfirmed', 'imageSource', 'driveFileId', 'lastGalleryEdit']) delete incoming[key]
   if (!incoming || !String(incoming.name || '').trim()) {
     const error = new Error('Product name is required.')
     error.status = 400
@@ -322,6 +344,7 @@ async function handleSaveProduct(env, body, replaceGallery = false) {
   }
   const photos = Array.isArray(body.photos) ? body.photos : []
   const gallery = replaceGallery ? exactGallery(body) : null
+  if (protectedUpdate && !gallery && photos.length) throw Object.assign(new Error('Photo uploads require a complete gallery.'), { status: 400 })
   if (gallery && (photos.length > 6 || photos.some(photo => !Number.isInteger(photo.slot) || photo.slot < 1 || photo.slot > 6))) throw Object.assign(new Error('Invalid gallery photo slot.'), { status: 400 })
   const saved = await writeProductsFile(env, (data) => {
     const rows = data.products
@@ -335,16 +358,21 @@ async function handleSaveProduct(env, body, replaceGallery = false) {
       if (!/^BR-\d+$/i.test(id)) id = nextProductId(rows)
       let row = publicProductRow({ ...incoming, id, hidden: false })
       if (gallery && !photos.length) row = applyExactGallery(row, gallery)
+      if (protectedUpdate && gallery) row.lastGalleryEdit = editId
       delete row.hidden
       rows.push(row)
       return { products: rows, id, row, created: true }
     }
     id = String(rows[index].id)
+    if (protectedUpdate && gallery) assertGalleryBase(rows[index], base, photos.length ? null : gallery, editId)
+    if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit) && (photos.length || gallery)) throw Object.assign(new Error('This gallery has a newer protected edit. Reopen the product in the latest AI Hub.'), { status: 409 })
+    if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) for (const key of ['imageUrl', 'extraImageUrls', 'galleryCleared', 'photoConfirmed', 'imageSource']) delete incoming[key]
     // New products need an ID reservation. Existing products can publish their
     // fields and photo links together once all the uploads have succeeded.
     if (photos.length) return { products: rows, id, row: rows[index], created: false }
     let row = publicProductRow({ ...incoming, id, hidden: false }, rows[index])
     if (gallery) row = applyExactGallery(row, gallery)
+    if (protectedUpdate && gallery) row.lastGalleryEdit = editId
     delete row.hidden
     rows[index] = { ...rows[index], ...row }
     rows[index] = stripSensitiveFields(rows[index])
@@ -358,6 +386,8 @@ async function handleSaveProduct(env, body, replaceGallery = false) {
       const rows = data.products
       const index = rows.findIndex((item) => String(item.id) === saved.id)
       if (index < 0) throw new Error('Product no longer exists. Its photos could not be attached.')
+      if (protectedUpdate && gallery) assertGalleryBase(rows[index], base, null, editId)
+      if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) throw Object.assign(new Error('This gallery has changed. Reopen the product.'), { status: 409 })
       let updated = publicProductRow({ ...incoming, id: saved.id, hidden: false }, rows[index])
       const extras = [...(updated.extraImageUrls || [])]
       for (const item of uploaded) {
@@ -369,13 +399,14 @@ async function handleSaveProduct(env, body, replaceGallery = false) {
       updated.photoConfirmed = Boolean(updated.imageUrl || updated.extraImageUrls.length)
       updated.galleryCleared = false
       if (gallery) updated = applyExactGallery(updated, gallery, uploaded)
+      if (protectedUpdate && gallery) updated.lastGalleryEdit = editId
       rows[index] = stripSensitiveFields({ ...rows[index], ...updated })
       delete rows[index].hidden
       return { products: rows, row: rows[index] }
     }, `hub: attach photos ${saved.id}`)
     row = attached.row
   }
-  return { ok: true, id: saved.id, created: saved.created, imageUrl: row.imageUrl || '', extraImageUrls: row.extraImageUrls || [], ...(gallery ? { galleryReplaced: true, galleryCleared: row.galleryCleared === true } : {}) }
+  return { ok: true, id: saved.id, created: saved.created, imageUrl: row.imageUrl || '', extraImageUrls: row.extraImageUrls || [], ...(gallery ? { galleryReplaced: true, galleryCleared: row.galleryCleared === true } : {}), ...(protectedUpdate ? { protectedUpdate: true } : {}) }
 }
 
 async function handleDeleteProduct(env, body) {
@@ -477,6 +508,7 @@ export default {
       if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
       await authorize(request, env)
       const body = await request.json().catch(() => ({}))
+      if (path === '/v1/product/update') return json(await handleSaveProduct(env, body, Boolean(body.gallery), true))
       if (path === '/v1/product/gallery') return json(await handleSaveProduct(env, body, true))
       if (path === '/v1/product' || path === '/product') return json(await handleSaveProduct(env, body))
       if (path === '/v1/product/delete' || path === '/product/delete') return json(await handleDeleteProduct(env, body))
