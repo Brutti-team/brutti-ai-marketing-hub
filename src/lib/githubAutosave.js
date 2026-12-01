@@ -9,6 +9,34 @@ export const WORKER_URL_KEY = 'brutti-github-worker-url-v1'
 export const WORKSPACE_KEY_KEY = 'brutti-github-workspace-key-v1'
 export const QUEUE_KEY = 'brutti-github-save-queue-v1'
 export const QUEUE_EVENT = 'brutti-github-save-queue'
+export const SYNC_EVENT = 'brutti-github-sync-status'
+let syncState = { phase: 'idle', error: '', lastSaved: null }
+let unqueuedError = ''
+function publishSync(phase, error = '', lastSaved = syncState.lastSaved) {
+  syncState = { phase, error, lastSaved }
+  try { window.dispatchEvent(new CustomEvent(SYNC_EVENT)) } catch { /* no browser event */ }
+}
+export function getGithubSyncStatus() {
+  return {
+    ...syncState,
+    error: unqueuedError || syncState.error,
+    phase: unqueuedError ? 'error' : syncState.phase,
+    pending: githubSaveQueueLength(),
+    configured: isGithubAutosaveActive(),
+    online: typeof navigator === 'undefined' || navigator.onLine !== false,
+  }
+}
+export function subscribeGithubSyncStatus(callback) {
+  const update = () => callback(getGithubSyncStatus())
+  const events = [SYNC_EVENT, QUEUE_EVENT, 'storage', 'online', 'offline']
+  events.forEach((event) => window.addEventListener(event, update))
+  return () => events.forEach((event) => window.removeEventListener(event, update))
+}
+function queueError(error) {
+  unqueuedError = error?.message || 'Could not queue the edit. Open GitHub save settings to recover local edits.'
+  publishSync('error', unqueuedError)
+  return { ok: false, error, remaining: githubSaveQueueLength() }
+}
 export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.workers.dev'
 
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
@@ -45,6 +73,7 @@ export function writeGithubSaveSettings({ url, key }) {
   const nextUrl = String(url || '').trim().replace(/\/+$/, '')
   writeStorage(WORKER_URL_KEY, nextUrl)
   if (key !== undefined) writeStorage(WORKSPACE_KEY_KEY, String(key || '').trim())
+  publishSync('idle')
   return readGithubSaveSettings()
 }
 
@@ -129,6 +158,7 @@ function enqueue(job) {
   const next = queue.filter((item) => `${item.type}:${item.product?.id || item.id || item.campaign?.id || ''}:${item.slot || ''}` !== id)
   next.push({ ...job, queuedAt: Date.now(), queueId: globalThis.crypto?.randomUUID?.() || `job-${Date.now()}-${Math.random()}` })
   writeQueue(next)
+  if (!flushing) publishSync('waiting')
   return next.length
 }
 
@@ -169,7 +199,13 @@ export function flushGithubSaveQueue() {
   if (!isGithubAutosaveActive()) return Promise.resolve({ ok: false, remaining: githubSaveQueueLength(), skipped: true })
   if (flushing) return flushing
   if (!readQueue().length) return Promise.resolve({ ok: true, remaining: 0, empty: true })
-  flushing = drainGithubSaveQueue().finally(() => { flushing = null })
+  // Reserve the in-flight promise before notifying listeners.
+  flushing = Promise.resolve().then(drainGithubSaveQueue).then((result) => {
+    if (result.ok) publishSync('saved', '', Date.now())
+    else publishSync('error', result.error?.message || 'Sync failed.')
+    return result
+  }).finally(() => { flushing = null })
+  publishSync('syncing')
   return flushing
 }
 
@@ -207,56 +243,72 @@ async function drainGithubSaveQueue() {
 }
 
 export async function queueGithubProductSave(product, { flush = true } = {}) {
-  const photos = await collectProductPhotos(product)
-  enqueue({ type: 'upsert', product: stripSensitiveFields(product), photos, id: product?.id })
-  if (!flush) return { queued: true }
-  return flushGithubSaveQueue()
+  try {
+    const photos = await collectProductPhotos(product)
+    enqueue({ type: 'upsert', product: stripSensitiveFields(product), photos, id: product?.id })
+    if (!flush) return { queued: true }
+    return flushGithubSaveQueue()
+  } catch (error) { return queueError(error) }
 }
 
 export async function queueGithubProductDelete(product, { flush = true } = {}) {
-  enqueue({ type: 'delete', id: String(product?.id || ''), name: product?.name || '' })
-  if (!flush) return { queued: true }
-  return flushGithubSaveQueue()
+  try {
+    enqueue({ type: 'delete', id: String(product?.id || ''), name: product?.name || '' })
+    if (!flush) return { queued: true }
+    return flushGithubSaveQueue()
+  } catch (error) { return queueError(error) }
 }
 
 export async function queueGithubKolPhotos(campaign, { flush = true } = {}) {
-  const photos = await collectProductPhotos(campaign)
-  if (!photos.length && !campaign?.id) return { ok: true, skipped: true }
-  enqueue({
-    type: 'kol',
-    id: String(campaign?.id || `kol-${Date.now()}`),
-    campaign: stripSensitiveFields(campaign || {}),
-    photos,
-  })
-  if (!flush) return { queued: true }
-  return flushGithubSaveQueue()
+  try {
+    const photos = await collectProductPhotos(campaign)
+    if (!photos.length && !campaign?.id) return { ok: true, skipped: true }
+    enqueue({
+      type: 'kol',
+      id: String(campaign?.id || `kol-${Date.now()}`),
+      campaign: stripSensitiveFields(campaign || {}),
+      photos,
+    })
+    if (!flush) return { queued: true }
+    return flushGithubSaveQueue()
+  } catch (error) { return queueError(error) }
 }
 
 export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = {}) {
   if (!isGithubAutosaveActive()) return { ok: false, error: new Error('GitHub save is not set up yet.') }
   for (const product of products) {
-    await queueGithubProductSave(product, { flush: false })
+    const queued = await queueGithubProductSave(product, { flush: false })
+    if (!queued.queued) return queued
   }
   for (const id of deletedIds) {
-    await queueGithubProductDelete({ id }, { flush: false })
+    const queued = await queueGithubProductDelete({ id }, { flush: false })
+    if (!queued.queued) return queued
   }
   const result = await flushGithubSaveQueue()
+  if (result.ok && (products.length || deletedIds.length)) unqueuedError = ''
   if (result.ok && !result.flushed) {
     // Empty sync authenticates against the existing Worker without writing data.
     try {
+      publishSync('syncing')
       await postToWorker('/v1/sync', { products: [], deletedIds: [], photos: [] })
+      publishSync('saved', '', Date.now())
       return { ...result, verified: true }
     } catch (error) {
+      publishSync('error', error.message)
       return { ok: false, remaining: githubSaveQueueLength(), error }
     }
   }
+  if (result.ok) publishSync('saved', '', Date.now())
   return result
 }
 
 export function notifyGithubSaveResult(toast, result, { waitingText, savedText, failText } = {}) {
   if (!toast) return result
-  if (result?.skipped) return result
+  if (result?.skipped) {
+    if (result.remaining) toast('Waiting to sync — set up GitHub save')
+    return result
+  }
   if (result?.ok) toast(savedText || 'Saved to GitHub')
-  else if (result?.error) toast(failText || waitingText || 'Saved on this device, waiting for GitHub')
+  else if (result?.error) toast(failText || waitingText || result.error.message || 'Saved on this device, waiting for GitHub')
   return result
 }
