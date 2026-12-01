@@ -162,13 +162,13 @@ async function github(env, path, init = {}) {
   return { status: response.status, json: payload }
 }
 
-async function getRepoFile(env, filePath) {
+async function getRepoFile(env, filePath, { metadataOnly = false } = {}) {
   const owner = env.GITHUB_OWNER
   const repo = env.GITHUB_REPO
   const branch = env.GITHUB_BRANCH || 'main'
   try {
     const { json } = await github(env, `/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`)
-    const decoded = json.encoding === 'base64' ? decodeURIComponent(escape(atob(String(json.content || '').replace(/\n/g, '')))) : ''
+    const decoded = !metadataOnly && json.encoding === 'base64' ? decodeURIComponent(escape(atob(String(json.content || '').replace(/\n/g, '')))) : ''
     return { sha: json.sha, text: decoded, exists: true }
   } catch (error) {
     if (error.status === 404) return { sha: null, text: '', exists: false }
@@ -258,7 +258,7 @@ async function writeProductsFile(env, mutator, message) {
 
 async function writeImage(env, path, bytes, message) {
   return withShaRetry(async () => {
-    const current = await getRepoFile(env, path)
+    const current = await getRepoFile(env, path, { metadataOnly: true })
     await putRepoFile(env, path, bytesToBase64(bytes), message, current.sha)
     return { path }
   })
