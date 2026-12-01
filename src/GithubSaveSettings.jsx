@@ -17,7 +17,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
 
   useEffect(() => subscribeGithubSaveQueue(setPending), [])
 
-  const saveSettings = (event) => {
+  const saveAndSync = async (event) => {
     event.preventDefault()
     const nextUrl = url.trim().replace(/\/+$/, '')
     if (nextUrl && !/^https:\/\//i.test(nextUrl)) {
@@ -25,12 +25,8 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       return
     }
     writeGithubSaveSettings({ url: nextUrl, key })
-    toast?.('Saved successfully')
-  }
-
-  const sendAll = async () => {
     if (!isGithubAutosaveActive()) {
-      toast?.('Enter the Worker URL and workspace key first.')
+      toast?.('Saved successfully')
       return
     }
     setSending(true)
@@ -49,8 +45,6 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
     }
   }
 
-  const ready = Boolean(url.trim() && key.trim())
-
   return (
     <section className="panel github-save-panel">
       <div className="panel-heading">
@@ -59,7 +53,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           <h3>Save edits to GitHub</h3>
         </div>
       </div>
-      <form className="github-save-form" onSubmit={saveSettings}>
+      <form className="github-save-form" onSubmit={saveAndSync}>
         <label>
           Worker URL
           <input
@@ -81,9 +75,8 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           />
         </label>
         <div className="github-save-actions">
-          <button className="button primary" type="submit">Save settings</button>
-          <button className="button secondary" type="button" onClick={sendAll} disabled={!ready || sending}>
-            {sending ? 'Sending…' : 'Send my edits to GitHub'}
+          <button className="button primary" type="submit" disabled={sending}>
+            {sending ? 'Syncing…' : 'Save & Sync to GitHub'}
           </button>
         </div>
       </form>
