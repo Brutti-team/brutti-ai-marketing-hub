@@ -168,6 +168,36 @@ assert.equal(readProduct().galleryCleared, true)
 assert.equal(readProduct().name, 'Panel')
 console.log('PASS: exact gallery deletion, old Worker retry, cover promotion, collision-safe upload and empty gallery.')
 
+// Protected updates keep empty fields and cannot reattach an old gallery.
+const protectedBase = { id:'BR-130', name:'Panel', syncProtected:true, syncDraftRevision:'protected-1' }
+await queueGithubProductSave({ ...protectedBase, material:'Plywood', dimensions:'4 ft', notes:'Old text', imageUrl:coverPath, extraImageUrls:[extraPath] }, { flush:false })
+assert.equal((await flushGithubSaveQueue()).flushed, 1)
+assert.equal(readProduct().imageUrl, '')
+await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'protected-2', material:'', dimensions:'', notes:'', imageUrl:coverPath, extraImageUrls:[extraPath] }, { flush:false })
+assert.equal((await flushGithubSaveQueue()).flushed, 1)
+assert.equal(readProduct().material, '')
+assert.equal(readProduct().dimensions, '')
+assert.equal(readProduct().notes, '')
+assert.equal(readProduct().imageUrl, '')
+assert.deepEqual(readProduct().extraImageUrls, [])
+// A stale pending photo change is held for review, but other saves go through.
+await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'stale-gallery', galleryChanged:true, syncBaseGallery:{cover:coverPath,extras:[]}, imageUrl:coverPath, extraImageUrls:[extraPath] }, { flush:false })
+await queueGithubProductSave({ id:'BR-132',name:'Independent product',syncProtected:true,syncDraftRevision:'independent' }, { flush:false })
+const partial = await flushGithubSaveQueue()
+assert.equal(partial.ok,false)
+assert.equal(partial.flushed,1)
+assert.equal(partial.remaining,1)
+assert.equal(readProduct().imageUrl,'')
+assert.equal((await updateGithubQueue())[0].galleryConflict,true)
+assert.equal((await flushGithubSaveQueue()).remaining,1)
+// A newly reviewed edit replaces the stale queue item safely.
+await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'reviewed', galleryChanged:true, syncBaseGallery:{cover:'',extras:[]}, imageUrl:'', extraImageUrls:[], imageDataUrl:dataUrl }, { flush:false })
+assert.equal((await flushGithubSaveQueue()).flushed,1)
+assert.ok(readProduct().imageUrl)
+assert.equal(readProduct().galleryCleared,false)
+assert.equal(githubSaveQueueLength(),0)
+console.log('PASS: empty fields, protected gallery updates and independent queue retries.')
+
 // localStorage quota must no longer prevent queued changes or local drafts.
 const draftKey = 'brutti-product-references-v1'
 storage.set(draftKey, JSON.stringify([{ id: 'BR-130', price: 'RM 123', imageDataUrl: dataUrl }]))
