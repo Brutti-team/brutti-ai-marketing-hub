@@ -1027,7 +1027,7 @@ function MarketingTools({ workspaceActive, toast }) {
     const current = draft || {}
     const extras = normalizeExtraImageIds(current.extraImageIds)
     const hasPrimary = Boolean(current.imageDataUrl || current.imageUrl)
-    const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length + (reference.extraImageUrls || []).length)
+    const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length)
     if (room <= 0) { setImageError('You can add up to 6 images.'); return }
     const picked = files.slice(0, room)
     setImageBusy(true)
@@ -1098,7 +1098,7 @@ function MarketingTools({ workspaceActive, toast }) {
     setBusy(true)
     loadRemoteMarketingCampaigns().then((list) => { if (!cancelled) setCampaigns(list) }).catch((error) => toast?.(error.message || 'Could not load Marketing Tools from Google Sheet.')).finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
-  }, [workspaceActive])
+  }, [workspaceActive, toast])
   const visible = filterMarketingCampaigns(campaigns, filter).filter((item) => item.status !== 'Hidden')
   const update = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }))
   const run = async (task, message) => {
@@ -1445,7 +1445,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     if (!files.length) return
     const extras = normalizeExtraImageIds(reference.extraImageIds)
     const hasPrimary = Boolean(reference.imageDataUrl || reference.existingImageUrl)
-    const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length)
+    const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length + (reference.extraImageUrls || []).length)
     if (room <= 0) { setImageError('You can add up to 6 images.'); return }
     const picked = files.slice(0, room)
     setImageBusy(true)
