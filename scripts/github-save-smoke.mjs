@@ -2,10 +2,15 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, QUEUE_KEY } from '../src/lib/githubAutosave.js'
 import worker from '../worker/github-save/src/index.js'
+import { createIndexedDBFixture } from './github-idb-fixture.mjs'
+import { updateGithubQueue, updateProductDraft } from '../src/lib/githubSaveStorage.js'
 
 const storage = new Map()
+const indexedDB = createIndexedDBFixture()
+let quotaFull = false
 globalThis.window = {
-  localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) },
+  indexedDB,
+  localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => { if (quotaFull) throw new Error('localStorage quota exceeded'); storage.set(key, value) }, removeItem: (key) => storage.delete(key) },
   setTimeout, clearTimeout, dispatchEvent() {},
 }
 const calls = []
@@ -43,7 +48,8 @@ globalThis.fetch = async (_url, options) => {
   return new Response(JSON.stringify({ ok: true }))
 }
 const first = queueGithubProductSave({ id: 'BR-002', name: 'Old' })
-while (!release) await Promise.resolve()
+for (let attempt = 0; !release && attempt < 200; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+assert.ok(release, 'First request should start')
 await queueGithubProductSave({ id: 'BR-002', name: 'New' }, { flush: false })
 const second = flushGithubSaveQueue()
 release()
@@ -104,6 +110,12 @@ globalThis.fetch = async (url, options = {}) => {
   return Response.json({ content: { path } })
 }
 storage.set(QUEUE_KEY, JSON.stringify([legacyJob]))
+indexedDB.failNextWrite()
+assert.equal((await flushGithubSaveQueue()).ok, false)
+assert.ok(storage.has(QUEUE_KEY), 'Legacy source must survive a failed migration')
+assert.equal((await updateGithubQueue()).length, 1)
+assert.equal(storage.has(QUEUE_KEY), false)
+assert.ok(indexedDB.records.get(QUEUE_KEY).value[0].photos[0].blob instanceof Blob)
 const originalSha = files.get(manifestPath).sha
 assert.equal((await flushGithubSaveQueue()).ok, false)
 assert.equal(githubSaveQueueLength(), 1)
@@ -120,7 +132,38 @@ assert.equal(published.imageUrl, coverPath)
 assert.deepEqual(published.extraImageUrls, [extraPath])
 assert.deepEqual(Buffer.from(files.get(coverPath).content, 'base64'), jpeg)
 // A lost acknowledgement can cause the same edit to be delivered again.
-storage.set(QUEUE_KEY, JSON.stringify([legacyJob]))
+storage.set(QUEUE_KEY, JSON.stringify([{ ...legacyJob, queueId: 'replayed-legacy-job' }]))
 assert.equal((await flushGithubSaveQueue()).flushed, 1)
 assert.deepEqual(writes, [coverPath, extraPath, manifestPath])
 console.log('PASS: queued JPEG replacement, interrupted upload, verified retry and duplicate delivery.')
+
+// localStorage quota must no longer prevent queued changes or local drafts.
+const draftKey = 'brutti-product-references-v1'
+storage.set(draftKey, JSON.stringify([{ id: 'BR-130', price: 'RM 123', imageDataUrl: dataUrl }]))
+quotaFull = true
+const migratedDraft = await updateProductDraft(draftKey, [])
+assert.equal(migratedDraft[0].price, 'RM 123')
+assert.equal(storage.has(draftKey), false)
+await updateProductDraft(draftKey, [], (rows) => [...rows, { id: 'BR-131', name: 'New' }])
+assert.equal((await updateProductDraft(draftKey, [])).length, 2)
+indexedDB.failNextWrite()
+await assert.rejects(updateProductDraft(draftKey, [], () => []), /quota failure/)
+assert.equal((await updateProductDraft(draftKey, [])).length, 2)
+const bigPhoto = 'data:image/jpeg;base64,' + Buffer.alloc(1_500_000, 0xab).toString('base64')
+await queueGithubProductSave({ id: 'BR-131', name: 'Large photo', imageDataUrl: bigPhoto, price: 'private' }, { flush: false })
+const pending = await updateGithubQueue()
+assert.equal(pending.length, 1)
+assert.equal(pending[0].photos[0].blob.size, 1_500_000)
+assert.equal(pending[0].photos[0].dataUrl, undefined)
+assert.equal(pending[0].product.price, undefined)
+const reloaded = await import('../src/lib/githubAutosave.js?reload-test')
+await reloaded.refreshGithubSaveQueue()
+assert.equal(reloaded.githubSaveQueueLength(), 1)
+globalThis.fetch = async (_url, options) => {
+  const body = JSON.parse(options.body)
+  assert.equal(body.photos[0].dataUrl, bigPhoto)
+  return new Response(JSON.stringify({ ok: true }))
+}
+assert.equal((await reloaded.flushGithubSaveQueue()).flushed, 1)
+assert.equal((await updateGithubQueue()).length, 0)
+console.log('PASS: legacy migration, quota failure safety, private drafts, binary photo queue and reload.')
