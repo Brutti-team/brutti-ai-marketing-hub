@@ -1881,10 +1881,19 @@ function PlanEditor({ item, onClose, onSave, onDelete, productOptions }) {
 }
 
 function App() {
-  const [page, setPage] = useState(() => {
+  const [page, setCurrentPage] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('page')
     return navigation.some((item) => item.id === requested) ? requested : 'dashboard'
   })
+  const setPage = useCallback((id) => {
+    if (!navigation.some((item) => item.id === id)) return
+    // Remember this tab's current page in the URL before rendering it.
+    // Preserve unrelated query parameters and the existing deployment path.
+    const url = new URL(window.location.href)
+    url.searchParams.set('page', id)
+    window.history.replaceState(window.history.state, '', url.href)
+    setCurrentPage(id)
+  }, [])
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [content, setContent] = useStoredState('brutti-content-v2', initialContent)
   const [plans, setPlans] = useStoredState('brutti-plans-v2', initialPlans)
@@ -2319,7 +2328,7 @@ function App() {
   return (
     <div className="app-shell">
       {SHOW_NAV_DRAWER ? <Sidebar page={page} setPage={setPage} open={sidebarOpen} setOpen={setSidebarOpen} workspaceActive={workspaceActive} counts={{content:content.length,products:allProductData.length}}/> : null}
-      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main>{pages[page]}</main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
+      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main data-active-page={page}>{pages[page]}</main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
       <MobileBottomNavigation page={page} setPage={setPage}/>
       {activeContent ? <ContentEditor item={activeContent} onClose={() => setActiveContent(null)} onSave={saveContent} toast={toast} workspaceActive={workspaceActive}/> : null}
       {activePlan ? <PlanEditor item={activePlan} onClose={() => setActivePlan(null)} onSave={savePlan} onDelete={deletePlan} productOptions={allProductData}/> : null}
