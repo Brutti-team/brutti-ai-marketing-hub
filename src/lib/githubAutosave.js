@@ -210,7 +210,7 @@ async function postToWorker(path, body) {
 let flushing = null
 
 export function flushGithubSaveQueue() {
-  if (flushing) return flushing
+  if (flushing) return flushing.then((result) => result.ok && pendingCount > 0 ? flushGithubSaveQueue() : result)
   flushing = (async () => {
     try {
       const queue = await readQueue()
