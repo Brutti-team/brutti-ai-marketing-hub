@@ -19,7 +19,7 @@ export const PRODUCT_SYNC_EVENT = 'brutti-product-sync-ack'
 export async function readProductSyncMetadata() {
   const queue = await readQueue()
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])
-  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict) })), receipts }
+  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict), protectedUpdate: Boolean(job.protectedUpdate) })), receipts }
 }
 export function getPendingProductJobs() { return pendingJobs }
 let queueReady = false
@@ -59,7 +59,7 @@ export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.w
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
   'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
-  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged', 'syncProtected', 'syncBaseGallery', 'syncBaseDraftRevision',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged', 'syncProtected', 'syncBaseGallery', 'syncBaseDraftRevision', 'syncRecoveryNeeded', 'lastGalleryEdit',
 ])
 
 function readStorage(key) {
@@ -117,7 +117,7 @@ async function readQueue(mutate) {
   const items = await updateGithubQueue(mutate)
   const changed = !queueReady || pendingCount !== items.length
   pendingCount = items.length
-  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict) }))
+  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict), protectedUpdate: Boolean(job.protectedUpdate) }))
   queueReady = true
   if (changed || mutate) {
     try { window.dispatchEvent(new CustomEvent(QUEUE_EVENT, { detail: { count: pendingCount } })) } catch { /* no event */ }
