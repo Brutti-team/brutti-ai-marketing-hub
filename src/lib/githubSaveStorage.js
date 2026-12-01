@@ -84,7 +84,9 @@ export function packQueuePhotos(photos = []) {
     const data = photo.dataUrl || photo.dataURL || ''
     if (!/^data:[^;,]+;base64,/i.test(data)) return photo
     try {
-      const { dataUrl: _dataUrl, dataURL: _dataURL, ...rest } = photo
+      const rest = { ...photo }
+      delete rest.dataUrl
+      delete rest.dataURL
       return { ...rest, blob: dataUrlToBlob(data) }
     } catch { return photo }
   })
