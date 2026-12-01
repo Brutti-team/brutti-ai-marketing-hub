@@ -38,7 +38,7 @@ import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './li
 import { downloadLocalProductEdits } from './lib/exportProductEdits'
 import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
-import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadGitHubProducts, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
+import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
@@ -52,8 +52,9 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus } from './lib/githubAutosave.js'
+import { flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
 import { updateProductDraft } from './lib/githubSaveStorage.js'
+import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
 import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
@@ -1316,7 +1317,7 @@ const SHOW_META_IMAGE_MATCHING = false
 // Hidden after the 20 Nov 2026 Product Library wipe. Set to true only after the Apps Script upsert fix is deployed.
 const SHOW_SYNC_NOTION_PRODUCTS = false
 
-function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, onDeleteProduct, onExportEdits, deletedProductIds = [], toast }) {
+function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, onDeleteProduct, onExportEdits, deletedProductIds = [], hiddenProductNames = [], toast }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [showReferenceForm, setShowReferenceForm] = useState(false)
@@ -1357,11 +1358,12 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   }
   const categories = ['All', ...PRODUCT_CATEGORY_OPTIONS]
   const hiddenProductIds = useMemo(() => new Set(sanitizeIdList(deletedProductIds)), [deletedProductIds])
+  const hiddenNames = useMemo(() => new Set(hiddenProductNames.map(canonicalProductKey)), [hiddenProductNames])
   const allProductsWithCatalog = useMemo(() => {
     const list = sanitizeRecordList(productData)
     const extra = catalogProductRecords.filter((catalog) => !list.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, rows) => rows.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)
-    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)))
-  }, [productData, hiddenProductIds])
+    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenNames.has(canonicalProductKey(product.name)))
+  }, [productData, hiddenProductIds, hiddenNames])
   const metaPhotos = useMemo(() => matchProductPhotos(allProductsWithCatalog, metaPosts), [allProductsWithCatalog, metaPosts])
   const strictSuggestions = useMemo(() => imageSuggestions.flatMap((item) => {
     const product = allProductsWithCatalog.find((entry) => String(entry.id) === String(item.productId))
@@ -1413,7 +1415,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       extraImageIds: normalizeExtraImageIds(product.extraImageIds),
       isRemoteReference: Boolean(product.isRemoteReference),
       // Set when an existing library product (not a saved reference) is being edited: the save keeps its ID and other fields.
-      baseProduct: product.isReference ? null : product,
+      baseProduct: product.isReference && !/^BR-\d+$/i.test(String(product.id)) ? null : product,
     })
     setImageError('')
     setShowReferenceForm(true)
@@ -1868,6 +1870,8 @@ function App() {
   const toastTimer = useRef(null)
   const [generator, setGenerator] = useState({ title:'', platform:'Facebook', type:'Behind the Scenes', product:'General / No Product', language:'Bahasa Melayu', tone:'Brutti Sabahan Casual', length:'short', brief:'', includeHashtags:true, driveFileId:'', assetName:'', driveLink:'' })
   const [productData, setProductData] = useState(products)
+  const [productSnapshot, setProductSnapshot] = useState(null)
+  const [productSyncMetadata, setProductSyncMetadata] = useState({ pending: [], receipts: [] })
   const [customProducts, setCustomProducts, productDraftError] = useProductDraftState('brutti-product-references-v1')
   const [deletedProductIds, setDeletedProductIds, deletedDraftError] = useProductDraftState('brutti-product-deleted-v1')
   const [sharedProductReferences, setSharedProductReferences] = useState([])
@@ -1907,11 +1911,48 @@ function App() {
     }
   }, [toast])
 
-  // GitHub data: products for everyone; planner/content seeded once on an empty device.
+  // Pull the shared catalog while open, on focus, after writes, and on reconnect.
+  useEffect(() => {
+    if (!USE_GITHUB_DATA || workspaceActive) return undefined
+    let cancelled = false
+    let refreshing = false
+    const pull = async () => {
+      if (refreshing || cancelled) return
+      refreshing = true
+      try {
+        const snapshot = await loadLiveProductSnapshot()
+        if (!cancelled) setProductSnapshot(current => current?.exportedAt && snapshot.exportedAt && Date.parse(current.exportedAt) > Date.parse(snapshot.exportedAt) ? current : snapshot)
+      } catch { /* Keep last successful snapshot; never replace it with demo data. */ }
+      finally { refreshing = false }
+    }
+    const metadata = async () => {
+      try { const next = await readProductSyncMetadata(); if (!cancelled) setProductSyncMetadata(next) }
+      catch { /* Autosave control reports storage errors. */ }
+    }
+    const sync = () => { metadata(); pull() }
+    const visibility = () => { if (document.visibilityState === 'visible') sync() }
+    sync()
+    const timer = window.setInterval(sync, 20000)
+    window.addEventListener('focus', sync)
+    window.addEventListener('online', sync)
+    window.addEventListener(PRODUCT_SYNC_EVENT, sync)
+    window.addEventListener(QUEUE_EVENT, metadata)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', sync)
+      window.removeEventListener('online', sync)
+      window.removeEventListener(PRODUCT_SYNC_EVENT, sync)
+      window.removeEventListener(QUEUE_EVENT, metadata)
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [workspaceActive])
+
+  // Planner/content retain their existing device-local behavior.
   useEffect(() => {
     if (!USE_GITHUB_DATA) return undefined
     let cancelled = false
-    loadGitHubProducts().then((list) => { if (!cancelled && list.length) setProductData((current) => (current === products ? list : current)) }).catch(() => { /* keep bundled product names */ })
     if (seedNeeded.plans) loadGitHubSeed('plans').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-plans-v2'); if (list.length) setPlans((current) => (deviceListNeedsSeedNow(current, initialPlans) ? list : current)) }).catch(() => {})
     if (seedNeeded.content) loadGitHubSeed('content').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-content-v2'); if (list.length) setContent((current) => (deviceListNeedsSeedNow(current, initialContent) ? list : current)) }).catch(() => {})
     return () => { cancelled = true }
@@ -2026,17 +2067,16 @@ function App() {
     }
   }
 
-  const allProductData = useMemo(() => {
-    const hidden = new Set(sanitizeIdList(deletedProductIds))
-    const catalog = sanitizeRecordList(productData)
-    const overrides = [...sanitizeRecordList(sharedProductReferences), ...sanitizeRecordList(customProducts)]
-    const mergedOverrides = overrides.map((item) => {
-      const original = catalog.find((row) => String(row.id) === String(item.id)) || catalog.find((row) => canonicalProductKey(row.name) === canonicalProductKey(item.name))
-      return withOriginalPhoto(item, original)
-    }).filter((item) => !hidden.has(String(item.id)))
-    const overridden = new Set(mergedOverrides.map((item) => String(item.id)))
-    return [...mergedOverrides, ...catalog.filter((item) => !overridden.has(String(item.id)) && !hidden.has(String(item.id)))]
-  }, [sharedProductReferences, customProducts, productData, deletedProductIds])
+  const productView = useMemo(() => reconcileProducts({
+    shared: !workspaceActive && productSnapshot ? productSnapshot.products : sanitizeRecordList(productData),
+    drafts: [...sanitizeRecordList(sharedProductReferences), ...sanitizeRecordList(customProducts)],
+    pending: productSyncMetadata.pending,
+    receipts: productSyncMetadata.receipts,
+    localDeleted: sanitizeIdList(deletedProductIds),
+    authoritative: Boolean(!workspaceActive && productSnapshot),
+    exportedAt: productSnapshot?.exportedAt,
+  }), [workspaceActive, productSnapshot, productData, sharedProductReferences, customProducts, deletedProductIds, productSyncMetadata])
+  const allProductData = productView.products
   const queueProductChange = async (queue, product) => {
     const result = await queue(product, { flush: false })
     if (!result.queued) throw result.error || new Error('Could not queue the change. Please retry.')
@@ -2081,6 +2121,7 @@ function App() {
         // Price stays in this browser's edit store only. It is never written to products.json or the data repo.
         price: reference.price || '',
         isEdited: true,
+        syncDraftRevision: globalThis.crypto?.randomUUID?.() || String(Date.now()),
       }
       if (reference.imageDataUrl) Object.assign(edited, { imageDataUrl: reference.imageDataUrl, imageName: reference.imageName || '', photoConfirmed: true })
       else if (reference.removeImage) Object.assign(edited, { imageDataUrl: '', imageUrl: '', imageName: '' })
@@ -2118,6 +2159,7 @@ function App() {
       driveUrl: reference.driveUrl || '',
       isReference: true,
       isRemoteReference: false,
+      syncDraftRevision: globalThis.crypto?.randomUUID?.() || String(Date.now()),
     }
     try {
       if (workspaceActive) {
@@ -2226,13 +2268,17 @@ function App() {
     planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} />,
     'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} />,
     brand: <BrandLibrary />,
-    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={deletedProductIds} toast={toast} />,
+    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
     'ai-tools': <AITools onUsePrompt={usePrompt} />,
     analytics: <Analytics content={content} plans={plans} productData={allProductData} integrations={integrations} workspaceActive={workspaceActive} onUseIdea={usePerformanceIdea} toast={toast} />,
-    settings: <Settings toast={toast} resetWorkspace={resetWorkspace} workspaceActive={workspaceActive} integrations={integrations} onRefreshIntegrations={refreshIntegrations} onConnect={connectWorkspace} onDisconnect={disconnectWorkspace} onCollectLocalEdits={async () => ({ products: sanitizeRecordList(customProducts), deletedIds: sanitizeIdList(deletedProductIds) })} />,
+    settings: <Settings toast={toast} resetWorkspace={resetWorkspace} workspaceActive={workspaceActive} integrations={integrations} onRefreshIntegrations={refreshIntegrations} onConnect={connectWorkspace} onDisconnect={disconnectWorkspace} onCollectLocalEdits={async () => {
+      const metadata = await readProductSyncMetadata()
+      const drafts = await updateProductDraft('brutti-product-references-v1', [])
+      return { products: recoveryEdits(sanitizeRecordList(drafts), metadata.pending, metadata.receipts), deletedIds: [] }
+    }} />,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts])
+  }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts, productView])
 
   return (
     <div className="app-shell">
