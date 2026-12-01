@@ -38,7 +38,7 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
     const unacknowledged = Boolean(draft.syncDraftRevision && draft.syncDraftRevision !== receipt?.draftRevision)
     // A rejected gallery or an unqueued older draft must not mask the
     // shared record. Keep the draft for recovery, including its private price.
-    const recovering = Boolean(remote && (job?.galleryConflict || (unacknowledged && !job)))
+    const recovering = Boolean(remote && (job?.galleryConflict || (remote.galleryCleared && job?.type === 'upsert' && !job.protectedUpdate) || (unacknowledged && !job)))
     const overlay = !recovering && (!authoritative || job?.type === 'upsert' || unacknowledged || (receipt?.type === 'upsert' && awaitingSnapshot(receipt)))
     if (overlay && job?.type !== 'delete') {
       const value = { ...remote, ...draft, id: canonicalId }
