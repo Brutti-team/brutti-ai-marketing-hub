@@ -36,7 +36,10 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
     const remote = byId.get(canonicalId)
     const job = jobById.get(id) || jobById.get(canonicalId)
     const unacknowledged = Boolean(draft.syncDraftRevision && draft.syncDraftRevision !== receipt?.draftRevision)
-    const overlay = !authoritative || job?.type === 'upsert' || unacknowledged || (receipt?.type === 'upsert' && awaitingSnapshot(receipt))
+    // A rejected gallery or an unqueued older draft must not mask the
+    // shared record. Keep the draft for recovery, including its private price.
+    const recovering = Boolean(remote && (job?.galleryConflict || (unacknowledged && !job)))
+    const overlay = !recovering && (!authoritative || job?.type === 'upsert' || unacknowledged || (receipt?.type === 'upsert' && awaitingSnapshot(receipt)))
     if (overlay && job?.type !== 'delete') {
       const value = { ...remote, ...draft, id: canonicalId }
       if (receipt?.type === 'upsert' && !unacknowledged && !job) {
@@ -55,7 +58,11 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
       if (job?.type === 'upsert' || unacknowledged) { hiddenIds.delete(canonicalId); hiddenNames.delete(nameKey(draft.name)) }
     } else if (remote && !hidden(remote)) {
       // Price is deliberately private; do not copy stale shared fields.
-      if (Object.hasOwn(draft, 'price')) rows.set(canonicalId, { ...rows.get(canonicalId), price: draft.price })
+      if (Object.hasOwn(draft, 'price') || recovering) rows.set(canonicalId, {
+        ...rows.get(canonicalId),
+        ...(Object.hasOwn(draft, 'price') ? { price: draft.price } : {}),
+        ...(recovering ? { syncRecoveryNeeded: true } : {}),
+      })
     } else if (!remote && !receipt && !isCanonical(id)) {
       // Ambiguous pre-upgrade local-only records are preserved, never uploaded
       // automatically and never used to replace an existing shared product.
