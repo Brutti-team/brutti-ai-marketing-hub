@@ -59,7 +59,7 @@ export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.w
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
   'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
-  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged',
 ])
 
 function readStorage(key) {
@@ -152,11 +152,12 @@ export async function collectProductPhotos(product) {
     photos.push({ slot: 1, dataUrl: primary, name: product.imageName || 'photo.jpg' })
   }
   const extras = normalizeExtraImageIds(product?.extraImageIds)
+  const offset = product?.galleryChanged ? (product.extraImageUrls || []).length : 0
   for (let index = 0; index < extras.length; index += 1) {
     const record = await getGalleryImage(extras[index].id)
     if (!record?.blob) throw new Error('A selected photo is missing from browser storage. Re-add the photo and retry.')
     photos.push({
-      slot: index + 2,
+      slot: index + 2 + offset,
       blob: record.blob,
       name: extras[index].name || `photo-${index + 2}.jpg`,
     })
@@ -211,6 +212,7 @@ async function postToWorker(path, body) {
     window.clearTimeout(timer)
   }
   const payload = await response.json().catch(() => ({}))
+  if (response.status === 404 && path === '/v1/product/gallery') throw new Error('Photo change is safely queued. The Cloudflare Worker needs the latest gallery update.')
   if (response.status === 401) throw new Error('Workspace key is incorrect. Check the Worker key.')
   if (!response.ok) throw new Error(payload.error || `GitHub save failed (${response.status}).`)
   if (payload.ok !== true) throw new Error('GitHub Worker returned an invalid response.')
@@ -263,10 +265,14 @@ async function drainGithubSaveQueue() {
       } else if (job.type === 'kol') {
         await postToWorker('/v1/image', { kind: 'kol', id: job.id, campaign: stripSensitiveFields(job.campaign || {}), photos })
       } else {
-        result = await postToWorker('/v1/product', { product: { ...stripSensitiveFields(job.product || {}), id: targetId }, photos })
+        const product = { ...stripSensitiveFields(job.product || {}), id: targetId }
+        if (job.gallery) {
+          result = await postToWorker('/v1/product/gallery', { product, photos, gallery: job.gallery })
+          if (result.galleryReplaced !== true) throw new Error('Gallery update was not acknowledged. The change is still queued.')
+        } else result = await postToWorker('/v1/product', { product, photos })
       }
       if (result && job.type !== 'kol') {
-        const receipt = { localId, id: String(result.id || localId), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', acknowledgedAt: Date.now(), imageUrl: result.imageUrl || '', extraImageUrls: result.extraImageUrls || [] }
+        const receipt = { localId, id: String(result.id || localId), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', acknowledgedAt: Date.now(), imageUrl: result.imageUrl || '', extraImageUrls: result.extraImageUrls || [], galleryReplaced: result.galleryReplaced === true, galleryCleared: result.galleryCleared === true }
         await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], rows => [...rows.filter(row => row.localId !== localId), receipt])
         try { window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT)) } catch { /* no browser event */ }
       }
@@ -283,6 +289,9 @@ async function drainGithubSaveQueue() {
 export function queueGithubProductSave(product, { flush = true } = {}) {
   const job = { type: 'upsert', product: stripSensitiveFields(product), id: product?.id, draftRevision: product?.syncDraftRevision || '' }
   delete job.product.syncDraftRevision
+  if (product?.galleryChanged) {
+    job.gallery = { cover: String(product.imageUrl || ''), extras: [...(product.extraImageUrls || [])] }
+  }
   return scheduleEnqueue(entityKey(job), async () => enqueue({ ...job, photos: await collectProductPhotos(product) }), flush)
 }
 
