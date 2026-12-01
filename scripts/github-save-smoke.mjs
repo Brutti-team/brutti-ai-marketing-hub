@@ -137,6 +137,37 @@ assert.equal((await flushGithubSaveQueue()).flushed, 1)
 assert.deepEqual(writes, [coverPath, extraPath, manifestPath])
 console.log('PASS: queued JPEG replacement, interrupted upload, verified retry and duplicate delivery.')
 
+// Gallery edits replace exactly the selected photos; product and remaining
+// images stay intact. Keep old file bytes for recovery rather than deleting files.
+const galleryFetch = globalThis.fetch
+globalThis.fetch = async () => Response.json({ error: 'Not found.' }, { status: 404 })
+await queueGithubProductSave({ id:'BR-130', name:'Panel', imageUrl:extraPath, extraImageUrls:[], galleryChanged:true }, { flush:false })
+const unavailable = await flushGithubSaveQueue()
+assert.equal(unavailable.ok, false)
+assert.match(unavailable.error.message, /Worker needs the latest gallery update/)
+assert.equal(githubSaveQueueLength(), 1)
+globalThis.fetch = galleryFetch
+assert.equal((await flushGithubSaveQueue()).flushed, 1)
+const readProduct = () => JSON.parse(Buffer.from(files.get(manifestPath).content, 'base64').toString('utf8')).products.find(row => row.id === 'BR-130')
+assert.equal(readProduct().imageUrl, extraPath)
+assert.deepEqual(readProduct().extraImageUrls, [])
+assert.ok(files.has(coverPath), 'Removed photo file remains recoverable')
+assert.equal(readProduct().hidden, undefined)
+const keptHash = files.get(extraPath).sha
+await queueGithubProductSave({ id:'BR-130', name:'Panel', imageDataUrl:dataUrl, imageUrl:'', extraImageUrls:[extraPath], galleryChanged:true }, { flush:false })
+assert.equal((await flushGithubSaveQueue()).flushed, 1)
+assert.notEqual(readProduct().imageUrl, coverPath)
+assert.notEqual(readProduct().imageUrl, extraPath)
+assert.deepEqual(readProduct().extraImageUrls, [extraPath])
+assert.equal(files.get(extraPath).sha, keptHash)
+await queueGithubProductSave({ id:'BR-130', name:'Panel', imageUrl:'', extraImageUrls:[], galleryChanged:true, galleryCleared:true }, { flush:false })
+assert.equal((await flushGithubSaveQueue()).flushed, 1)
+assert.equal(readProduct().imageUrl, '')
+assert.deepEqual(readProduct().extraImageUrls, [])
+assert.equal(readProduct().galleryCleared, true)
+assert.equal(readProduct().name, 'Panel')
+console.log('PASS: exact gallery deletion, old Worker retry, cover promotion, collision-safe upload and empty gallery.')
+
 // localStorage quota must no longer prevent queued changes or local drafts.
 const draftKey = 'brutti-product-references-v1'
 storage.set(draftKey, JSON.stringify([{ id: 'BR-130', price: 'RM 123', imageDataUrl: dataUrl }]))
