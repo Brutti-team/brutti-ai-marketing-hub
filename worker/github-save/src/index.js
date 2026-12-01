@@ -240,6 +240,7 @@ function publicProductRow(input, existing = {}) {
   } else if (Array.isArray(existing.extraImageUrls) && existing.extraImageUrls.length) {
     row.extraImageUrls = existing.extraImageUrls
   }
+  if (clean.galleryCleared === true) row.galleryCleared = true
   if (existing.driveFileId && !row.driveFileId) row.driveFileId = existing.driveFileId
   if (clean.hidden || existing.hidden) row.hidden = true
   if (clean.hidden === false) delete row.hidden
@@ -278,20 +279,41 @@ async function writeImage(env, path, bytes, message) {
   })
 }
 
-async function savePhotos(env, kind, id, photos = []) {
+async function savePhotos(env, kind, id, photos = [], versioned = false) {
   const urls = []
   for (const photo of photos) {
     const slot = Number(photo.slot) || (urls.length + 1)
     const { mime, bytes } = decodeDataUrl(photo.dataUrl || photo.dataURL || '')
     const ext = extensionFor(mime)
-    const path = photo.path || imagePath(kind, id, slot, ext)
+    const digest = versioned ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('').slice(0, 20) : ''
+    const path = versioned ? imagePath(kind, id, slot, ext).replace(/\.[^.]+$/, `-${digest}.${ext}`) : (photo.path || imagePath(kind, id, slot, ext))
     await writeImage(env, path, bytes, `hub: photo ${path}`)
     urls.push({ slot, path })
   }
   return urls
 }
 
-async function handleSaveProduct(env, body) {
+function exactGallery(body) {
+  const gallery = body.gallery
+  if (!gallery || typeof gallery.cover !== 'string' || !Array.isArray(gallery.extras) || gallery.extras.length > 5 || gallery.extras.some(url => typeof url !== 'string')) {
+    throw Object.assign(new Error('A complete product gallery is required.'), { status: 400 })
+  }
+  const normalize = url => url.trim().replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, '')
+  const cover = normalize(gallery.cover)
+  const extras = gallery.extras.map(normalize).filter(Boolean)
+  // Keep existing public links only. Binary uploads are carried in photos.
+  if ([cover, ...extras].some(url => /^(data:|blob:|javascript:)/i.test(url))) throw Object.assign(new Error('Invalid gallery URL.'), { status: 400 })
+  return { cover, extras }
+}
+
+function applyExactGallery(row, gallery, uploads = []) {
+  const slots = [gallery.cover, ...gallery.extras]
+  for (const photo of uploads) slots[photo.slot - 1] = photo.path
+  const urls = slots.filter(Boolean)
+  return { ...row, imageUrl: urls[0] || '', extraImageUrls: urls.slice(1), photoConfirmed: urls.length > 0, imageSource: urls.length ? 'GitHub Pages' : '', galleryCleared: urls.length === 0 }
+}
+
+async function handleSaveProduct(env, body, replaceGallery = false) {
   const incoming = stripSensitiveFields(body.product || body)
   if (!incoming || !String(incoming.name || '').trim()) {
     const error = new Error('Product name is required.')
@@ -299,6 +321,8 @@ async function handleSaveProduct(env, body) {
     throw error
   }
   const photos = Array.isArray(body.photos) ? body.photos : []
+  const gallery = replaceGallery ? exactGallery(body) : null
+  if (gallery && (photos.length > 6 || photos.some(photo => !Number.isInteger(photo.slot) || photo.slot < 1 || photo.slot > 6))) throw Object.assign(new Error('Invalid gallery photo slot.'), { status: 400 })
   const saved = await writeProductsFile(env, (data) => {
     const rows = data.products
     let id = String(incoming.id || '').trim()
@@ -309,7 +333,8 @@ async function handleSaveProduct(env, body) {
     }
     if (index < 0) {
       if (!/^BR-\d+$/i.test(id)) id = nextProductId(rows)
-      const row = publicProductRow({ ...incoming, id, hidden: false })
+      let row = publicProductRow({ ...incoming, id, hidden: false })
+      if (gallery && !photos.length) row = applyExactGallery(row, gallery)
       delete row.hidden
       rows.push(row)
       return { products: rows, id, row, created: true }
@@ -318,7 +343,8 @@ async function handleSaveProduct(env, body) {
     // New products need an ID reservation. Existing products can publish their
     // fields and photo links together once all the uploads have succeeded.
     if (photos.length) return { products: rows, id, row: rows[index], created: false }
-    const row = publicProductRow({ ...incoming, id, hidden: false }, rows[index])
+    let row = publicProductRow({ ...incoming, id, hidden: false }, rows[index])
+    if (gallery) row = applyExactGallery(row, gallery)
     delete row.hidden
     rows[index] = { ...rows[index], ...row }
     rows[index] = stripSensitiveFields(rows[index])
@@ -327,12 +353,12 @@ async function handleSaveProduct(env, body) {
 
   let row = saved.row
   if (photos.length) {
-    const uploaded = await savePhotos(env, 'product', saved.id, photos)
+    const uploaded = await savePhotos(env, 'product', saved.id, photos, Boolean(gallery))
     const attached = await writeProductsFile(env, (data) => {
       const rows = data.products
       const index = rows.findIndex((item) => String(item.id) === saved.id)
       if (index < 0) throw new Error('Product no longer exists. Its photos could not be attached.')
-      const updated = publicProductRow({ ...incoming, id: saved.id, hidden: false }, rows[index])
+      let updated = publicProductRow({ ...incoming, id: saved.id, hidden: false }, rows[index])
       const extras = [...(updated.extraImageUrls || [])]
       for (const item of uploaded) {
         if (item.slot <= 1) updated.imageUrl = item.path
@@ -341,13 +367,15 @@ async function handleSaveProduct(env, body) {
       updated.extraImageUrls = extras.filter(Boolean)
       updated.imageSource = 'GitHub Pages'
       updated.photoConfirmed = Boolean(updated.imageUrl || updated.extraImageUrls.length)
+      updated.galleryCleared = false
+      if (gallery) updated = applyExactGallery(updated, gallery, uploaded)
       rows[index] = stripSensitiveFields({ ...rows[index], ...updated })
       delete rows[index].hidden
       return { products: rows, row: rows[index] }
     }, `hub: attach photos ${saved.id}`)
     row = attached.row
   }
-  return { ok: true, id: saved.id, created: saved.created, imageUrl: row.imageUrl || '', extraImageUrls: row.extraImageUrls || [] }
+  return { ok: true, id: saved.id, created: saved.created, imageUrl: row.imageUrl || '', extraImageUrls: row.extraImageUrls || [], ...(gallery ? { galleryReplaced: true, galleryCleared: row.galleryCleared === true } : {}) }
 }
 
 async function handleDeleteProduct(env, body) {
@@ -449,6 +477,7 @@ export default {
       if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
       await authorize(request, env)
       const body = await request.json().catch(() => ({}))
+      if (path === '/v1/product/gallery') return json(await handleSaveProduct(env, body, true))
       if (path === '/v1/product' || path === '/product') return json(await handleSaveProduct(env, body))
       if (path === '/v1/product/delete' || path === '/product/delete') return json(await handleDeleteProduct(env, body))
       if (path === '/v1/image' || path === '/image') return json(await handleImage(env, body))
