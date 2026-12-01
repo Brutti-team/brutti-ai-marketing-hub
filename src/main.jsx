@@ -64,7 +64,13 @@ const IntegrationBrandIconEnhancer = lazy(loadIntegrationIcons)
 const MetaInsightsEnhancer = lazy(() => import('./MetaInsightsEnhancer.jsx'))
 
 function activePageLabel() {
-  return document.querySelector('#root .nav-link.active span')?.textContent?.trim() || 'Dashboard'
+  const id = document.querySelector('#root main[data-active-page]')?.dataset.activePage
+  const labels = {
+    dashboard: 'Dashboard', studio: 'Content Studio', planner: 'Calendar Planner',
+    'marketing-tools': 'Marketing Tools', brand: 'Brand Library', products: 'Product Library',
+    analytics: 'Analytics', settings: 'Settings',
+  }
+  return labels[id] || document.querySelector('#root .nav-link.active span')?.textContent?.trim() || 'Dashboard'
 }
 
 function preloadForPage(label) {
@@ -105,7 +111,10 @@ export function DeferredEnhancers() {
     }
 
     syncPage()
-    preloadForPage('Dashboard')
+    preloadForPage(activePageLabel())
+    const pageObserver = new MutationObserver(syncPage)
+    const main = document.querySelector('#root main[data-active-page]')
+    if (main) pageObserver.observe(main, { attributes: true, attributeFilter: ['data-active-page'] })
 
     const onClick = (event) => {
       if (event.target.closest?.('.nav-link, .mobile-bottom-navigation button')) syncPage()
@@ -128,6 +137,7 @@ export function DeferredEnhancers() {
     }
 
     return () => {
+      pageObserver.disconnect()
       window.clearTimeout(pageTimer)
       window.clearTimeout(fallbackTimer)
       if (idleId && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId)
