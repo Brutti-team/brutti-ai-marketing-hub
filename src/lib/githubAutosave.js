@@ -59,7 +59,7 @@ export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.w
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
   'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
-  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision',
 ])
 
 function readStorage(key) {
@@ -255,15 +255,17 @@ async function drainGithubSaveQueue() {
       const job = queue[0]
       const photos = await unpackQueuePhotos(job.photos || [])
       let result
+      const localId = String(job.product?.id || job.id || '')
+      const previousReceipt = job.type === 'kol' ? null : (await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])).find(row => row.localId === localId)
+      const targetId = previousReceipt?.id || localId
       if (job.type === 'delete') {
-        result = await postToWorker('/v1/product/delete', { id: job.id, name: job.name || '' })
+        result = await postToWorker('/v1/product/delete', { id: targetId, name: job.name || '' })
       } else if (job.type === 'kol') {
         await postToWorker('/v1/image', { kind: 'kol', id: job.id, campaign: stripSensitiveFields(job.campaign || {}), photos })
       } else {
-        result = await postToWorker('/v1/product', { product: stripSensitiveFields(job.product || {}), photos })
+        result = await postToWorker('/v1/product', { product: { ...stripSensitiveFields(job.product || {}), id: targetId }, photos })
       }
       if (result && job.type !== 'kol') {
-        const localId = String(job.product?.id || job.id || '')
         const receipt = { localId, id: String(result.id || localId), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', acknowledgedAt: Date.now(), imageUrl: result.imageUrl || '', extraImageUrls: result.extraImageUrls || [] }
         await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], rows => [...rows.filter(row => row.localId !== localId), receipt])
         try { window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT)) } catch { /* no browser event */ }
