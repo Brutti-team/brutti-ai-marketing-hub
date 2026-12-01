@@ -11,7 +11,16 @@ assert.equal(current.products[0].price,'RM 50')
 assert.ok(current.hiddenIds.includes('BR-002'))
 assert.ok(current.hiddenNames.includes('deleted'))
 const freshDraft = {...stale[0],notes:'Pending edit',syncDraftRevision:'rev-1'}
-assert.equal(reconcileProducts({shared,drafts:[freshDraft],authoritative:true}).products[0].notes,'Pending edit')
+assert.equal(reconcileProducts({shared,drafts:[freshDraft],pending:[{id:'BR-001',type:'upsert',protectedUpdate:true}],authoritative:true}).products[0].notes,'Pending edit')
+const cleared = [{id:'BR-001',name:'Panel',imageUrl:'',extraImageUrls:[],galleryCleared:true,notes:'Latest'}]
+const oldPhoto = {...freshDraft,imageUrl:'old.jpg',galleryCleared:false}
+for (const pending of [[],[{id:'BR-001',type:'upsert'}],[{id:'BR-001',type:'upsert',protectedUpdate:true,galleryConflict:true}]]) {
+  const result = reconcileProducts({shared:cleared,drafts:[oldPhoto],pending,authoritative:true}).products[0]
+  assert.equal(result.imageUrl,'')
+  assert.equal(result.galleryCleared,true)
+  assert.equal(result.syncRecoveryNeeded,true)
+  assert.equal(result.price,'RM 50')
+}
 const now = Date.now()
 const receipt = {localId:'reference-1',id:'BR-003',name:'New product',type:'upsert',draftRevision:'rev-2',acknowledgedAt:now}
 const draft = {id:'reference-1',name:'New product',notes:'Local',syncDraftRevision:'rev-2',price:'RM 75'}
