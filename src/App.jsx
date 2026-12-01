@@ -52,7 +52,7 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave } from './lib/githubAutosave.js'
+import { flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus } from './lib/githubAutosave.js'
 import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
@@ -252,6 +252,7 @@ function Icon({ name, size = 18 }) {
     alert: <><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5M12 18h.01"/></>,
     monitor: <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></>,
     key: <><circle cx="8" cy="15" r="4"/><path d="M11 13.5 20 4.5M16 5.5l3 3"/></>,
+    sync: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.5-2L20 9M4 15l3 3a7 7 0 0 0 11.5-2"/></>,
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></>,
     globe: <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.6 3 14.4 0 18M12 3c-3 3.6-3 14.4 0 18"/></>,
     sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></>,
@@ -326,11 +327,42 @@ function MobileBottomNavigation({ page, setPage }) {
   )
 }
 
-function Topbar({ setOpen, workspaceActive }) {
+function GithubSyncControl({ onSetup, toast }) {
+  const [status, setStatus] = useState(getGithubSyncStatus)
+  useEffect(() => {
+    const unsubscribe = subscribeGithubSyncStatus(setStatus)
+    setStatus(getGithubSyncStatus())
+    return unsubscribe
+  }, [])
+  const syncing = status.phase === 'syncing'
+  const failed = status.phase === 'error'
+  const waiting = status.pending > 0 || !status.online
+  const saved = status.phase === 'saved' && !waiting && status.configured
+  const label = !status.configured ? 'Set up sync' : syncing ? 'Syncing…' : failed ? 'Retry sync' : waiting ? (status.pending ? `Pending ${status.pending}` : 'Offline') : saved ? 'Synced' : 'Sync'
+  const detail = !status.configured ? 'Set up GitHub save in Settings. Edits remain on this device until synced.' : failed ? status.error : syncing ? 'Sending changes to GitHub' : waiting ? 'Changes will retry when online' : saved ? 'GitHub confirmed sync' : 'Sync pending edits and check the GitHub connection'
+  const syncNow = async () => {
+    if (!status.configured) { onSetup(); toast('Open GitHub save in Settings to connect this browser.'); return }
+    if (!status.online) { toast('Offline — changes will sync when you reconnect.'); return }
+    try {
+      const result = await sendAllEditsToGithub()
+      const current = getGithubSyncStatus()
+      if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
+      else toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
+    } catch (error) { toast(error.message || 'Sync failed.') }
+  }
+  const tone = failed || waiting ? '#a16207' : saved ? '#16794c' : 'inherit'
+  return (
+    <button type="button" className="icon-button github-topbar-sync" disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: 'auto', minWidth: 42, padding: '0 10px', flexShrink: 0, whiteSpace: 'nowrap', color: tone }}>
+      <Icon name={saved ? 'check' : 'sync'} size={18}/><span aria-live="polite" style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
+    </button>
+  )
+}
+
+function Topbar({ setOpen, workspaceActive, onSetupSync, toast }) {
   return (
     <header className="topbar">
       <div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="menu" /></button><div className="mobile-logo"><Logo/></div></div>
-      <div className="topbar-status"><PWAInstallControl/><span className={`status-chip topbar-workspace-chip ${workspaceActive ? 'connected' : 'local'}`} hidden><span/>{workspaceActive ? 'Google connected' : 'Local mode'}</span>{SHOW_USER_AVATAR ? <div className="avatar">MC</div> : null}</div>
+      <div className="topbar-status"><PWAInstallControl/>{USE_GITHUB_AUTOSAVE ? <GithubSyncControl onSetup={onSetupSync} toast={toast}/> : null}<span className={`status-chip topbar-workspace-chip ${workspaceActive ? 'connected' : 'local'}`} hidden><span/>{workspaceActive ? 'Google connected' : 'Local mode'}</span>{SHOW_USER_AVATAR ? <div className="avatar">MC</div> : null}</div>
     </header>
   )
 }
@@ -1045,7 +1077,7 @@ function MarketingTools({ workspaceActive, toast }) {
         setCampaigns(saveMarketingCampaign(campaigns, draft))
         const savedDraft = draft
         setDraft(null)
-        if (isGithubAutosaveActive()) {
+        if (USE_GITHUB_AUTOSAVE) {
           toast?.('Saved on this device, waiting for GitHub')
           queueGithubKolPhotos(savedDraft).then((result) => notifyGithubSaveResult(toast, result))
         }
@@ -1966,7 +1998,7 @@ function App() {
       const list = sanitizeIdList(ids)
       return list.includes(id) ? list : [...list, id]
     })
-    if (isGithubAutosaveActive()) {
+    if (USE_GITHUB_AUTOSAVE) {
       toast('Saved on this device, waiting for GitHub')
       queueGithubProductDelete(product).then((result) => notifyGithubSaveResult(toast, result))
     } else {
@@ -2010,7 +2042,7 @@ function App() {
         const list = sanitizeRecordList(items)
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
-      if (isGithubAutosaveActive()) {
+      if (USE_GITHUB_AUTOSAVE) {
         toast('Saved on this device, waiting for GitHub')
         queueGithubProductSave(edited).then((result) => notifyGithubSaveResult(toast, result))
       } else {
@@ -2050,7 +2082,7 @@ function App() {
         const list = sanitizeRecordList(items)
         return reference.id ? list.map((item) => item.id === reference.id ? localItem : item) : [localItem, ...list]
       })
-      if (isGithubAutosaveActive()) {
+      if (USE_GITHUB_AUTOSAVE) {
         toast('Saved on this device, waiting for GitHub')
         queueGithubProductSave(localItem).then((result) => notifyGithubSaveResult(toast, result))
       } else {
@@ -2071,7 +2103,7 @@ function App() {
         return
       }
       setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
-      if (isGithubAutosaveActive()) {
+      if (USE_GITHUB_AUTOSAVE) {
         toast('Saved on this device, waiting for GitHub')
         queueGithubProductDelete(reference).then((result) => notifyGithubSaveResult(toast, result))
       } else {
@@ -2157,7 +2189,7 @@ function App() {
   return (
     <div className="app-shell">
       {SHOW_NAV_DRAWER ? <Sidebar page={page} setPage={setPage} open={sidebarOpen} setOpen={setSidebarOpen} workspaceActive={workspaceActive} counts={{content:content.length,products:allProductData.length}}/> : null}
-      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive}/><main>{pages[page]}</main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
+      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main>{pages[page]}</main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
       <MobileBottomNavigation page={page} setPage={setPage}/>
       {activeContent ? <ContentEditor item={activeContent} onClose={() => setActiveContent(null)} onSave={saveContent} toast={toast} workspaceActive={workspaceActive}/> : null}
       {activePlan ? <PlanEditor item={activePlan} onClose={() => setActivePlan(null)} onSave={savePlan} onDelete={deletePlan} productOptions={allProductData}/> : null}
