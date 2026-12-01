@@ -136,7 +136,9 @@ async function postToWorker(path, body) {
   const { url, key } = readGithubSaveSettings()
   if (!url || !key) throw new Error('GitHub save is not set up yet.')
   const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 12000)
+  // One product request can upload several photos before the Worker responds.
+  const photoCount = body.photos?.length || 0
+  const timer = window.setTimeout(() => controller.abort(), 12000 + photoCount * 30000)
   let response
   try {
     response = await fetch(`${url}${path}`, {

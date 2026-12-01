@@ -166,14 +166,19 @@ async function getRepoFile(env, filePath, { metadataOnly = false } = {}) {
   const owner = env.GITHUB_OWNER
   const repo = env.GITHUB_REPO
   const branch = env.GITHUB_BRANCH || 'main'
+  let file
   try {
-    const { json } = await github(env, `/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`)
-    const decoded = !metadataOnly && json.encoding === 'base64' ? decodeURIComponent(escape(atob(String(json.content || '').replace(/\n/g, '')))) : ''
-    return { sha: json.sha, text: decoded, exists: true }
+    const response = await github(env, `/repos/${owner}/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`)
+    file = response.json
   } catch (error) {
     if (error.status === 404) return { sha: null, text: '', exists: false }
     throw error
   }
+  if (metadataOnly) return { sha: file.sha, exists: true }
+  const blob = file.encoding === 'base64' ? file : (await github(env, `/repos/${owner}/${repo}/git/blobs/${file.sha}`)).json
+  if (blob.encoding !== 'base64' || typeof blob.content !== 'string') throw new Error('Could not read the GitHub data file.')
+  const bytes = Uint8Array.from(atob(blob.content), (char) => char.charCodeAt(0))
+  return { sha: file.sha, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), exists: true }
 }
 
 async function putRepoFile(env, filePath, contentBase64, message, sha) {
@@ -246,9 +251,11 @@ async function writeProductsFile(env, mutator, message) {
   return withShaRetry(async () => {
     const file = await getRepoFile(env, filePath)
     const data = parseProducts(file.text)
+    const previous = JSON.stringify(data)
     const result = mutator(data)
     data.products = result.products
     data.count = data.products.length
+    if (file.exists && JSON.stringify(data) === previous) return result
     data.exportedAt = new Date().toISOString()
     const text = `${JSON.stringify(data, null, 2)}\n`
     await putRepoFile(env, filePath, textToBase64(text), message, file.sha)
@@ -257,10 +264,17 @@ async function writeProductsFile(env, mutator, message) {
 }
 
 async function writeImage(env, path, bytes, message) {
+  // Git hashes the blob header together with the original bytes, including for
+  // images above the Contents API's inline-content limit.
+  const header = new TextEncoder().encode(`blob ${bytes.length}\0`)
+  const blob = new Uint8Array(header.length + bytes.length)
+  blob.set(header)
+  blob.set(bytes, header.length)
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', blob))
+  const sha = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return withShaRetry(async () => {
     const current = await getRepoFile(env, path, { metadataOnly: true })
-    await putRepoFile(env, path, bytesToBase64(bytes), message, current.sha)
-    return { path }
+    if (current.sha !== sha) await putRepoFile(env, path, bytesToBase64(bytes), message, current.sha)
   })
 }
 
@@ -301,6 +315,9 @@ async function handleSaveProduct(env, body) {
       return { products: rows, id, row, created: true }
     }
     id = String(rows[index].id)
+    // New products need an ID reservation. Existing products can publish their
+    // fields and photo links together once all the uploads have succeeded.
+    if (photos.length) return { products: rows, id, row: rows[index], created: false }
     const row = publicProductRow({ ...incoming, id, hidden: false }, rows[index])
     delete row.hidden
     rows[index] = { ...rows[index], ...row }
@@ -308,30 +325,29 @@ async function handleSaveProduct(env, body) {
     return { products: rows, id, row: rows[index], created: false }
   }, `hub: save product ${incoming.name}`)
 
-  let imageUrl = saved.row.imageUrl || ''
-  const extraImageUrls = Array.isArray(saved.row.extraImageUrls) ? [...saved.row.extraImageUrls] : []
+  let row = saved.row
   if (photos.length) {
     const uploaded = await savePhotos(env, 'product', saved.id, photos)
-    for (const item of uploaded) {
-      if (item.slot <= 1) imageUrl = item.path
-      else extraImageUrls[item.slot - 2] = item.path
-    }
-    await writeProductsFile(env, (data) => {
+    const attached = await writeProductsFile(env, (data) => {
       const rows = data.products
-      const index = rows.findIndex((row) => String(row.id) === saved.id)
-      if (index >= 0) {
-        rows[index] = stripSensitiveFields({
-          ...rows[index],
-          imageUrl: imageUrl || rows[index].imageUrl,
-          imageSource: 'GitHub Pages',
-          photoConfirmed: Boolean(imageUrl || rows[index].imageUrl),
-          extraImageUrls: extraImageUrls.filter(Boolean),
-        })
+      const index = rows.findIndex((item) => String(item.id) === saved.id)
+      if (index < 0) throw new Error('Product no longer exists. Its photos could not be attached.')
+      const updated = publicProductRow({ ...incoming, id: saved.id, hidden: false }, rows[index])
+      const extras = [...(updated.extraImageUrls || [])]
+      for (const item of uploaded) {
+        if (item.slot <= 1) updated.imageUrl = item.path
+        else extras[item.slot - 2] = item.path
       }
-      return { products: rows, id: saved.id, row: rows[index] || saved.row }
+      updated.extraImageUrls = extras.filter(Boolean)
+      updated.imageSource = 'GitHub Pages'
+      updated.photoConfirmed = Boolean(updated.imageUrl || updated.extraImageUrls.length)
+      rows[index] = stripSensitiveFields({ ...rows[index], ...updated })
+      delete rows[index].hidden
+      return { products: rows, row: rows[index] }
     }, `hub: attach photos ${saved.id}`)
+    row = attached.row
   }
-  return { ok: true, id: saved.id, created: saved.created, imageUrl, extraImageUrls: extraImageUrls.filter(Boolean) }
+  return { ok: true, id: saved.id, created: saved.created, imageUrl: row.imageUrl || '', extraImageUrls: row.extraImageUrls || [] }
 }
 
 async function handleDeleteProduct(env, body) {
