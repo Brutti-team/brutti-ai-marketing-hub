@@ -19,6 +19,7 @@ export default function ProductPhotoStrip({
   primarySrc = '',
   primaryName = '',
   extraImageIds = [],
+  remoteImageUrls = [],
   onAddFiles,
   onRemoveAt,
   busy = false,
@@ -29,8 +30,10 @@ export default function ProductPhotoStrip({
   onDownload,
 }) {
   const { extras, urls } = useGalleryUrls(extraImageIds)
-  const sources = gallerySourcesForProduct(primarySrc, extras, urls, primaryName)
-  const count = sources.length
+  const localSources = gallerySourcesForProduct(primarySrc, extras, urls, primaryName)
+  const sharedSources = remoteImageUrls.map((src, i) => ({ src, id: `remote-${i}`, name: '' })).filter(item => item.src)
+  const sources = primarySrc ? [localSources[0], ...sharedSources, ...localSources.slice(1)] : [...sharedSources, ...localSources]
+  const count = (primarySrc ? 1 : 0) + sharedSources.length + extras.length
   const atMax = count >= MAX_GALLERY_IMAGES
   const rootRef = useRef(null)
   const dragDepth = useRef(0)
@@ -121,7 +124,7 @@ export default function ProductPhotoStrip({
         {sources.map((item, index) => (
           <div key={item.id || item.src} className={`photo-strip-item${index === 0 ? ' is-primary' : ''}`}>
             <img src={item.src} alt={item.name || `Photo ${index + 1}`} />
-            <button type="button" className="photo-strip-remove" aria-label="Remove photo" disabled={disabled || busy} onClick={() => onRemoveAt(index)}>×</button>
+            <button type="button" className="photo-strip-remove" aria-label="Remove photo" disabled={disabled || busy} onClick={() => onRemoveAt(index, item)}>×</button>
             {onDownload ? <button type="button" className="photo-strip-download" aria-label="Download" disabled={disabled || busy} onClick={() => onDownload(item, index)}>↓</button> : null}
           </div>
         ))}
