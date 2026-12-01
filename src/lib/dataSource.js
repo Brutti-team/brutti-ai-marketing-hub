@@ -95,9 +95,35 @@ export async function loadMetaArchivePosts(years = []) {
   return files.flatMap((file) => file?.posts || [])
 }
 
+let productSnapshotFlight = null
+// Read the live data repository, rather than waiting for its Pages deployment.
+// Keep a single in-flight request; do not memoize completed product snapshots.
+export function loadLiveProductSnapshot() {
+  if (productSnapshotFlight) return productSnapshotFlight
+  const stamp = Date.now()
+  const read = async (url) => {
+    const response = await fetch(url, { cache: 'no-store' })
+    if (!response.ok) throw new Error(`Product refresh failed (${response.status}).`)
+    const data = await response.json()
+    if (!Array.isArray(data?.products)) throw new Error('Invalid product snapshot.')
+    return {
+      exportedAt: data.exportedAt || null,
+      products: data.products.map((product) => ({
+        ...product,
+        imageUrl: dataUrl(product.imageUrl),
+        extraImageUrls: (product.extraImageUrls || []).map(dataUrl),
+      })),
+    }
+  }
+  productSnapshotFlight = read(`https://raw.githubusercontent.com/Brutti-team/brutti-hub-data/main/products.json?refresh=${stamp}`)
+    .catch(() => read(`${GITHUB_DATA_BASE}products.json?refresh=${stamp}`))
+    .finally(() => { productSnapshotFlight = null })
+  return productSnapshotFlight
+}
+
 export async function loadGitHubProducts() {
-  const data = await fetchDataJson('products.json')
-  return (data?.products || []).filter((product) => !product?.hidden).map((product) => ({ ...product, imageUrl: dataUrl(product.imageUrl) }))
+  const data = await loadLiveProductSnapshot()
+  return data.products.filter((product) => !product.hidden && product.status !== 'Hidden')
 }
 
 export async function loadGitHubKols() {
