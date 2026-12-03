@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { callMarketingApi, hasWorkspaceKey } from './lib/googleWorkspace'
 import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
 import { dataTransferHasFiles, filesFromClipboard, filesFromDataTransfer, isLeavingDropTarget, isTypingTarget } from './lib/imagePickerFiles'
+import { attachSearchClear } from './lib/attachSearchClear.js'
 
 const META_KEY = 'brutti-asset-library-metadata-v1'
 const HIDDEN_KEY = 'brutti-asset-library-hidden-v1'
@@ -309,8 +310,11 @@ function AssetLibraryEnhancer() {
         const searchWrap = document.createElement('div')
         searchWrap.className = 'asset-upgrade-search'
         const search = document.createElement('input')
+        search.type = 'search'
         search.placeholder = 'Search name, product, project or tags…'
+        search.setAttribute('aria-label', 'Search name, product, project or tags')
         searchWrap.append(search)
+        attachSearchClear(search)
         const category = document.createElement('select')
         const all = document.createElement('option')
         all.value = 'All'

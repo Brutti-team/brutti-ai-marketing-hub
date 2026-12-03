@@ -11,9 +11,12 @@ select.dd-native { position: absolute !important; width: 1px !important; height:
 .dd-panel { position: fixed; z-index: 2147483000; display: flex; flex-direction: column; box-sizing: border-box; padding: 8px; background: #fff; border: 1px solid #E2B84A; border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.16); font-family: 'Poppins', 'Manrope', 'DM Sans', sans-serif; color: #1c1c1c; }
 .dd-search { position: relative; flex: 0 0 auto; display: flex; align-items: center; margin-bottom: 6px; color: #8a8a8a; }
 .dd-search svg { position: absolute; left: 11px; pointer-events: none; }
-.dd-panel .dd-search-input { width: 100%; min-height: 36px; height: 36px; padding: 0 12px 0 34px; border: 1px solid #F0DFAE; border-radius: 10px; background: #fff; color: #1c1c1c; font: 400 13px/1 'Poppins', 'Manrope', 'DM Sans', sans-serif; outline: 0; box-shadow: none; }
+.dd-panel .dd-search-input { width: 100%; min-height: 36px; height: 36px; padding: 0 32px 0 34px; border: 1px solid #F0DFAE; border-radius: 10px; background: #fff; color: #1c1c1c; font: 400 13px/1 'Poppins', 'Manrope', 'DM Sans', sans-serif; outline: 0; box-shadow: none; }
 .dd-panel .dd-search-input::placeholder { color: #9a9a9a; }
 .dd-panel .dd-search-input:focus { border-color: #E2B84A; outline: 0; box-shadow: 0 0 0 2px rgba(226,184,74,.25); }
+.dd-search .search-clear { color: #8a8a8a; }
+.dd-search .search-clear:hover { color: #1c1c1c; background: rgba(0,0,0,.06); }
+
 .dd-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
 .dd-option { display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 400; color: #1c1c1c; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-option.is-active { background: #FBF0CC; }

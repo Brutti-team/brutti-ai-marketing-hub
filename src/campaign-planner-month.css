@@ -111,8 +111,8 @@
 }
 
 /* Month title in the planner summary bar: bigger, no label/count. */
-.planner-summary.dynamic-planner-summary > div:first-child strong.month-title-big { display: block; margin-left: 0; font-size: 26px; line-height: 1.15; }
-@media (max-width: 600px) { .planner-summary.dynamic-planner-summary > div:first-child strong.month-title-big { font-size: 21px; } }
+.planner-summary.dynamic-planner-summary > div:first-child .month-title-big { display: inline-flex; margin-left: 0; font-size: 26px; line-height: 1.15; }
+@media (max-width: 600px) { .planner-summary.dynamic-planner-summary > div:first-child .month-title-big { font-size: 21px; } }
 
 /* Old: the Calendar Planner h1 was clipped and the uppercase sans eyebrow was the visible
    title (Michelle, before 26 Nov 2026). Kept here commented in intent: the h1 is visible

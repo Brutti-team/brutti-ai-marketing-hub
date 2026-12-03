@@ -4,6 +4,7 @@ import { loadPublicMetaInsights, metaInsightsRequestUrl, omitMetaTokenDetails } 
 import { USE_GITHUB_DATA } from './lib/dataSource.js'
 import { filterSyncedPosts, normaliseSearchPosts, postImageUrl } from './lib/syncedPostSearch'
 import { formatDisplayDateTime } from './lib/formatDate'
+import { SearchField } from './SearchField.jsx'
 
 // Hidden for now (Michelle, Oct 2026). Set to true to bring the "Find an old post" card back.
 const SHOW_OLD_POST_SEARCH = false
@@ -91,7 +92,7 @@ function SearchPostedPieces({ data, loading, error, onOpen }) {
   return <section className="panel meta-post-search" aria-label="Find a posted caption or visual" style={{ marginTop: 24 }}>
     <div className="panel-heading"><div><span className="eyebrow">FIND AN OLD POST</span><h3>Find a posted caption or visual</h3><p className="settings-copy">Search Facebook and Instagram posts already synced. Opening a result does not publish it again.</p></div></div>
     <div className="meta-search-controls">
-      <label>Caption words<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search words in the caption…" autoComplete="off"/></label>
+      <label>Caption words<SearchField value={query} onChange={setQuery} placeholder="Search words in the caption…" aria-label="Search words in the caption"/></label>
       <label>Platform<select value={platform} onChange={(event) => setPlatform(event.target.value)} aria-label="Platform"><option value="">All</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option></select></label>
       <div className="meta-search-date"><label htmlFor="meta-search-date">Post date</label><div className="meta-search-date-row"><input id="meta-search-date" type="date" value={date} onChange={(event) => setDate(event.target.value)}/>{date ? <button type="button" className="meta-view-post" onClick={() => setDate('')}>Clear date</button> : null}</div></div>
     </div>

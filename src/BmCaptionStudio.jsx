@@ -23,8 +23,8 @@ const SHOW_STUDIO_PRODUCT_HINT = false
 const SHOW_STUDIO_PRODUCT_DETAILS = true
 // Include checkboxes on each Product details row. Hidden (Michelle, 26 Nov 2026). Set true to show them again. Filling a value still marks the row as included.
 const SHOW_STUDIO_DETAIL_CHECKBOX = false
-// Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price). Hidden (Michelle, 26 Nov 2026). Set true to show them again.
-const SHOW_STUDIO_DETAIL_REMOVE = false
+// Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price).
+const SHOW_STUDIO_DETAIL_REMOVE = true
 // Caption output (Michelle, 30 Nov 2026). Combined FB & IG, always show a short TikTok box.
 const SHOW_COMBINED_FB_IG_CAPTION = true
 const SHOW_TIKTOK_CAPTION = true
