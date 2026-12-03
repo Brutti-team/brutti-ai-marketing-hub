@@ -30,6 +30,7 @@ import {
   setWorkspaceKey,
 } from './lib/googleWorkspace'
 import PlannerMonthCalendar, { PlannerMonthYearPicker } from './PlannerMonthCalendar'
+import HubDatePicker from './HubDatePicker.jsx'
 import PlannerChecklist from './PlannerChecklist'
 import { buildPlanObjective, parsePlanObjective } from './lib/plannerNote'
 import { addMonths, dateFromKey, formatTimestamp, greetingForNow, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
@@ -1178,7 +1179,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
             <label>Campaign name<input required value={draft.name} onChange={update('name')} placeholder="e.g. Kota Kinabalu roadside billboard"/></label>
             <div className="two-fields"><label>Tool<select value={draft.tool} onChange={update('tool')}>{MARKETING_TOOLS.map((tool) => <option key={tool}>{tool}</option>)}</select></label><label>Brand<input value={draft.brand} onChange={update('brand')}/></label></div>
             {draft.tool === 'KOL' ? null : <label>Location / Platform<input value={draft.location} onChange={update('location')} placeholder="e.g. Jalan Tuaran / Instagram"/></label>}
-            <div className="two-fields"><label>Start date<input type="date" value={draft.startDate} onChange={update('startDate')}/></label><label>End date<input type="date" min={draft.startDate || undefined} value={draft.endDate} onChange={update('endDate')}/></label></div>
+            <div className="two-fields"><label>Start date<HubDatePicker value={draft.startDate} onChange={(next) => setDraft((current) => ({ ...current, startDate: next }))}/></label><label>End date<HubDatePicker min={draft.startDate || undefined} value={draft.endDate} onChange={(next) => setDraft((current) => ({ ...current, endDate: next }))}/></label></div>
             {draft.tool === 'KOL' ? (<>
               <div className="two-fields"><label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label><label>Phone number (optional)<input type="tel" value={draft.phone || ''} onChange={update('phone')} placeholder="e.g. 012-345 6789"/></label></div>
               <div className="two-fields">{KOL_CONTACT_FIELDS.slice(0, 2).map(([field, label]) => <label key={field}>{label} (optional)<input type="url" value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
@@ -1940,7 +1941,7 @@ function PlanEditor({ item, onClose, onSave, onDelete, productOptions }) {
       <form className="modal plan-modal" onSubmit={(event) => { event.preventDefault(); onSave({ ...draft, objective: buildPlanObjective(parts) }) }}>
         <div className="modal-head"><div><span className="eyebrow">CAMPAIGN PLANNER</span><h2>{draft.id ? 'Edit content plan' : 'Add content plan'}</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close"/></button></div>
         <label>Plan title<input required value={draft.title} onChange={update('title')} placeholder="e.g. AHTAM XL product highlight"/></label>
-        <div className="two-fields"><label>Date<input required type="date" value={draft.date} onChange={update('date')}/></label><label>Status<select value={draft.status} onChange={update('status')}><option>Idea</option><option>Draft</option><option>Review</option><option>Approved</option><option>Scheduled</option><option>Published</option></select></label></div>
+        <div className="two-fields"><label>Date<HubDatePicker required value={draft.date} onChange={(next) => setDraft((current) => ({ ...current, date: next }))}/></label><label>Status<select value={draft.status} onChange={update('status')}><option>Idea</option><option>Draft</option><option>Review</option><option>Approved</option><option>Scheduled</option><option>Published</option></select></label></div>
         {SHOW_PLAN_TYPE_CHANNEL_PRODUCT ? <><div className="two-fields"><label>Content type<select value={draft.type} onChange={update('type')}><option>Brand Awareness</option><option>Product Highlight</option><option>Educational</option><option>Behind the Scenes</option><option>Customer Story</option></select></label><label>Channel<select value={draft.channel} onChange={update('channel')}><option>Facebook</option></select></label></div>
         <label>Product<select value={draft.product} onChange={update('product')}><option>General / No Product</option>{productOptions.map((product) => <option key={product.id || product.name} value={product.name}>{product.name}</option>)}</select></label></> : null}
         {!SHOW_PLAN_TYPE_CHANNEL_PRODUCT ? <><label>Notes<textarea rows="4" value={parts.note} onChange={(event) => setParts((current) => ({ ...current, note: event.target.value }))} data-user-content/></label><PlannerChecklist items={parts.items} onChange={(items) => setParts((current) => ({ ...current, items }))}/></> : null}

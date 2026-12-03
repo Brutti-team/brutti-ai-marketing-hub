@@ -1,7 +1,7 @@
 // Display-only date and time helpers for the whole app (Michelle, 26 Nov 2026).
 // Dates: DD-MM-YYYY (e.g. 27-11-2026). Times: h:mm AM/PM with no leading zero (e.g. 7:00 AM).
 // Combined: '27-11-2026 · 7:00 AM'. Instants are shown in Asia/Kuching.
-// Do not use these for storage, API params, @HH:MM planner prefixes, or <input type="date"|"time"> values.
+// Do not use these for storage, API params, @HH:MM planner prefixes, HubDatePicker values, or time-input values.
 
 export const DISPLAY_TIME_ZONE = 'Asia/Kuching'
 
