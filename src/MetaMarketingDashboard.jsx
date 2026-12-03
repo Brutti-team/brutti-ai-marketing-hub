@@ -153,6 +153,28 @@ function monthKeyOf(time) {
   const date = new Date(time)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
+// Year/month pickers follow the real-time calendar, not only months that have posts.
+// Current year is always included (and any newer year in the data); months in the
+// current year run from this month down to January, and roll over automatically.
+function calendarYears(dataYears, now = new Date()) {
+  const current = now.getFullYear()
+  const numeric = [...new Set((dataYears || []).map(Number).filter((year) => Number.isFinite(year)))]
+  const latest = numeric.length ? Math.max(current, ...numeric) : current
+  const earliest = numeric.length ? Math.min(current, ...numeric) : current
+  const years = []
+  for (let year = latest; year >= earliest; year -= 1) years.push(String(year))
+  return years
+}
+function calendarMonths(year, now = new Date()) {
+  const selected = Number(year)
+  if (!Number.isFinite(selected)) return []
+  const lastMonth = selected === now.getFullYear() ? now.getMonth() : 11
+  const months = []
+  for (let month = lastMonth; month >= 0; month -= 1) {
+    months.push(`${selected}-${String(month + 1).padStart(2, '0')}`)
+  }
+  return months
+}
 function monthLabel(keyOrTime) {
   const date = typeof keyOrTime === 'string'
     ? new Date(Number(keyOrTime.slice(0, 4)), Number(keyOrTime.slice(5, 7)) - 1, 1)
@@ -377,16 +399,18 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
     return keys.sort().reverse()
   }, [allPosts])
   const yearsWithData = useMemo(() => [...new Set(monthsWithData.map((key) => key.slice(0, 4)))], [monthsWithData])
-  const fallbackYear = yearsWithData.includes(String(new Date().getFullYear()))
-    ? String(new Date().getFullYear())
-    : (yearsWithData[0] || String(new Date().getFullYear()))
-  const selectedYear = (monthKey && monthKey.slice(0, 4)) || (yearKey && yearsWithData.includes(yearKey) ? yearKey : fallbackYear)
-  const monthsForYear = monthsWithData.filter((key) => key.startsWith(`${selectedYear}-`))
+  const now = new Date()
+  const yearOptions = calendarYears(yearsWithData, now)
+  const fallbackYear = yearOptions.includes(String(now.getFullYear()))
+    ? String(now.getFullYear())
+    : (yearOptions[0] || String(now.getFullYear()))
+  const selectedYear = (monthKey && monthKey.slice(0, 4)) || (yearKey && yearOptions.includes(yearKey) ? yearKey : fallbackYear)
+  const monthsForYear = calendarMonths(selectedYear, now)
   const changeYear = (year) => {
     setYearKey(year)
     if (!monthKey) return
     const next = `${year}-${monthKey.slice(5, 7)}`
-    setMonthKey(monthsWithData.includes(next) ? next : '')
+    setMonthKey(calendarMonths(year, new Date()).includes(next) ? next : '')
   }
   useEffect(() => {
     if (wasEmpty.current && allPosts.length) {
@@ -485,7 +509,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
           <div className="mmd-controls">
             <div className="mmd-seg" role="group" aria-label="Platform">{PLATFORMS.map((p) => <button key={p.id} className={platform === p.id ? 'active' : ''} onClick={() => setPlatform(p.id)}>{p.label}</button>)}</div>
             <select className="mmd-select" value={String(days)} onChange={(e) => { setMonthKey(''); setDays(Number(e.target.value)) }} aria-label="Tempoh">{PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}</select>
-            {SHOW_DASHBOARD_MONTH_PICKER ? <MonthYearControls year={selectedYear} onYearChange={changeYear} month={monthKey} onMonthChange={(key) => setMonthKey(key)} years={yearsWithData} months={monthsForYear} /> : null}
+            {SHOW_DASHBOARD_MONTH_PICKER ? <MonthYearControls year={selectedYear} onYearChange={changeYear} month={monthKey} onMonthChange={(key) => setMonthKey(key)} years={yearOptions} months={monthsForYear} /> : null}
           </div>
         </div>
         <p className="settings-copy">{syncing ? 'Sedang membaca data Meta…' : 'Data post Meta belum dapat dibaca. Dashboard akan keluar selepas sync Meta berjaya. Sistem tidak memaparkan angka rekaan.'}</p>
@@ -500,7 +524,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
         <div className="mmd-controls">
           <div className="mmd-seg" role="group" aria-label="Platform">{PLATFORMS.map((p) => <button key={p.id} className={platform === p.id ? 'active' : ''} onClick={() => setPlatform(p.id)}>{p.label}</button>)}</div>
           <select className="mmd-select" value={String(days)} onChange={(e) => { setMonthKey(''); setDays(Number(e.target.value)) }} aria-label="Tempoh">{PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}</select>
-          {SHOW_DASHBOARD_MONTH_PICKER ? <MonthYearControls year={selectedYear} onYearChange={changeYear} month={monthKey} onMonthChange={(key) => setMonthKey(key)} years={yearsWithData} months={monthsForYear} /> : null}
+          {SHOW_DASHBOARD_MONTH_PICKER ? <MonthYearControls year={selectedYear} onYearChange={changeYear} month={monthKey} onMonthChange={(key) => setMonthKey(key)} years={yearOptions} months={monthsForYear} /> : null}
           {SHOW_META_REFRESH && onRefresh ? <button className="mmd-refresh" onClick={onRefresh} disabled={syncing}>{syncing ? 'Menyelaras…' : 'Muat semula'}</button> : null}
         </div>
       </div>
@@ -515,13 +539,13 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
 
       <div className="mmd-grid">
         <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">INTERAKSI</span><h4>Interaksi ikut hari</h4></div><span className="mmd-chip">Last 7 days</span></div>
+          <div className="mmd-card-head"><div><span className="eyebrow">Interaction by day</span></div><span className="mmd-chip">Last 7 days</span></div>
           <LineChart labels={weekView.labels} lines={weekView.series('interactions')} />
           <Legend items={weekView.lineSets} />
         </article>
 
         <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">TONTONAN</span><h4>Views ikut hari</h4></div><span className="mmd-chip">Last 7 days</span></div>
+          <div className="mmd-card-head"><div><span className="eyebrow">Views by day</span></div><span className="mmd-chip">Last 7 days</span></div>
           <BarChart labels={weekView.labels} groups={weekView.series('views')} />
           <Legend items={weekView.lineSets} />
         </article>
