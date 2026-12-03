@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { calendarAlerts, fireDueSystemNotifications } from './lib/calendarReminders'
+import { campaignAlerts, contentAlerts, openHubItem } from './lib/hubReminders'
 import { ALERT_PREF_BY_ID, NOTIFICATION_PREFS_EVENT, readNotificationPrefs } from './lib/notificationPrefs'
 import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
 
@@ -50,40 +51,7 @@ function readDashboardSignals() {
       detail: 'Shared save, Drive dan sync team belum aktif. Local mode masih boleh digunakan untuk preview.',
       action: 'Settings',
       button: 'Check Settings',
-    })
-  }
-
-  const reviewStep = Array.from(document.querySelectorAll('.dashboard-page .pipeline-step')).find((step) => {
-    const label = step.querySelector('span')?.textContent?.trim() || ''
-    return label.toLowerCase() === 'review'
-  })
-  const reviewCount = Number.parseInt(reviewStep?.querySelector('strong')?.textContent || '0', 10) || 0
-
-  if (reviewCount > 0) {
-    alerts.unshift({
-      id: 'review-queue',
-      level: 'alert',
-      title: `${reviewCount} content perlu human review`,
-      detail: 'Semak dan approve/reject sebelum content bergerak ke scheduling atau publishing.',
-      action: 'Content Studio',
-      button: 'Open Review',
-    })
-  }
-
-  const actionHeadings = Array.from(document.querySelectorAll('.dashboard-page .recommendation-list strong'))
-    .map((element) => element.textContent?.trim() || '')
-  const plannedText = actionHeadings.find((text) => /planned today/i.test(text)) || ''
-  const plannedMatch = plannedText.match(/(\d+)\s+items?\s+planned today/i)
-  const plannedCount = plannedMatch ? Number.parseInt(plannedMatch[1], 10) : 0
-
-  if (plannedCount > 0) {
-    alerts.push({
-      id: 'today-plan',
-      level: 'reminder',
-      title: `${plannedCount} posting ada dalam plan hari ini`,
-      detail: 'Pastikan content, visual dan approval siap sebelum masa posting.',
-      action: 'Calendar Planner',
-      button: 'Open Planner',
+      target: { page: 'settings' },
     })
   }
 
@@ -101,18 +69,39 @@ function alertsMatch(current, next) {
       && alert.detail === candidate.detail
       && alert.action === candidate.action
       && alert.button === candidate.button
+      && JSON.stringify(alert.target || null) === JSON.stringify(candidate.target || null)
   })
 }
 
 function NotificationItem({ alert, onSelect, onRead }) {
   return (
-    <div className={`brutti-notification-item ${alert.level === 'alert' ? 'is-alert' : ''}`}>
+    <div
+      className={`brutti-notification-item ${alert.level === 'alert' ? 'is-alert' : ''}`}
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(alert)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect(alert)
+        }
+      }}
+    >
       <span className="brutti-notification-dot" />
-      <button type="button" className="brutti-notification-copy" onClick={() => onSelect(alert)}>
+      <span className="brutti-notification-copy">
         <strong>{alert.title}</strong>
         <small>{alert.detail}</small>
+      </span>
+      <button
+        type="button"
+        className="brutti-notification-read"
+        onClick={(event) => {
+          event.stopPropagation()
+          onRead(alert)
+        }}
+      >
+        Mark read
       </button>
-      <button type="button" className="brutti-notification-read" onClick={() => onRead(alert)}>Mark read</button>
     </div>
   )
 }
@@ -153,7 +142,7 @@ export default function NotificationCenterEnhancer() {
 
       // Master switch and per-type checkboxes from Settings → Notification.
       const nextAlerts = prefs.enabled
-        ? [...readDashboardSignals(), ...calendarAlerts()].filter((alert) => !readKeys.has(alertKey(alert)) && prefs[ALERT_PREF_BY_ID[alert.id] || (alert.id.startsWith('cal-') ? 'calendar' : '')] !== false)
+        ? [...readDashboardSignals(), ...calendarAlerts(), ...contentAlerts(), ...campaignAlerts()].filter((alert) => !readKeys.has(alertKey(alert)) && prefs[ALERT_PREF_BY_ID[alert.id] || (alert.id.startsWith('cal-') ? 'calendar' : alert.id.startsWith('content-') ? 'review' : alert.id.startsWith('campaign-') ? 'plan' : '')] !== false)
         : []
       setAlerts((current) => alertsMatch(current, nextAlerts) ? current : nextAlerts)
     }
@@ -212,6 +201,10 @@ export default function NotificationCenterEnhancer() {
 
   const handleSelect = (alert) => {
     setOpen(false)
+    if (alert.target) {
+      openHubItem(alert.target)
+      return
+    }
     navTo(alert.action)
   }
 

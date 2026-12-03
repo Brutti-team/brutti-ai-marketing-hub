@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { dateFromKey, localDateKey, monthGridKeys } from './lib/dateUtils'
 import { formatDisplayDateFromKey, formatDisplayTimeFromHm, formatDisplayWeekdayDate } from './lib/formatDate'
 import { NOTE_KINDS, buildPlanObjective, checklistProgress, parsePlanObjective } from './lib/plannerNote'
@@ -90,10 +90,19 @@ function DaySheet({ date, items, onClose, onOpen, onAdd, onToggle }) {
   )
 }
 
-export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, onDeletePlan, onMoreOptions }) {
+export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, onDeletePlan, onMoreOptions, requestedPlanId, onRequestHandled }) {
   const [form, setForm] = useState(null)
   const [daySheet, setDaySheet] = useState('')
   const today = localDateKey()
+  useEffect(() => {
+    if (requestedPlanId == null || requestedPlanId === '') return
+    const plan = plans.find((item) => String(item.id) === String(requestedPlanId))
+    if (plan) {
+      setDaySheet('')
+      setForm(plan)
+    }
+    onRequestHandled?.()
+  }, [requestedPlanId, plans, onRequestHandled])
   const monthPrefix = localDateKey(monthAnchor).slice(0, 7)
   const byDate = plans.reduce((map, plan) => { (map[plan.date] = map[plan.date] || []).push(plan); return map }, {})
   const sorted = (date) => [...(byDate[date] || [])].sort((a, b) => (splitPlanNote(a).time || '99:99').localeCompare(splitPlanNote(b).time || '99:99'))
