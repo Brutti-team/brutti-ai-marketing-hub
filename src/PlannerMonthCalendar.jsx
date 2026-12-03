@@ -3,6 +3,7 @@ import { dateFromKey, formatMonthTitle, localDateKey, monthGridKeys, startOfMont
 import { formatDisplayDateFromKey, formatDisplayTimeFromHm, formatDisplayWeekdayDate } from './lib/formatDate'
 import { NOTE_KINDS, buildPlanObjective, checklistProgress, parsePlanObjective } from './lib/plannerNote'
 import PlannerChecklist from './PlannerChecklist'
+import HubDatePicker from './HubDatePicker.jsx'
 
 // Modern month calendar for the Calendar Planner (Michelle, 26 Nov). The Previous / Today / Next
 // buttons stay in App.jsx. Notes are normal planner plans: they are saved through the same savePlan()
@@ -189,7 +190,7 @@ function NoteForm({ initial, onClose, onSave, onDelete, onMore }) {
       <form className="modal plan-modal pcal-form" onSubmit={submit}>
         <div className="modal-head"><div><h2>{initial.id ? 'Edit note' : 'Add note'}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button></div>
         <label>Title<input required autoFocus value={form.title} onChange={update('title')} data-user-content/></label>
-        <div className="two-fields"><label>Date<input required type="date" value={form.date} onChange={update('date')}/></label><label>Time<input type="time" value={form.time} onChange={update('time')}/></label></div>
+        <div className="two-fields"><label>Date<HubDatePicker required value={form.date} onChange={(next) => setForm((current) => ({ ...current, date: next }))}/></label><label>Time<input type="time" value={form.time} onChange={update('time')}/></label></div>
         {SHOW_NOTE_KIND ? <label>Type<select aria-label="Type" value={form.kind} onChange={update('kind')}>{form.kind ? null : <option value="">Choose type</option>}{NOTE_KINDS.map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select></label> : null}
         {SHOW_NOTE_TYPE ? <label>Content type<select value={form.type} onChange={update('type')}>{[...new Set([...NOTE_TYPES, form.type])].map((type) => <option key={type} value={type}>{type}</option>)}</select></label> : null}
         <label>Notes<textarea rows="3" value={form.note} onChange={update('note')}/></label>
