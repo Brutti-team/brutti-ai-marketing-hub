@@ -260,7 +260,7 @@ label { display: flex; flex-direction: column; gap: 6px; color: #515753; font-si
 .product-ref-fields .product-ref-notes { grid-column: 1 / -1; }
 input, select, textarea { width: 100%; border: 1px solid #dcdad4; border-radius: 8px; color: var(--charcoal); background: #fffefa; padding: 10px 11px; font-size: 10px; transition: .15s; }
 input, select { min-height: 38px; }
-textarea { resize: vertical; line-height: 1.6; }
+textarea { resize: none; line-height: 1.6; }
 input::placeholder, textarea::placeholder { color: #aaa9a3; }
 input:focus, select:focus, textarea:focus { border-color: #98a69e; outline: 3px solid rgba(18,55,42,.06); }
 .generator-form > label, .generator-form > .two-fields { margin-bottom: 13px; }

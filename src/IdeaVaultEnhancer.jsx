@@ -105,7 +105,7 @@ function ensureStyle() {
     .idea-vault-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
     .idea-vault-form label{display:grid;gap:6px;font-size:.82rem;font-weight:700}.idea-vault-form .wide{grid-column:1/-1}
     .idea-vault-form input,.idea-vault-form select,.idea-vault-form textarea,.idea-vault-search{width:100%;box-sizing:border-box;border:1px solid var(--border,rgba(120,120,120,.25));border-radius:10px;padding:10px 11px;background:var(--surface,#fff);color:inherit;font:inherit}
-    .idea-vault-form textarea{min-height:82px;resize:vertical}.idea-vault-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;grid-column:1/-1}
+    .idea-vault-form textarea{min-height:82px;resize:none}.idea-vault-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;grid-column:1/-1}
     .idea-vault-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 10px;flex-wrap:wrap}.idea-vault-search{max-width:420px}
     .idea-vault-count{font-size:.82rem;opacity:.66}.idea-vault-list{display:grid;gap:10px}
     .idea-vault-card{border:1px solid var(--border,rgba(120,120,120,.2));border-radius:14px;padding:0;background:rgba(127,127,127,.035)}
