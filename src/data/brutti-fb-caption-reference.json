@@ -1,0 +1,153 @@
+{
+  "version": "2026-12-03",
+  "brand": "Brutti",
+  "platform": "facebook",
+  "primary_goal": "reach_first",
+  "goal_note": "Michelle (3 Dec 2026) prioritizes high Reach and scroll-stopping noticeability over comments.",
+  "audit_coverage": {
+    "unique_posts": 3567,
+    "posts_with_caption": 3545,
+    "date_range_my": "2020-10-11 to 2026-11-14",
+    "official_reach_sample_2025_2026": {
+      "total": 1440,
+      "photos": 876,
+      "videos": 514
+    },
+    "caveats": [
+      "2020-2024 stored Reach/Views decayed in export; evaluated on reactions/comments/shares only.",
+      "5 photo posts in 2025-2026 (11k-221k Reach, 0.2%-1.3% eng rate) treated as likely boosted/viral.",
+      "15 Nov - 3 Dec 2026 not yet in local export."
+    ]
+  },
+  "benchmarks_2025_2026": {
+    "overall_median": { "reach": 218, "views": 406, "reactions": 5, "eng_rate_pct": 2.2 },
+    "recent_oct_nov_2026_median": { "reach": 284.5, "views": 460.5, "reactions": 4, "comment_post_pct": 7.8, "share_post_pct": 44.1 },
+    "photos_by_hook": {
+      "story_scene": { "med_reach": 488, "top10_reach_pct": 22.2 },
+      "curiosity_question": { "med_reach": 194, "top10_reach_pct": 12.0 },
+      "direct_product_name": { "med_reach": 174, "top10_reach_pct": 7.2 }
+    },
+    "videos_by_hook": {
+      "story_scene": { "med_reach": 368, "med_views": 543 },
+      "direct_product_name": { "med_reach": 250, "med_views": 420 }
+    },
+    "photos_by_language": {
+      "bahasa_malaysia": { "med_reach": 226, "winner_share_pct": 31.5 },
+      "sabah_bm_casual": { "med_reach": 199, "winner_share_pct": 56.5 },
+      "english": { "med_reach": 162, "winner_share_pct": 2.4 },
+      "brochure_corporate": { "med_reach": 127, "top10_reach_pct": 0.0 }
+    },
+    "photos_by_length": {
+      "short_1to3_lines": { "med_reach": 675, "n": 45 },
+      "medium_4to6_lines": { "med_reach": 215, "n": 116 },
+      "long_7plus_lines": { "med_reach": 181, "n": 715 }
+    },
+    "hashtags_impact_photos": {
+      "no_hashtags_med_reach": 350,
+      "with_hashtags_med_reach": 171
+    },
+    "specs_and_price_photos": {
+      "no_product_details_med_reach": 205,
+      "with_product_details_med_reach": 136,
+      "no_price_med_reach": 204,
+      "with_price_med_reach": 135
+    },
+    "non_product_topics_med_reach": {
+      "workshop_journey": 260,
+      "hiring_intern": 247.5,
+      "events_open_day": 236,
+      "team_artisan": 224,
+      "tips_wood_education": 161,
+      "promo_hard_sell": 161
+    }
+  },
+  "writing_rules": {
+    "language": "Natural BM + light Sabah casual (ndak, mau, sudah, kamurang, ngam). Avoid 'bah'.",
+    "tone": "Professional, warm, grounded, human workshop voice; no jokes, no brochure English, no AI-generic filler.",
+    "length_lines": "1-4 lines (3-4 default; 1-3 when visual is strong).",
+    "opening_strategy": {
+      "product_post": "Lead with real room problem solved, workshop craft detail, or short Sabah tease — never bare product name or POV.",
+      "workshop_or_team": "Lead with real scene, milestone, or relatable Sabah daily moment.",
+      "announcement_or_hiring": "Lead directly with key date/info on line 1 so readers do not miss it."
+    },
+    "cta_rule": "Soft close or optional natural question; never force comment-bait.",
+    "emoji_max": 2,
+    "hashtags": false,
+    "forbidden": [
+      "Designed & crafted by Brutti",
+      "POV opener",
+      "Hashtags",
+      "Hard-sell English ('Hey guys', 'New Design is HERE', '25% OFF')",
+      "Invented stories, specs, dimensions, testimonials, or staff names",
+      "Client names",
+      "Paint/finishing colour codes",
+      "Prices unless explicitly given by Michelle for that specific post"
+    ],
+    "product_details_block": {
+      "placement": "Bottom only, separated from caption body",
+      "include_only_when": "Info is ~90% complete",
+      "allowed_fields": ["Size", "Materials", "Finishing (colour name only, no code)", "Price (only if explicitly provided)"]
+    },
+    "naming_origin_phrase": "beberapa bahasa suku etnik di Sabah"
+  },
+  "winning_examples": [
+    {
+      "date": "2025-08-26",
+      "format": "album",
+      "hook": "Part 6: Journey Brutti 2022",
+      "metrics": { "reach": 7742, "views": 17191, "reactions": 282, "comments": 15, "shares": 52 },
+      "why": "Authentic workshop journey with high shares."
+    },
+    {
+      "date": "2026-06-22",
+      "format": "album",
+      "hook": "Sebenarnya…",
+      "metrics": { "reach": 2913, "views": 4843, "reactions": 53, "comments": 1, "shares": 1 },
+      "why": "Curiosity story opener instead of product catalogue specs."
+    },
+    {
+      "date": "2026-06-20",
+      "format": "video",
+      "hook": "Kita review dulu lah wardrobe yang baru siap…",
+      "metrics": { "reach": 2059, "views": 2654, "reactions": 20, "comments": 2, "shares": 3 },
+      "why": "Natural Sabah scene opener + practical storage function."
+    },
+    {
+      "date": "2026-10-01",
+      "format": "video",
+      "hook": "Oktober mula dengan cuaca yang kurang baik 🌧️",
+      "metrics": { "reach": 1243, "views": 1793, "reactions": 19, "comments": 0, "shares": 0 },
+      "why": "Relatable local Sabah daily moment."
+    },
+    {
+      "date": "2026-11-10",
+      "format": "video",
+      "hook": "Every mystery situation yang common jadi di office 🧐🤣",
+      "metrics": { "reach": 1203, "views": 1732, "reactions": 13, "comments": 0, "shares": 0 },
+      "why": "Short, human, relatable team moment."
+    }
+  ],
+  "avoid_examples": [
+    {
+      "date": "2026-03-16",
+      "format": "photo",
+      "hook": "Hey guys! Are you planning to start a small business… 25% off",
+      "metrics": { "reach": 76, "views": 125, "reactions": 0 },
+      "why": "Brochure English + promo hard sell + hashtags."
+    },
+    {
+      "date": "2026-02-02",
+      "format": "photo",
+      "hook": "Kiosk For You ❤️ / New Design is HERE! 🔥",
+      "metrics": { "reach": 95, "reactions": 1 },
+      "why": "Generic catalogue headline with hashtags and no human hook."
+    },
+    {
+      "date": "2026-11-14",
+      "format": "album",
+      "hook": "Memento ni dibikin dari kayu pallet!😍",
+      "metrics": { "reach": 73, "views": 146, "reactions": 3 },
+      "why": "Direct product label + heavy Product Details focus."
+    }
+  ]
+}

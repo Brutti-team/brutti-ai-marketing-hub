@@ -4,6 +4,7 @@
 
 import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
 import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGenerator.js'
+import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
 const RECENT_LIMIT = 10
@@ -314,7 +315,7 @@ function noteLine(note) {
 }
 
 function colourLine(colour) {
-  const text = readField(colour)
+  const text = stripColourCodes(readField(colour))
   return text ? finish(`Warna dia ${text}`) : ''
 }
 
@@ -416,13 +417,15 @@ export function generateStyleBankCaptions({
   if (readField(record.category)) usedFacts.push('category')
 
   return {
-    facebook: chosen.facebook,
-    instagram: chosen.instagram,
-    tiktok: chosen.tiktok,
+    facebook: sanitizePlaybookCaption(chosen.facebook),
+    instagram: sanitizePlaybookCaption(chosen.instagram),
+    tiktok: sanitizePlaybookCaption(chosen.tiktok),
     variation: index,
     structureId: `${selectedGoal}-${kind}-${chosen.hook || index}`,
     usedFacts,
     styleVersion: bruttiCaptionStyle.meta?.version,
+    playbookVersion: bruttiFbCaptionPlaybook.version,
+    playbookReady: details.playbookReady === true,
   }
 }
 
