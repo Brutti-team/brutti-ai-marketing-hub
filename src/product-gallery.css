@@ -355,3 +355,28 @@ html[data-theme='dark'] .price-input:focus-within {
   border-color: #A8E6CF;
   outline: 3px solid rgba(168, 230, 207, 0.16);
 }
+
+/* Marketing Tools poster cards: the shared gallery uses .product-real-image,
+   which is absolutely positioned and hidden (opacity 0) until a Product Library
+   .product-visual wrapper marks it loaded. Give the card a 3:4 stage and show
+   the poster. */
+.mt-poster-card .product-gallery {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.mt-poster-card .product-gallery img,
+.mt-poster-card .product-gallery .product-real-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}

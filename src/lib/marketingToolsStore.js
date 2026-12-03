@@ -2,6 +2,7 @@
 // Uses the "Marketing Tools" Google Sheet (via Apps Script) when the Google
 // workspace is connected; falls back to browser localStorage otherwise.
 // The API client is loaded lazily so this module stays importable in Node checks.
+import { dataUrl } from './dataSource.js'
 import { normalizeExtraImageIds, readKolExtraImages, writeKolExtraImages } from './productImageStore.js'
 const api = () => import('./googleWorkspace.js')
 
@@ -15,10 +16,48 @@ export const KOL_CONTACT_FIELDS = [['tiktok', 'TikTok'], ['instagram', 'Instagra
 
 const storage = () => (typeof window !== 'undefined' && window.localStorage ? window.localStorage : null)
 
+const DRIVE_IMAGE_HOST = /(?:drive\.google\.com|drive\.usercontent\.google\.com|lh3\.googleusercontent\.com)/i
+
+export function campaignImageNeedsGithubBackfill(imageUrl) {
+  const value = String(imageUrl || '').trim()
+  if (!value) return true
+  if (DRIVE_IMAGE_HOST.test(value)) return true
+  if (/^(https?:|data:|blob:)/i.test(value) || value.startsWith('/')) return false
+  return true
+}
+
+export function resolveCampaignImageUrl(imageUrl) {
+  return dataUrl(String(imageUrl || ''))
+}
+
+export function backfillLocalCampaignImages(localList, githubList) {
+  const byId = new Map()
+  const byName = new Map()
+  for (const item of Array.isArray(githubList) ? githubList : []) {
+    const imageUrl = resolveCampaignImageUrl(item?.imageUrl)
+    if (!imageUrl || campaignImageNeedsGithubBackfill(imageUrl)) continue
+    const id = String(item?.id || '')
+    const name = String(item?.name || '').trim().toLowerCase()
+    if (id && !byId.has(id)) byId.set(id, imageUrl)
+    if (name && !byName.has(name)) byName.set(name, imageUrl)
+  }
+  let changed = false
+  const next = (Array.isArray(localList) ? localList : []).map((item) => {
+    if (!campaignImageNeedsGithubBackfill(item?.imageUrl)) return item
+    const imageUrl = byId.get(String(item?.id || '')) || byName.get(String(item?.name || '').trim().toLowerCase()) || ''
+    if (!imageUrl) return item
+    changed = true
+    return { ...item, imageUrl }
+  })
+  return changed ? next : localList
+}
+
 export function loadMarketingCampaigns() {
   try {
     const parsed = JSON.parse(storage()?.getItem(MARKETING_TOOLS_STORAGE_KEY) || '[]')
-    return Array.isArray(parsed) ? parsed.filter((item) => MARKETING_TOOLS.includes(item?.tool)) : []
+    return Array.isArray(parsed)
+      ? parsed.filter((item) => MARKETING_TOOLS.includes(item?.tool)).map((item) => ({ ...item, imageUrl: resolveCampaignImageUrl(item?.imageUrl) }))
+      : []
   } catch {
     return []
   }
@@ -76,14 +115,21 @@ export function deleteMarketingCampaign(list, id) {
 }
 
 // GitHub data mode: fill this device once from the shared marketing-tools.json
-// when it has no campaigns saved yet. Edits after that stay on this device.
+// when it has no campaigns saved yet. If campaigns already exist, only fill in
+// a missing or unusable poster URL. Other local fields and extra photos stay.
 export async function seedMarketingCampaignsFromGitHub() {
   const store = storage()
-  if (!store || store.getItem(MARKETING_TOOLS_STORAGE_KEY) !== null) return null
+  if (!store) return null
   const { loadGitHubMarketingTools } = await import('./dataSource.js')
   const list = (await loadGitHubMarketingTools()).filter((item) => MARKETING_TOOLS.includes(item?.tool))
-  if (store.getItem(MARKETING_TOOLS_STORAGE_KEY) !== null) return null
-  return persist(list)
+  if (store.getItem(MARKETING_TOOLS_STORAGE_KEY) === null) {
+    if (store.getItem(MARKETING_TOOLS_STORAGE_KEY) !== null) return null
+    return persist(list)
+  }
+  const local = loadMarketingCampaigns()
+  const next = backfillLocalCampaignImages(local, list)
+  if (next === local) return local
+  return persist(next)
 }
 
 export function clearLocalMarketingCampaigns() {
