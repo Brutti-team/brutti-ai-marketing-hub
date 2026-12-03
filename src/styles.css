@@ -242,7 +242,7 @@ h1, h2, h3,
 .upcoming-row strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9px; }
 .upcoming-row small { display: block; color: var(--muted); margin: 4px 0 7px; font-size: 7.5px; }
 
-.tab-bar { height: 51px; display: flex; align-items: flex-end; gap: 25px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.tab-bar { height: 51px; display: flex; align-items: flex-end; gap: 25px; margin-bottom: 20px; }
 .tab-bar button { height: 51px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #7c817d; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 10px; font-weight: 600; }
 .tab-bar button.active { color: var(--forest); border-bottom-color: var(--forest); }
 .tab-bar em { font-style: normal; background: #e5e8e3; border-radius: 999px; padding: 2px 6px; font-size: 8px; }
@@ -518,6 +518,7 @@ input:focus, select:focus, textarea:focus { border-color: #98a69e; outline: 3px 
 .content-meta { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding-bottom: 13px; border-bottom: 1px solid #ebe9e3; color: var(--muted); font-size: 8px; }
 .modal-guardrail { margin-top: 13px; padding: 10px; border-radius: 8px; color: #835842; background: #fbf0e8; display: flex; align-items: center; gap: 7px; font-size: 8px; }
 .modal-action-groups, .modal-actions { margin-top: 18px; padding-top: 16px; border-top: 1px solid #ebe9e3; display: flex; justify-content: space-between; gap: 12px; }
+.modal.plan-modal .modal-actions { border-top: none; }
 .modal-action-groups > div, .modal-actions > div { display: flex; gap: 8px; }
 
 .toast { position: fixed; left: 50%; bottom: 25px; z-index: 160; min-width: 240px; max-width: min(460px,calc(100% - 28px)); min-height: 43px; padding: 11px 15px; border-radius: 9px; background: var(--charcoal); color: #fff; display: flex; align-items: center; justify-content: center; gap: 9px; box-shadow: 0 16px 40px rgba(0,0,0,.22); transform: translate(-50%,20px); opacity: 0; pointer-events: none; transition: .2s ease; font-size: 9px; }
