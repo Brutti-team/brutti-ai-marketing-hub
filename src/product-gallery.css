@@ -169,11 +169,22 @@
   box-sizing: border-box;
 }
 
-.photo-strip-add input {
+.photo-strip-add input,
+.photo-strip-file {
+  /* Keep the input for click-to-upload via the label, but don't let it
+     intercept drag-and-drop (native file inputs can swallow or double-fire). */
   position: absolute;
-  inset: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
   opacity: 0;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .photo-strip-add span {
@@ -256,13 +267,16 @@ html[data-theme="dark"] .form-label-center > .field-label {
   padding: 10px 8px 8px;
   border-radius: 14px;
   border: 2px solid transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .photo-editor.is-drop-target {
   border: 2px dashed #3D9A76;
   background: rgba(61, 154, 118, 0.08);
+  box-shadow: 0 0 0 3px rgba(61, 154, 118, 0.16), 0 0 22px rgba(61, 154, 118, 0.22);
 }
 
+.photo-editor.is-drop-target .photo-strip-item,
 .photo-editor.is-drop-target .photo-strip-add {
   border: 2px dashed #3D9A76;
   background: rgba(61, 154, 118, 0.12);
@@ -274,10 +288,12 @@ html[data-theme="dark"] .form-label-center > .field-label {
 }
 
 html[data-theme="dark"] .photo-editor.is-drop-target {
+  border-color: #A8E6CF;
   background: rgba(168, 230, 207, 0.1);
-  outline-color: #A8E6CF;
+  box-shadow: 0 0 0 3px rgba(168, 230, 207, 0.2), 0 0 24px rgba(168, 230, 207, 0.32);
 }
 
+html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-item,
 html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
   border-color: #A8E6CF;
   background: rgba(168, 230, 207, 0.12);

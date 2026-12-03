@@ -393,6 +393,7 @@
   outline-offset: 8px;
   background: rgba(61, 154, 118, 0.06);
   border-radius: 16px;
+  box-shadow: 0 0 0 3px rgba(61, 154, 118, 0.16), 0 0 22px rgba(61, 154, 118, 0.22);
 }
 
 .asset-drop-hint {
@@ -404,5 +405,6 @@
 
 html[data-theme="dark"] .asset-panel.is-drop-target {
   outline-color: #A8E6CF;
-  background: rgba(168, 230, 207, 0.08);
+  background: rgba(168, 230, 207, 0.1);
+  box-shadow: 0 0 0 3px rgba(168, 230, 207, 0.2), 0 0 24px rgba(168, 230, 207, 0.32);
 }

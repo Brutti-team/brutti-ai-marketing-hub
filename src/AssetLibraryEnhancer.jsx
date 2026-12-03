@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { callMarketingApi, hasWorkspaceKey } from './lib/googleWorkspace'
 import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
-import { dataTransferHasFiles, filesFromClipboard, filesFromDataTransfer, isTypingTarget } from './lib/imagePickerFiles'
+import { dataTransferHasFiles, filesFromClipboard, filesFromDataTransfer, isLeavingDropTarget, isTypingTarget } from './lib/imagePickerFiles'
 import { attachSearchClear } from './lib/attachSearchClear.js'
 
 const META_KEY = 'brutti-asset-library-metadata-v1'
@@ -547,13 +547,15 @@ function AssetLibraryEnhancer() {
           event.dataTransfer.dropEffect = 'copy'
         }
         const onAssetDragLeave = (event) => {
-          if (!dataTransferHasFiles(event.dataTransfer) && assetDragDepth === 0) return
+          if (assetDragDepth === 0) return
           event.preventDefault()
-          assetDragDepth = Math.max(0, assetDragDepth - 1)
-          if (assetDragDepth === 0) setAssetDropTarget(false)
+          if (!isLeavingDropTarget(event)) return
+          assetDragDepth = 0
+          setAssetDropTarget(false)
         }
         const onAssetDrop = (event) => {
           event.preventDefault()
+          event.stopPropagation()
           assetDragDepth = 0
           setAssetDropTarget(false)
           const files = filesFromDataTransfer(event.dataTransfer, assetAccept)
