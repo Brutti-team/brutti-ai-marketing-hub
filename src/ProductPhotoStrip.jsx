@@ -7,6 +7,7 @@ import {
   dataTransferHasFiles,
   filesFromClipboard,
   filesFromDataTransfer,
+  isLeavingDropTarget,
   isTypingTarget,
 } from './lib/imagePickerFiles'
 
@@ -36,7 +37,6 @@ export default function ProductPhotoStrip({
   const count = (primarySrc ? 1 : 0) + sharedSources.length + extras.length
   const atMax = count >= MAX_GALLERY_IMAGES
   const rootRef = useRef(null)
-  const dragDepth = useRef(0)
   const [dragOver, setDragOver] = useState(false)
 
   const deliverFiles = (files) => {
@@ -45,28 +45,28 @@ export default function ProductPhotoStrip({
   }
 
   const onDragEnter = (event) => {
-    if (disabled || !dataTransferHasFiles(event.dataTransfer)) return
+    if (disabled || busy || !dataTransferHasFiles(event.dataTransfer)) return
     event.preventDefault()
-    dragDepth.current += 1
     setDragOver(true)
   }
 
   const onDragOver = (event) => {
-    if (disabled || !dataTransferHasFiles(event.dataTransfer)) return
+    if (disabled || busy) return
+    if (!dataTransferHasFiles(event.dataTransfer) && !dragOver) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
   }
 
   const onDragLeave = (event) => {
-    if (!dataTransferHasFiles(event.dataTransfer) && dragDepth.current === 0) return
+    if (!dragOver) return
     event.preventDefault()
-    dragDepth.current = Math.max(0, dragDepth.current - 1)
-    if (dragDepth.current === 0) setDragOver(false)
+    if (!isLeavingDropTarget(event)) return
+    setDragOver(false)
   }
 
   const onDrop = (event) => {
     event.preventDefault()
-    dragDepth.current = 0
+    event.stopPropagation()
     setDragOver(false)
     if (disabled || busy) return
     deliverFiles(filesFromDataTransfer(event.dataTransfer, accept))
@@ -75,7 +75,6 @@ export default function ProductPhotoStrip({
   useEffect(() => {
     if (disabled) return undefined
     const resetDrag = () => {
-      dragDepth.current = 0
       setDragOver(false)
     }
     const onDocDragOver = (event) => {
@@ -132,7 +131,7 @@ export default function ProductPhotoStrip({
           <label className="photo-strip-add">
             <span>+</span>
             {count ? 'Add photos' : 'Add photo'}
-            <input type="file" accept={accept} multiple disabled={disabled || busy} onChange={onAddFiles} />
+            <input className="photo-strip-file" type="file" accept={accept} multiple disabled={disabled || busy} onChange={onAddFiles} />
           </label>
         ) : null}
       </div>

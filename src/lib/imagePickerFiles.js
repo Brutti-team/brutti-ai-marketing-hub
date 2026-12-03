@@ -31,8 +31,35 @@ export function isAcceptedFile(file, accept = 'image/*') {
 
 export function dataTransferHasFiles(dataTransfer) {
   if (!dataTransfer) return false
-  const types = Array.from(dataTransfer.types || [])
-  return types.includes('Files') || types.includes('application/x-moz-file')
+  const types = dataTransfer.types
+  if (types) {
+    const list = typeof types.contains === 'function'
+      ? ['Files', 'application/x-moz-file', 'public.file-url'].filter((type) => types.contains(type))
+      : Array.from(types)
+    if (list.includes('Files') || list.includes('application/x-moz-file') || list.includes('public.file-url')) return true
+  }
+  const items = dataTransfer.items
+  if (items && items.length) {
+    for (let i = 0; i < items.length; i += 1) {
+      if (items[i]?.kind === 'file') return true
+    }
+  }
+  return Boolean(dataTransfer.files && dataTransfer.files.length)
+}
+
+/** True when a dragleave has actually left the dropzone, not just moved onto a child. */
+export function isLeavingDropTarget(event) {
+  const root = event?.currentTarget
+  if (!root) return true
+  const related = event.relatedTarget
+  if (related && typeof root.contains === 'function' && root.contains(related)) return false
+  if (typeof root.getBoundingClientRect === 'function' && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+    const rect = root.getBoundingClientRect()
+    if (event.clientX > rect.left && event.clientX < rect.right && event.clientY > rect.top && event.clientY < rect.bottom) {
+      return false
+    }
+  }
+  return true
 }
 
 function withInferredType(file) {
