@@ -30,4 +30,93 @@ list = s.saveMarketingCampaign(list, { ...kol, imageUrl: '', removeImage: true }
 assert.equal(s.loadMarketingCampaigns().find((item) => item.id === kol.id).imageUrl, '', 'image removed')
 list = s.saveMarketingCampaign(list, { name: 'Bunt', tool: 'Bunting', imageDataUrl: img })
 assert.equal(s.loadMarketingCampaigns().find((item) => item.name === 'Bunt').imageUrl, '', 'non-KOL tools ignore image uploads')
+// Relative poster paths from marketing-tools.json must resolve to the data repo, not the app origin.
+mem.set(s.MARKETING_TOOLS_STORAGE_KEY, JSON.stringify([{
+  id: 'mt-relative',
+  name: 'Brutti Open Day',
+  tool: 'KOL',
+  status: 'Idea',
+  imageUrl: 'images/marketing/mt-7c3ec661-3179-4ed3-8023-43884d90fc9c.jpg',
+  notes: 'keep me',
+  extraImageIds: [{ id: 'extra-1', name: 'two.jpg' }],
+}]))
+const resolved = s.loadMarketingCampaigns()
+assert.equal(resolved.length, 1)
+assert.equal(
+  resolved[0].imageUrl,
+  'https://brutti-team.github.io/brutti-hub-data/images/marketing/mt-7c3ec661-3179-4ed3-8023-43884d90fc9c.jpg',
+  'relative imageUrl is resolved through dataUrl()',
+)
+assert.equal(resolved[0].notes, 'keep me')
+assert.equal(resolved[0].extraImageIds[0].id, 'extra-1')
+
+const dataKept = 'data:image/jpeg;base64,AAAA'
+assert.equal(s.resolveCampaignImageUrl(dataKept), dataKept)
+assert.equal(s.campaignImageNeedsGithubBackfill(''), true)
+assert.equal(s.campaignImageNeedsGithubBackfill('images/marketing/poster.jpg'), true)
+assert.equal(s.campaignImageNeedsGithubBackfill('https://drive.google.com/uc?id=abc'), true)
+assert.equal(s.campaignImageNeedsGithubBackfill('https://lh3.googleusercontent.com/d/abc'), true)
+assert.equal(s.campaignImageNeedsGithubBackfill('https://drive.usercontent.google.com/download?id=abc'), true)
+assert.equal(s.campaignImageNeedsGithubBackfill(dataKept), false)
+assert.equal(s.campaignImageNeedsGithubBackfill('https://brutti-team.github.io/brutti-hub-data/images/marketing/mt.jpg'), false)
+
+const github = [{
+  id: 'mt-7c3ec661-3179-4ed3-8023-43884d90fc9c',
+  name: 'Brutti Open Day',
+  tool: 'KOL',
+  imageUrl: 'images/marketing/mt-7c3ec661-3179-4ed3-8023-43884d90fc9c.jpg',
+  notes: 'github notes must not be copied',
+}]
+const expectedImage = 'https://brutti-team.github.io/brutti-hub-data/images/marketing/mt-7c3ec661-3179-4ed3-8023-43884d90fc9c.jpg'
+
+const byId = s.backfillLocalCampaignImages([{
+  id: 'mt-7c3ec661-3179-4ed3-8023-43884d90fc9c',
+  name: 'Brutti Open Day',
+  tool: 'KOL',
+  status: 'Idea',
+  imageUrl: '',
+  notes: 'local notes',
+  extraImageIds: [{ id: 'extra-1', name: 'two.jpg' }],
+}], github)
+assert.equal(byId[0].imageUrl, expectedImage, 'empty local imageUrl is filled from GitHub by id')
+assert.equal(byId[0].notes, 'local notes', 'other local fields are kept')
+assert.equal(byId[0].extraImageIds[0].id, 'extra-1', 'extra photos are kept')
+
+const byName = s.backfillLocalCampaignImages([{
+  id: 'mt-local-other-id',
+  name: 'brutti open day',
+  tool: 'KOL',
+  imageUrl: 'https://drive.google.com/uc?export=view&id=17SfKpEE9qFCHBSU0uMwm8Z5oZwXhPAXX',
+  cost: 200,
+}], github)
+assert.equal(byName[0].imageUrl, expectedImage, 'legacy Drive URL is replaced using case-insensitive name')
+assert.equal(byName[0].id, 'mt-local-other-id')
+assert.equal(byName[0].cost, 200)
+
+const relativeBackfill = s.backfillLocalCampaignImages([{
+  id: 'mt-7c3ec661-3179-4ed3-8023-43884d90fc9c',
+  name: 'Brutti Open Day',
+  tool: 'KOL',
+  imageUrl: 'images/marketing/mt-7c3ec661-3179-4ed3-8023-43884d90fc9c.jpg',
+}], github)
+assert.equal(relativeBackfill[0].imageUrl, expectedImage, 'relative local path is replaced with the GitHub data URL')
+
+const keptGood = s.backfillLocalCampaignImages([{
+  id: 'mt-7c3ec661-3179-4ed3-8023-43884d90fc9c',
+  name: 'Brutti Open Day',
+  tool: 'KOL',
+  imageUrl: dataKept,
+  notes: 'mine',
+}], github)
+assert.equal(keptGood[0].imageUrl, dataKept, 'a working local data URL is not overwritten')
+assert.equal(keptGood.length, 1)
+
+const extraLocal = s.backfillLocalCampaignImages([
+  { id: 'mt-7c3ec661-3179-4ed3-8023-43884d90fc9c', name: 'Brutti Open Day', tool: 'KOL', imageUrl: '' },
+  { id: 'mt-only-local', name: 'My new campaign', tool: 'Bunting', imageUrl: '', notes: 'stay' },
+], github)
+assert.equal(extraLocal.length, 2, 'local-only campaigns are not deleted')
+assert.equal(extraLocal[1].notes, 'stay')
+assert.equal(extraLocal[1].imageUrl, '', 'unmatched local campaigns are left unchanged')
+
 console.log('marketing tools store smoke: ok')
