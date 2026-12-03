@@ -3,6 +3,7 @@ import { listGoogleKolSabah } from './lib/googleWorkspace'
 import { USE_GITHUB_DATA, loadGitHubKols } from './lib/dataSource.js'
 import { filterKols, isHiddenKol, normalizeKol, sampleKolSabah } from './lib/kolSabah'
 import { PreferWebpImg } from './lib/PreferWebpImg.jsx'
+import { SearchField } from './SearchField.jsx'
 
 export default function KolSabahDirectory({ workspaceActive }) {
   const [kols, setKols] = useState(() => sampleKolSabah())
@@ -21,7 +22,7 @@ export default function KolSabahDirectory({ workspaceActive }) {
     <section className="panel kol-directory">
       <div className="panel-heading"><div><span className="eyebrow">KOL SABAH DIRECTORY</span><h3>{visible.length} of {kols.length}</h3></div></div>
       <div className="kol-controls">
-        <input type="search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search KOLs"/>
+        <SearchField placeholder="Search" value={query} onChange={setQuery} aria-label="Search KOLs"/>
       </div>
       {visible.length === 0 ? <div className="mt-empty"><strong>No KOLs match.</strong></div> : (
         <div className="kol-grid">

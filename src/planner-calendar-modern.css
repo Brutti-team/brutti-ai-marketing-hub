@@ -53,7 +53,7 @@
 /* Form + day sheet */
 .pcal-form { max-width: 460px; }
 .pcal-form .modal-head h2 { margin: 0; font-size: 20px; }
-.pcal-form textarea { width: 100%; resize: vertical; }
+.pcal-form textarea { width: 100%; resize: none; }
 .pcal-form .modal-actions > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .pcal-daylist { margin-top: 12px; display: grid; gap: 6px; }
 .pcal-daylist .pcal-chip { padding: 8px 10px; }

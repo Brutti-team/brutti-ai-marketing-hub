@@ -187,7 +187,7 @@ button[hidden] {
 
 /* KOL Sabah directory */
 .kol-controls { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 16px; }
-.kol-controls input { flex: 1 1 240px; min-width: 0; }
+.kol-controls input, .kol-controls .search-field { flex: 1 1 240px; min-width: 0; }
 .kol-controls select { flex: 0 1 260px; min-width: 0; }
 .kol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
 .kol-card { border: 1px solid rgba(127,127,127,.25); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -217,7 +217,7 @@ button[hidden] {
 .kol-directory .kol-card footer { margin-top: auto; }
 .kol-directory .kol-card footer .button { width: 100%; }
 .kol-directory .kol-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-.kol-directory .kol-controls input, .kol-directory .kol-controls select { width: 100%; min-width: 0; max-width: none; flex: none; }
+.kol-directory .kol-controls input, .kol-directory .kol-controls .search-field, .kol-directory .kol-controls select { width: 100%; min-width: 0; max-width: none; flex: none; }
 @media (max-width: 640px) { .kol-directory .kol-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .kol-directory .kol-details { margin: 0; display: grid; gap: 6px; font-size: .82em; line-height: 1.35; }
 .kol-directory .kol-details dt { font-size: .78em; }
@@ -774,7 +774,17 @@ html[data-theme='dark'] .settings-list-icon {
   text-align: center;
 }
 .product-modal .modal-head > div { flex: 1; text-align: center; }
-.product-modal .modal-head h2 { margin-top: 0; text-align: center; text-transform: none; }
+.product-modal .modal-head h2 { margin-top: 0; margin-bottom: 0; text-align: center; text-transform: none; }
+.product-modal .modal-head .product-modal-category {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--muted, #929792);
+  font-size: .75em;
+  font-weight: 500;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+}
 .product-modal .modal-head .icon-button { position: absolute; right: 0; top: 0; }
 .product-details-block { display: grid; gap: 8px; text-transform: none; }
 .product-details-block h3,
@@ -812,5 +822,4 @@ html[data-theme='dark'] .settings-list-icon {
 .product-detail-row p { margin: 0; color: var(--charcoal, #202522); font-size: 12px; line-height: 1.5; }
 .product-modal .product-modal-body > div > span { text-transform: none; letter-spacing: normal; }
 
-/* Product detail modal: category text (e.g. Tables & Kitchen Counters) is centered (Michelle, 26 Nov 2026). */
-.product-modal .product-modal-body > div > span { display: block; text-align: center; }
+/* Product detail modal: category sits centered under the product name (Michelle, 3 Dec 2026). */
