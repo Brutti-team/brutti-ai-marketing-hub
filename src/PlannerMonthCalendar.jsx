@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { dateFromKey, localDateKey, monthGridKeys } from './lib/dateUtils'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { dateFromKey, formatMonthTitle, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
 import { formatDisplayDateFromKey, formatDisplayTimeFromHm, formatDisplayWeekdayDate } from './lib/formatDate'
 import { NOTE_KINDS, buildPlanObjective, checklistProgress, parsePlanObjective } from './lib/plannerNote'
 import PlannerChecklist from './PlannerChecklist'
@@ -37,6 +37,128 @@ const clock = (time) => formatDisplayTimeFromHm(time)
 const splitPlanNote = (plan) => parsePlanObjective(plan?.objective)
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches
 const dayLabel = (key) => formatDisplayWeekdayDate(key)
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const YEAR_FLOOR = 2024
+const YEAR_CEILING = 2030
+
+export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }) {
+  const selected = startOfMonth(monthAnchor)
+  const selectedYear = selected.getFullYear()
+  const selectedMonth = selected.getMonth()
+  const [open, setOpen] = useState(false)
+  const [viewYear, setViewYear] = useState(selectedYear)
+  const buttonRef = useRef(null)
+  const popRef = useRef(null)
+
+  const years = useMemo(() => {
+    const set = new Set()
+    for (let year = YEAR_FLOOR; year <= YEAR_CEILING; year += 1) set.add(year)
+    for (const year of planYears) {
+      const value = Number(year)
+      if (Number.isInteger(value) && value >= 1990 && value <= 2100) set.add(value)
+    }
+    set.add(selectedYear)
+    set.add(viewYear)
+    return [...set].sort((a, b) => a - b)
+  }, [planYears, selectedYear, viewYear])
+
+  useEffect(() => {
+    if (open) setViewYear(selectedYear)
+  }, [open, selectedYear])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (event) => { if (event.key === 'Escape') setOpen(false) }
+    const onPointer = (event) => {
+      if (popRef.current?.contains(event.target) || buttonRef.current?.contains(event.target)) return
+      setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onPointer)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open || !buttonRef.current || !popRef.current) return undefined
+    const place = () => {
+      const button = buttonRef.current.getBoundingClientRect()
+      const pop = popRef.current
+      const width = pop.offsetWidth
+      const height = pop.offsetHeight
+      let left = button.left
+      let top = button.bottom + 8
+      if (left + width > window.innerWidth - 16) left = Math.max(16, window.innerWidth - 16 - width)
+      if (top + height > window.innerHeight - 16) top = Math.max(16, button.top - 8 - height)
+      pop.style.left = `${Math.max(16, left)}px`
+      pop.style.top = `${top}px`
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [open, viewYear, years])
+
+  const pickMonth = (monthIndex) => {
+    onChange(startOfMonth(new Date(viewYear, monthIndex, 1)))
+    setOpen(false)
+  }
+
+  return (
+    <div className="pcal-my">
+      <button
+        type="button"
+        ref={buttonRef}
+        className={`month-title-big pcal-my-button${open ? ' is-open' : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Choose month and year, currently ${formatMonthTitle(selected)}`}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <strong className="pcal-my-label">{formatMonthTitle(selected)}</strong>
+        <svg className="pcal-my-chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.2 6.2 8 10l3.8-3.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
+      {open ? (
+        <div className="pcal-my-popover" ref={popRef} role="dialog" aria-label="Choose month and year">
+          <div className="pcal-my-years">
+            <button type="button" className="pcal-my-shift" aria-label="Previous year" onClick={() => setViewYear((year) => year - 1)}>‹</button>
+            <div className="pcal-my-year-list">
+              {years.map((year) => (
+                <button
+                  type="button"
+                  key={year}
+                  className={`pcal-my-year${year === viewYear ? ' is-view' : ''}${year === selectedYear ? ' is-current' : ''}`}
+                  aria-pressed={year === viewYear}
+                  onClick={() => setViewYear(year)}
+                >{year}</button>
+              ))}
+            </div>
+            <button type="button" className="pcal-my-shift" aria-label="Next year" onClick={() => setViewYear((year) => year + 1)}>›</button>
+          </div>
+          <div className="pcal-my-months">
+            {MONTH_SHORT.map((name, index) => {
+              const selectedHere = viewYear === selectedYear && index === selectedMonth
+              return (
+                <button
+                  type="button"
+                  key={name}
+                  className={`pcal-my-month${selectedHere ? ' is-selected' : ''}`}
+                  aria-current={selectedHere ? 'date' : undefined}
+                  onClick={() => pickMonth(index)}
+                >{name}</button>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 
 function Chip({ plan, onOpen }) {
   const { time, items } = splitPlanNote(plan)

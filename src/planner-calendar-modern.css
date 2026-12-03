@@ -144,3 +144,162 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
 .pcal-form .pcal-daylist .pcal-daycheck { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; padding: 4px 6px 4px 12px; text-align: left; }
 .pcal-form .pcal-daylist .pcal-daycheck input { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; margin: 0; }
 .pcal-form .pcal-daylist .pcal-daycheck span { flex: 1; min-width: 0; text-align: left; font-weight: 500; }
+
+/* Clickable month/year title + dark picker (Michelle, 3 Dec 2026). */
+.pcal-my { position: relative; display: inline-flex; min-width: 0; }
+.pcal-my-button {
+  margin: 0;
+  padding: 2px 6px 2px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.planner-summary > div:first-child .pcal-my-button .pcal-my-label,
+.pcal-my-button .pcal-my-label {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+.pcal-my-button:hover,
+.pcal-my-button.is-open {
+  background: rgba(168, 230, 207, 0.18);
+}
+.pcal-my-button:focus-visible {
+  outline: 2px solid #A8E6CF;
+  outline-offset: 2px;
+}
+.pcal-my-chevron {
+  flex: none;
+  opacity: .55;
+  transition: transform .16s ease, opacity .16s ease;
+}
+.pcal-my-button:hover .pcal-my-chevron,
+.pcal-my-button.is-open .pcal-my-chevron { opacity: .9; }
+.pcal-my-button.is-open .pcal-my-chevron { transform: rotate(180deg); }
+
+.pcal-my-popover {
+  position: fixed;
+  z-index: 80;
+  width: min(392px, calc(100vw - 32px));
+  padding: 14px;
+  border: 1px solid rgba(168, 230, 207, 0.35);
+  border-radius: 16px;
+  background: #0e1311;
+  color: #eef2ef;
+  box-shadow: 0 18px 44px rgba(10, 18, 14, .5), 0 0 0 1px rgba(168, 230, 207, 0.08);
+  overflow: hidden;
+}
+.pcal-my-years {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.pcal-my-year-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.pcal-my-shift,
+.pcal-my-year,
+.pcal-my-month {
+  margin: 0;
+  border: 1px solid transparent;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  box-sizing: border-box;
+}
+.pcal-my-shift {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  color: #d5ddd8;
+  font-size: 18px;
+  line-height: 1;
+}
+.pcal-my-year {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: #c5cec9;
+  font-size: 12px;
+  font-weight: 650;
+}
+.pcal-my-year.is-current { color: #f3f7f4; }
+.pcal-my-shift:hover,
+.pcal-my-year:hover,
+.pcal-my-month:hover {
+  background: rgba(168, 230, 207, 0.16);
+  border-color: rgba(168, 230, 207, 0.45);
+  color: #A8E6CF;
+}
+.pcal-my-year.is-view,
+.pcal-my-year.is-view:hover,
+.pcal-my-month.is-selected,
+.pcal-my-month.is-selected:hover {
+  background: #A8E6CF;
+  border-color: #A8E6CF;
+  color: #0B0B0B;
+}
+.pcal-my-months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.pcal-my-month {
+  min-height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .05);
+  color: #e6ebe8;
+  font-size: 13px;
+  font-weight: 650;
+}
+.pcal-my-month.is-selected {
+  background: #A8E6CF;
+  border-color: #A8E6CF;
+  color: #0B0B0B;
+}
+.pcal-my-popover,
+.pcal-my-popover *,
+.pcal-my-year-list {
+  scrollbar-width: none;
+}
+.pcal-my-popover::-webkit-scrollbar,
+.pcal-my-popover *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+html[data-theme='dark'] .pcal-my-popover {
+  background: #111614;
+  border-color: rgba(168, 230, 207, 0.35);
+}
+html[data-theme='dark'] .pcal-my-button:hover,
+html[data-theme='dark'] .pcal-my-button.is-open {
+  background: rgba(168, 230, 207, 0.16);
+}
+html[data-theme='dark'] .pcal-my-button:focus-visible {
+  outline-color: #A8E6CF;
+}
