@@ -1,0 +1,246 @@
+/* Desktop only (Michelle, 3 Dec 2026): keep Content Studio and Calendar
+   Planner as two separate pages, and fit each one inside a single laptop
+   viewport (1366x768 and 1440x900) with no vertical page scroll. Mobile
+   and other pages are left as they are. Long generated captions may
+   scroll inside their own card. */
+
+@media (min-width: 960px) {
+  html:has(.content-studio-page),
+  html:has(.planner-month-page) {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  html:has(.content-studio-page) body,
+  html:has(.planner-month-page) body,
+  html:has(.content-studio-page) #root,
+  html:has(.planner-month-page) #root {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app-shell:has(.content-studio-page),
+  .app-shell:has(.planner-month-page) {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-main:has(.content-studio-page),
+  .app-main:has(.planner-month-page) {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Keep the floating bottom nav clear, but stay inside 100vh so the
+     document itself does not grow a page scrollbar. The !important
+     beats laptop-bottom-nav.css's 118px padding-bottom. */
+  .app-main:has(.content-studio-page) > main,
+  .app-main:has(.planner-month-page) > main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: 16px !important;
+    padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 100%;
+    max-width: 1500px;
+    align-self: stretch;
+  }
+
+  .content-studio-page,
+  .planner-month-page {
+    flex: 1 1 auto;
+    align-self: stretch;
+    width: 100%;
+    max-width: 1320px;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: 8px;
+    padding-bottom: 0;
+    margin-inline: auto;
+  }
+
+  .content-studio-page > .page-header,
+  .planner-month-page > .page-header {
+    flex: 0 0 auto;
+    margin-bottom: 10px;
+    gap: 16px;
+  }
+
+  /* ---- Content Studio ---- */
+  .content-studio-page .bm-caption-studio {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 0;
+    padding-bottom: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .content-studio-page .bm-caption-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 12px;
+    align-items: stretch;
+    overflow: hidden;
+  }
+
+  /* With no caption yet, use one comfortable column under the title
+     instead of leaving an empty second grid track. */
+  .content-studio-page .bm-caption-layout:not(.has-output) {
+    grid-template-columns: minmax(280px, 640px);
+    justify-content: start;
+  }
+
+  .content-studio-page .bm-caption-form,
+  .content-studio-page .bm-caption-results {
+    min-height: 0;
+    max-height: 100%;
+    overflow: auto;
+    padding: 14px 16px;
+  }
+
+  .content-studio-page .bm-caption-form {
+    gap: 8px;
+  }
+
+  .content-studio-page .bm-caption-form .bm-caption-row {
+    gap: 10px;
+  }
+
+  .content-studio-page .bm-caption-form > label textarea {
+    min-height: 0;
+    height: 4.4em;
+    max-height: 4.4em;
+    resize: none;
+  }
+
+  .content-studio-page .bm-details {
+    gap: 6px;
+  }
+
+  .content-studio-page .bm-caption-actions .button {
+    min-height: 40px;
+  }
+
+  .content-studio-page .bm-caption-results {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .content-studio-page .bm-caption-results-head {
+    flex: 0 0 auto;
+  }
+
+  .content-studio-page .bm-caption-card {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .content-studio-page .bm-caption-card textarea {
+    flex: 1 1 auto;
+    min-height: 72px;
+    max-height: 100%;
+    overflow: auto;
+    resize: none;
+  }
+
+  .content-studio-page .bm-caption-card.is-compact {
+    flex: 0 1 auto;
+  }
+
+  .content-studio-page .bm-caption-card.is-compact textarea {
+    min-height: 64px;
+    max-height: 88px;
+  }
+
+  /* ---- Calendar Planner ---- */
+  .planner-month-page .planner-summary {
+    flex: 0 0 auto;
+    min-height: 0;
+    margin-bottom: 8px;
+    padding: 6px 12px;
+  }
+
+  .planner-month-page .planner-summary.dynamic-planner-summary > div:first-child strong.month-title-big {
+    font-size: 22px;
+  }
+
+  .planner-month-page .week-calendar.pcal,
+  .planner-month-page .planner-calendar-workspace .week-calendar.pcal,
+  .planner-month-page .week-calendar.month-calendar {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .planner-month-page .pcal-weekdays {
+    flex: 0 0 auto;
+  }
+
+  .planner-month-page .pcal-weekdays > div {
+    padding: 6px 4px;
+  }
+
+  .planner-month-page .pcal-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+
+  .planner-month-page .pcal-cell,
+  .planner-month-page .week-calendar.month-calendar .calendar-day.month-day,
+  .planner-month-page .planner-calendar-workspace .week-calendar.month-calendar .calendar-day.month-day {
+    min-height: 0;
+    height: auto;
+    padding: 3px 4px 4px;
+    overflow: hidden;
+  }
+
+  .planner-month-page .pcal-cell-head {
+    min-height: 20px;
+  }
+
+  .planner-month-page .pcal-chips {
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+/* Tighter laptop height (Acer 1366x768 and similar). */
+@media (min-width: 960px) and (max-height: 820px) {
+  .app-main:has(.content-studio-page) > main,
+  .app-main:has(.planner-month-page) > main {
+    padding-top: 12px !important;
+    padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .content-studio-page > .page-header,
+  .planner-month-page > .page-header {
+    margin-bottom: 8px;
+  }
+
+  .planner-month-page .planner-summary {
+    margin-bottom: 6px;
+  }
+}
