@@ -35,7 +35,7 @@ import { buildPlanObjective, parsePlanObjective } from './lib/plannerNote'
 import { addMonths, dateFromKey, formatTimestamp, greetingForNow, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
 import { formatDisplayDate, formatDisplayDateFromKey, formatDisplayDateTime, formatDisplayTime } from './lib/formatDate'
 import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './lib/metaProductPhoto'
-import { downloadLocalProductEdits } from './lib/exportProductEdits'
+import { downloadLocalProductEdits, downloadProductLibraryMarkdown, printProductLibraryPdf } from './lib/exportProductEdits'
 import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
 import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
@@ -1332,6 +1332,42 @@ const SHOW_META_IMAGE_MATCHING = false
 // Hidden after the 20 Nov 2026 Product Library wipe. Set to true only after the Apps Script upsert fix is deployed.
 const SHOW_SYNC_NOTION_PRODUCTS = false
 
+function ExportEditsMenu({ onMarkdown, onPdf, onJson }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const onPointer = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  const choose = (action) => {
+    setOpen(false)
+    action?.()
+  }
+  return (
+    <div className="export-edits-menu" ref={rootRef}>
+      <button className="button secondary small" type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Export edits</button>
+      {open ? (
+        <ul className="export-edits-panel" role="menu">
+          <li><button type="button" role="menuitem" onClick={() => choose(onMarkdown)}>Markdown (.md)</button></li>
+          <li><button type="button" role="menuitem" onClick={() => choose(onPdf)}>PDF (.pdf)</button></li>
+          <li><button type="button" role="menuitem" onClick={() => choose(onJson)}>JSON (.json)</button></li>
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
 function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, onDeleteProduct, onExportEdits, deletedProductIds = [], hiddenProductNames = [], toast }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
@@ -1607,7 +1643,11 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         <SearchField icon={<Icon name="search"/>} value={query} onChange={setQuery} placeholder="Search products, category or price…" aria-label="Search products, category or price"/>
         <select className="category-list" aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((value) => <option key={value} value={value}>{value}</option>)}</select>
         <span className="source-count">{productData.length} loaded</span>
-        <button className="button secondary small" type="button" onClick={onExportEdits}>Export edits</button>
+        <ExportEditsMenu
+          onMarkdown={() => toast(downloadProductLibraryMarkdown({ products: visible }).message)}
+          onPdf={() => toast(printProductLibraryPdf({ products: visible }).message)}
+          onJson={onExportEdits}
+        />
         {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
         <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
       </div>
