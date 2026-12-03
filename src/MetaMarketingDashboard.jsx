@@ -515,13 +515,13 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
 
       <div className="mmd-grid">
         <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">INTERAKSI</span><h4>Interaksi ikut hari</h4></div><span className="mmd-chip">Last 7 days</span></div>
+          <div className="mmd-card-head"><div><span className="eyebrow">Interaction by day</span></div><span className="mmd-chip">Last 7 days</span></div>
           <LineChart labels={weekView.labels} lines={weekView.series('interactions')} />
           <Legend items={weekView.lineSets} />
         </article>
 
         <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">TONTONAN</span><h4>Views ikut hari</h4></div><span className="mmd-chip">Last 7 days</span></div>
+          <div className="mmd-card-head"><div><span className="eyebrow">Views by day</span></div><span className="mmd-chip">Last 7 days</span></div>
           <BarChart labels={weekView.labels} groups={weekView.series('views')} />
           <Legend items={weekView.lineSets} />
         </article>

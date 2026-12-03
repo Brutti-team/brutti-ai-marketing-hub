@@ -130,6 +130,7 @@ export const EXTRA_PAIRS = [
   ['Last month', 'Bulan lepas', 'Sebulan lepas'],
   ['Last 7 days', 'Seminggu lepas'],
   ['Interactions by day', 'Interaksi mengikut hari', 'Interaksi ikut hari'],
+  ['Interaction by day', 'Interaksi mengikut hari', 'Interaksi ikut hari'],
   ['Views by day', 'Tontonan mengikut hari', 'Views ikut hari'],
   ['Last year', 'Tahun lepas', 'Setahun lepas'],
   ['No comparison', 'Tiada perbandingan'],
