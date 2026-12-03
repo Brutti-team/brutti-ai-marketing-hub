@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { attachSearchClear } from './lib/attachSearchClear.js'
 
 const STORAGE_KEY = 'brutti-idea-vault-v1'
 const STYLE_ID = 'brutti-idea-vault-style'
@@ -106,7 +107,7 @@ function ensureStyle() {
     .idea-vault-form label{display:grid;gap:6px;font-size:.82rem;font-weight:700}.idea-vault-form .wide{grid-column:1/-1}
     .idea-vault-form input,.idea-vault-form select,.idea-vault-form textarea,.idea-vault-search{width:100%;box-sizing:border-box;border:1px solid var(--border,rgba(120,120,120,.25));border-radius:10px;padding:10px 11px;background:var(--surface,#fff);color:inherit;font:inherit}
     .idea-vault-form textarea{min-height:82px;resize:none}.idea-vault-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;grid-column:1/-1}
-    .idea-vault-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 10px;flex-wrap:wrap}.idea-vault-search{max-width:420px}
+    .idea-vault-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:14px 0 10px;flex-wrap:wrap}.idea-vault-search-wrap{position:relative;max-width:420px;width:100%;flex:1}.idea-vault-search-wrap .idea-vault-search{width:100%;padding-right:32px;box-sizing:border-box}
     .idea-vault-count{font-size:.82rem;opacity:.66}.idea-vault-list{display:grid;gap:10px}
     .idea-vault-card{border:1px solid var(--border,rgba(120,120,120,.2));border-radius:14px;padding:0;background:rgba(127,127,127,.035)}
     .idea-vault-card-top{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;cursor:pointer;list-style:none;padding:14px}
@@ -221,9 +222,14 @@ function mountVault(page) {
   search.type = 'search'
   search.className = 'idea-vault-search'
   search.placeholder = 'Search saved ideas…'
+  search.setAttribute('aria-label', 'Search saved ideas')
+  const searchWrap = document.createElement('div')
+  searchWrap.className = 'idea-vault-search-wrap'
+  searchWrap.append(search)
+  attachSearchClear(search)
   const count = document.createElement('span')
   count.className = 'idea-vault-count'
-  toolbar.append(search, count)
+  toolbar.append(searchWrap, count)
 
   const list = document.createElement('div')
   list.className = 'idea-vault-list'
