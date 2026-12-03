@@ -1,6 +1,6 @@
 import { formatDisplayDate, formatDisplayDateTime } from './lib/formatDate'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { USE_GITHUB_DATA, loadMetaArchivePosts } from './lib/dataSource.js'
+import { USE_GITHUB_DATA, dataUrl, loadMetaArchivePosts } from './lib/dataSource.js'
 
 // Meta marketing dashboard (read-only). Uses only the post-level fields the
 // existing meta-insights snapshot already returns. Metrics Meta does not sync
@@ -106,6 +106,37 @@ function labelStep(count, width) {
 }
 function postDate(value) { return formatDisplayDateTime(value) }
 
+const THUMBNAIL_KEYS = ['thumbnailUrl', 'thumbnail_url', 'mediaUrl', 'media_url', 'full_picture', 'fullPicture', 'thumbnail', 'imageUrl', 'picture']
+
+function postThumbnailUrl(post) {
+  for (const key of THUMBNAIL_KEYS) {
+    const raw = String(post?.[key] || '').trim()
+    if (raw) return dataUrl(raw)
+  }
+  return ''
+}
+
+function postTitle(post) {
+  const caption = String(post?.caption || '').trim()
+  if (caption) return caption
+  const type = String(post?.type || '').trim()
+  return type || 'Untitled post'
+}
+
+function PostThumb({ post }) {
+  const [broken, setBroken] = useState(false)
+  const src = post.thumbnailUrl
+  const label = post.platform === 'instagram' ? 'IG' : 'FB'
+  if (!src || broken) return <i className={`mmd-badge ${post.platform}`}>{label}</i>
+  return (
+    <span className="mmd-post-thumb">
+      <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
+      <i className={`mmd-badge mmd-badge-corner ${post.platform}`}>{label}</i>
+    </span>
+  )
+}
+
+
 function metaDashboardPosts(snapshot) {
   const raw = [
     ...(Array.isArray(snapshot?.facebook?.topPosts) ? snapshot.facebook.topPosts : []),
@@ -124,6 +155,7 @@ function metaDashboardPosts(snapshot) {
       platform: String(post?.platform || 'facebook').toLowerCase() === 'instagram' ? 'instagram' : 'facebook',
       type: contentType(post?.format),
       caption: String(post?.message || '').trim().split('\n').find((line) => line.trim()) || '',
+      thumbnailUrl: postThumbnailUrl(post),
       permalink: String(post?.permalink || ''),
       views: num(post?.views), reach: num(post?.reach), reactions, comments, shares, saves, interactions,
     })
@@ -398,7 +430,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
     const keys = [...new Set(allPosts.map((post) => monthKeyOf(post.time)))]
     return keys.sort().reverse()
   }, [allPosts])
-  const yearsWithData = useMemo(() => [...new Set(monthsWithData.map((key) => key.slice(0, 4)))], [monthsWithData])
+  const yearsWithData = useMemo(() => [...new Set([...monthsWithData.map((key) => key.slice(0, 4)), ...Object.keys(snapshot?.archiveCounts || {})])], [monthsWithData, snapshot])
   const now = new Date()
   const yearOptions = calendarYears(yearsWithData, now)
   const fallbackYear = yearOptions.includes(String(now.getFullYear()))
@@ -614,7 +646,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
             <div className="mmd-post mmd-post-head"><span>Post</span><b>Views</b><b>Reach</b><b>Interaksi</b><span /></div>
             {topPosts.map((p) => (
               <div className="mmd-post" key={p.id}>
-                <span className="mmd-post-main"><i className={`mmd-badge ${p.platform}`}>{p.platform === 'facebook' ? 'FB' : 'IG'}</i><span><strong>{postDate(p.time)} · {p.type}</strong>{p.caption ? <small>{p.caption}</small> : null}</span></span>
+                <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)} · {p.type}</small></span></span>
                 <b data-label="Views">{fmt(p.views)}</b><b data-label="Reach">{fmt(p.reach)}</b><b data-label="Interaksi">{fmt(p.interactions)}</b>
                 {p.permalink ? <a className="mmd-view-post" href={p.permalink} target="_blank" rel="noreferrer">View post</a> : <span />}
               </div>
