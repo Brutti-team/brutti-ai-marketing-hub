@@ -61,6 +61,7 @@ import KolSabahDirectory from './KolSabahDirectory'
 import { SearchField } from './SearchField.jsx'
 import { contactLinks } from './lib/kolSabah'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
+import { OPEN_HUB_ITEM_EVENT } from './lib/hubReminders'
 import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
@@ -923,10 +924,18 @@ const SHOW_PLANNER_TODAY_BUTTON = false
 const MONTH_CELL_LIMIT = 3
 const MONTH_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan }) {
+function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan, openPlanId, onOpenPlanHandled }) {
   const [monthAnchor, setMonthAnchor] = useState(() => startOfMonth(new Date()))
   const [expandedDay, setExpandedDay] = useState('')
+  const [requestedPlanId, setRequestedPlanId] = useState(null)
   const today = localDateKey()
+  useEffect(() => {
+    if (openPlanId == null || openPlanId === '') return
+    const plan = plans.find((item) => String(item.id) === String(openPlanId))
+    if (plan?.date) setMonthAnchor(startOfMonth(dateFromKey(plan.date)))
+    setRequestedPlanId(openPlanId)
+    onOpenPlanHandled?.()
+  }, [openPlanId, plans, onOpenPlanHandled])
   const monthDays = monthGridKeys(monthAnchor)
   const monthPrefix = localDateKey(monthAnchor).slice(0, 7)
   const plansByDate = plans.reduce((map, plan) => { (map[plan.date] = map[plan.date] || []).push(plan); return map }, {})
@@ -935,7 +944,7 @@ function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan }) {
     <div className="page planner-month-page">
       <PageHeader eyebrow={SHOW_PLANNER_HEADER_EYEBROW ? "Calendar Planner" : undefined} title="Calendar Planner" description="Calendar for marketing work: events, important posts and reminders." actions={<button className="button primary" onClick={() => newPlan(today)}><Icon name="plus"/>Add content</button>} />
       <div className="planner-summary dynamic-planner-summary"><div><PlannerMonthYearPicker monthAnchor={monthAnchor} onChange={setMonthAnchor} planYears={[...new Set(plans.map((plan) => Number(String(plan.date || '').slice(0, 4))).filter((year) => year >= 1990 && year <= 2100))]} /></div><div className={`planner-nav${SHOW_PLANNER_TODAY_BUTTON ? '' : ' is-pair'}`}><button className="button secondary small" onClick={() => moveMonth(-1)}>← Previous</button>{SHOW_PLANNER_TODAY_BUTTON ? <button className="button secondary small" onClick={() => setMonthAnchor(startOfMonth(new Date()))}>Today</button> : null}<button className="button secondary small" onClick={() => moveMonth(1)}>Next →</button></div></div>
-      {!SHOW_CLASSIC_MONTH_GRID ? <PlannerMonthCalendar plans={plans} monthAnchor={monthAnchor} onSavePlan={savePlan} onDeletePlan={deletePlan} onMoreOptions={openPlan}/> : null}
+      {!SHOW_CLASSIC_MONTH_GRID ? <PlannerMonthCalendar plans={plans} monthAnchor={monthAnchor} onSavePlan={savePlan} onDeletePlan={deletePlan} onMoreOptions={openPlan} requestedPlanId={requestedPlanId} onRequestHandled={() => setRequestedPlanId(null)}/> : null}
       {SHOW_CLASSIC_MONTH_GRID ? <section className="week-calendar month-calendar">{MONTH_WEEKDAYS.map((name) => <div className="month-weekday" key={`wd-${name}`}>{name}</div>)}{monthDays.map((date) => { const items = plansByDate[date] || []; const day = dateFromKey(date); const outside = !date.startsWith(monthPrefix); const expanded = expandedDay === date; const shown = expanded ? items : items.slice(0, MONTH_CELL_LIMIT); const extra = items.length - shown.length; return <div className={`calendar-day month-day ${date === today ? 'is-today' : ''} ${outside ? 'is-outside' : ''}`} key={date}><div className="calendar-day-head month-day-head"><strong>{day.getDate()}</strong></div><div className="calendar-items month-items">{shown.map((plan) => <button type="button" className={`calendar-item month-item ${stageClass(plan.status)}`} key={plan.id} onClick={() => openPlan(plan)} title={`${plan.title} · ${plan.type} · ${plan.status}`}><i className="month-dot" aria-hidden="true"/><strong data-user-content>{plan.title}</strong></button>)}{extra > 0 ? <button type="button" className="month-more" onClick={() => setExpandedDay(date)}>+{extra} more</button> : null}{expanded && items.length > MONTH_CELL_LIMIT ? <button type="button" className="month-more" onClick={() => setExpandedDay('')}>Show less</button> : null}</div></div>})}</section> : null}
       <div className="planner-bottom-grid"><section className="panel campaign-section"><div className="panel-heading"><div><span className="eyebrow">SMART CAMPAIGN IDEAS</span><h3>Ready for planning</h3></div></div><div className="campaign-list">{campaignIdeas.map((idea,index) => <article key={idea.title}><span className="campaign-index">{String(index+1).padStart(2,'0')}</span><div><strong>{idea.title}</strong><p>{idea.objective}</p><small>{idea.pillar}</small></div><button className="button secondary small" onClick={() => newPlan(today, idea)}>Plan idea</button></article>)}</div></section><section className="panel plan-list-section"><div className="panel-heading"><div><span className="eyebrow">ALL PLANS</span><h3>{plans.length} total items</h3></div></div><div className="compact-plan-list">{[...plans].sort((a,b) => a.date.localeCompare(b.date)).map((plan) => <div key={plan.id}><button onClick={() => openPlan(plan)}><time>{formatDisplayDateFromKey(plan.date)}</time><span><strong>{plan.title}</strong><small>{plan.type}</small></span><StatusPill>{plan.status}</StatusPill></button><button className="delete-plan" onClick={() => deletePlan(plan.id)} aria-label={`Delete ${plan.title}`}><Icon name="trash" size={15}/></button></div>)}</div></section></div>
     </div>
@@ -1021,7 +1030,7 @@ function KolImageThumb({ url, alt, className }) {
   return <a className={className} href={url} target="_blank" rel="noreferrer" onClick={(event) => openKolImage(event, url)} title="Buka gambar"><img src={url} alt={alt}/></a>
 }
 
-function MarketingTools({ workspaceActive, toast }) {
+function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaignHandled }) {
   const [campaigns, setCampaigns] = useState(() => (workspaceActive ? [] : loadMarketingCampaigns()))
   const [localCount, setLocalCount] = useState(() => loadMarketingCampaigns().length)
   const [busy, setBusy] = useState(false)
@@ -1094,6 +1103,14 @@ function MarketingTools({ workspaceActive, toast }) {
     setNotesMode(value.tool === 'KOL' && (value.imageUrl || value.imageDataUrl || extras.length) ? 'image' : 'text')
     setDraft({ ...value, extraImageIds: extras })
   }
+  useEffect(() => {
+    if (openCampaignId == null || openCampaignId === '') return
+    const campaign = campaigns.find((item) => String(item.id) === String(openCampaignId))
+    if (!campaign) return
+    setView('campaigns')
+    openDraft(campaign)
+    onOpenCampaignHandled?.()
+  }, [openCampaignId, campaigns, onOpenCampaignHandled])
   const startKolCampaign = (kol) => openDraft({ ...blankMarketingCampaign(), tool: 'KOL', name: `KOL: ${kol.name}`, tiktok: kol.tiktok || '', instagram: kol.instagram || '', facebook: kol.facebook || '', youtube: kol.youtube || '', phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '' })
   useEffect(() => {
     let cancelled = false
@@ -1952,6 +1969,10 @@ function App() {
   const [plans, setPlans] = useStoredState('brutti-plans-v2', initialPlans)
   const [activeContent, setActiveContent] = useState(null)
   const [activePlan, setActivePlan] = useState(null)
+  const [openPlanId, setOpenPlanId] = useState(null)
+  const [openCampaignId, setOpenCampaignId] = useState(null)
+  const contentRef = useRef(content)
+  contentRef.current = content
   const [toastMessage, setToastMessage] = useState('')
   const toastTimer = useRef(null)
   const [generator, setGenerator] = useState({ title:'', platform:'Facebook', type:'Behind the Scenes', product:'General / No Product', language:'Bahasa Melayu', tone:'Brutti Sabahan Casual', length:'short', brief:'', includeHashtags:true, driveFileId:'', assetName:'', driveLink:'' })
@@ -1975,6 +1996,30 @@ function App() {
   }, [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+  useEffect(() => {
+    const onOpen = (event) => {
+      const target = event.detail || {}
+      if (target.page) {
+        setPage(target.page)
+        window.scrollTo({ top: 0 })
+      }
+      if (target.kind === 'plan' && target.id != null) {
+        setActiveContent(null)
+        setActivePlan(null)
+        setOpenPlanId(target.id)
+      } else if (target.kind === 'content' && target.id != null) {
+        const item = contentRef.current.find((entry) => String(entry.id) === String(target.id))
+        setActivePlan(null)
+        if (item) setActiveContent(item)
+      } else if (target.kind === 'campaign' && target.id != null) {
+        setActiveContent(null)
+        setActivePlan(null)
+        setOpenCampaignId(target.id)
+      }
+    }
+    window.addEventListener(OPEN_HUB_ITEM_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_HUB_ITEM_EVENT, onOpen)
+  }, [setPage])
   useEffect(() => {
     if (productDraftError || deletedDraftError) toast(productDraftError || deletedDraftError)
   }, [productDraftError, deletedDraftError, toast])
@@ -2369,8 +2414,8 @@ function App() {
   const pages = useMemo(() => ({
     dashboard: <Dashboard content={content} plans={plans} navigate={setPage} openContent={setActiveContent} newContent={newContent} newPlan={() => openNewPlan()} workspaceActive={workspaceActive} integrations={integrations} onUseIdea={usePerformanceIdea} toast={toast} />,
     studio: <ContentStudio content={content} deleteContent={deleteContent} generator={generator} setGenerator={setGenerator} output={output} setOutput={setOutput} generate={generate} saveDraft={saveGeneratedDraft} openContent={setActiveContent} workspaceActive={workspaceActive} toast={toast} productOptions={allProductData} />,
-    planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} />,
-    'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} />,
+    planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} openPlanId={openPlanId} onOpenPlanHandled={() => setOpenPlanId(null)} />,
+    'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} openCampaignId={openCampaignId} onOpenCampaignHandled={() => setOpenCampaignId(null)} />,
     brand: <BrandLibrary />,
     products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
@@ -2382,7 +2427,7 @@ function App() {
       return { products: recoveryEdits(sanitizeRecordList(drafts), metadata.pending, metadata.receipts), deletedIds: [] }
     }} />,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts, productView])
+  }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts, productView, openPlanId, openCampaignId])
 
   return (
     <div className="app-shell">

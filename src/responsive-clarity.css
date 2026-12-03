@@ -832,6 +832,11 @@ html[data-theme='dark'] .brutti-notification-count {
 .brutti-notification-item {
   grid-template-columns: 9px minmax(0, 1fr) auto;
   align-items: start;
+  cursor: pointer;
+}
+
+.brutti-notification-item:not(.is-empty):hover {
+  background: var(--ui-primary-soft);
 }
 
 .brutti-notification-copy {

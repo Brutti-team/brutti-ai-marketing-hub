@@ -39,7 +39,7 @@ export function calendarAlerts(now = new Date()) {
     // Panel only shows title + date/time. Note text stays in the planner; OS notifications keep their own body.
     const timeLabel = time ? formatDisplayTimeFromHm(time) : ''
     const detail = [formatDisplayDateFromKey(plan.date), timeLabel].filter(Boolean).join(' · ')
-    const base = { level: 'reminder', action: 'Calendar Planner', button: 'Open Calendar', detail, order: when.getTime() }
+    const base = { level: 'reminder', action: 'Calendar Planner', button: 'Open Calendar', detail, order: when.getTime(), target: { page: 'planner', kind: 'plan', id: plan.id } }
     if (time && now >= when && now - when < 24 * 3600 * 1000) alerts.push({ ...base, id: `cal-${plan.id}-due`, title: `Reminder: ${plan.title}`, level: 'alert' })
     else if (plan.date === today && !(time && now >= when)) alerts.push({ ...base, id: `cal-${plan.id}-today`, title: plan.title })
     else if (plan.date === tomorrow) alerts.push({ ...base, id: `cal-${plan.id}-tomorrow`, title: plan.title })
