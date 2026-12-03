@@ -123,15 +123,44 @@ function postTitle(post) {
   return type || 'Untitled post'
 }
 
+function FacebookLogo() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="#fff" d="M15.55 8.18h-1.72c-.22 0-.62.12-.62.7v1.32h2.26l-.3 2.42h-1.96V20h-2.5v-7.38H8.5v-2.42h2.21V8.7c0-2.18 1.2-3.4 3.31-3.4.66 0 1.47.06 1.85.13l.18 2.75z" />
+    </svg>
+  )
+}
+
+function InstagramLogo() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="5.15" y="5.15" width="13.7" height="13.7" rx="4.3" fill="none" stroke="#fff" strokeWidth="1.7" />
+      <circle cx="12" cy="12" r="3.35" fill="none" stroke="#fff" strokeWidth="1.7" />
+      <circle cx="16.85" cy="7.2" r="1.05" fill="#fff" />
+    </svg>
+  )
+}
+
+function PlatformBadge({ platform, corner = false }) {
+  const isIg = platform === 'instagram'
+  return (
+    <i
+      className={`mmd-badge ${platform}${corner ? ' mmd-badge-corner' : ''}`}
+      aria-label={isIg ? 'Instagram' : 'Facebook'}
+    >
+      {isIg ? <InstagramLogo /> : <FacebookLogo />}
+    </i>
+  )
+}
+
 function PostThumb({ post }) {
   const [broken, setBroken] = useState(false)
   const src = post.thumbnailUrl
-  const label = post.platform === 'instagram' ? 'IG' : 'FB'
-  if (!src || broken) return <i className={`mmd-badge ${post.platform}`}>{label}</i>
+  if (!src || broken) return <PlatformBadge platform={post.platform} />
   return (
     <span className="mmd-post-thumb">
       <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
-      <i className={`mmd-badge mmd-badge-corner ${post.platform}`}>{label}</i>
+      <PlatformBadge platform={post.platform} corner />
     </span>
   )
 }
@@ -646,7 +675,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
             <div className="mmd-post mmd-post-head"><span>Post</span><b>Views</b><b>Reach</b><b>Interaksi</b><span /></div>
             {topPosts.map((p) => (
               <div className="mmd-post" key={p.id}>
-                <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)} · {p.type}</small></span></span>
+                <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)}</small></span></span>
                 <b data-label="Views">{fmt(p.views)}</b><b data-label="Reach">{fmt(p.reach)}</b><b data-label="Interaksi">{fmt(p.interactions)}</b>
                 {p.permalink ? <a className="mmd-view-post" href={p.permalink} target="_blank" rel="noreferrer">View post</a> : <span />}
               </div>
