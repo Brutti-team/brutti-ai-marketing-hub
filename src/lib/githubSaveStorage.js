@@ -42,6 +42,7 @@ async function transact(key, fallback, migrate, mutate) {
   const stamp = await fingerprint(raw)
   const db = await openDb()
   try {
+    let keepLegacy = false
     const value = await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite')
       const store = tx.objectStore(STORE)
@@ -60,10 +61,13 @@ async function transact(key, fallback, migrate, mutate) {
             const parsed = JSON.parse(raw)
             if (!Array.isArray(parsed)) throw new Error('Legacy edits could not be read. They have been kept for recovery.')
             result = migrate(parsed, result, Boolean(current))
+            // Prefer an existing IndexedDB draft and leave leftover localStorage
+            // in place for recovery, instead of blocking later saves.
+            keepLegacy = Boolean(current) && result === current.value
           }
           if (mutate) result = mutate(result)
-          if (!current || needsMigration || mutate) {
-            store.put({ key, value: result, legacyStamp: needsMigration ? stamp : current?.legacyStamp || null })
+          if (!current || (needsMigration && !keepLegacy) || mutate) {
+            store.put({ key, value: result, legacyStamp: needsMigration && !keepLegacy ? stamp : current?.legacyStamp || null })
           }
         } catch (error) {
           operationError = error
@@ -71,7 +75,7 @@ async function transact(key, fallback, migrate, mutate) {
         }
       }
     })
-    removeMigratedLegacy(key, raw)
+    if (!keepLegacy) removeMigratedLegacy(key, raw)
     return value
   } finally { db.close() }
 }
@@ -117,9 +121,13 @@ export function updateGithubQueue(mutate) {
   return transact(LEGACY_QUEUE_KEY, [], migrateQueue, mutate)
 }
 
+export function preferIndexedDbDraft(legacy, current, existed) {
+  if (existed) return Array.isArray(current) ? current : []
+  return Array.isArray(legacy) ? legacy : []
+}
+
 function migrateDraft(legacy, current, existed) {
-  if (existed) throw new Error('An older AI Hub tab changed local drafts. Close older tabs; the original data has been kept.')
-  return legacy
+  return preferIndexedDbDraft(legacy, current, existed)
 }
 
 export function updateProductDraft(key, fallback, mutate) {

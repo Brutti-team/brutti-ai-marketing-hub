@@ -154,9 +154,16 @@ const photoOverrideFor = (product) => productPhotoOverride(product, localCatalog
 // win over the bundled photo override and catalog visual. Otherwise Edit can
 // show the new photo #1 while the product card still shows the old repo file.
 function sharedPhotoDisplayUrl(src, revision) {
-  const prefix = 'https://brutti-team.github.io/brutti-hub-data/'
-  if (!revision || !String(src || '').startsWith(prefix)) return src
-  return 'https://raw.githubusercontent.com/Brutti-team/brutti-hub-data/main/' + src.slice(prefix.length) + '?rev=' + encodeURIComponent(revision)
+  const pages = 'https://brutti-team.github.io/brutti-hub-data/'
+  const raw = 'https://raw.githubusercontent.com/Brutti-team/brutti-hub-data/main/'
+  const value = String(src || '')
+  if (!value || /^(data:|blob:|\/)/i.test(value)) return value
+  let path = value
+  if (path.startsWith(pages)) path = path.slice(pages.length)
+  else if (path.startsWith(raw)) path = path.slice(raw.length)
+  else if (/^https?:/i.test(path)) return path
+  path = path.replace(/^\.?\//, '').replace(/[?#].*$/, '')
+  return raw + path + (revision ? '?rev=' + encodeURIComponent(revision) : '')
 }
 
 function primaryLibraryPhoto(product, confirmedSrc, matches) {
@@ -234,6 +241,7 @@ function useProductDraftState(key) {
     let cancelled = false
     const initialRevision = revision.current
     updateProductDraft(key, []).then((rows) => {
+      // Ignore this initial read if a newer in-flight save already updated state.
       if (!cancelled && revision.current === initialRevision) setValue(rows)
     }).catch((reason) => {
       if (!cancelled) setError(reason.message || 'Could not load local product drafts.')
@@ -241,14 +249,15 @@ function useProductDraftState(key) {
     return () => { cancelled = true }
   }, [key])
   const update = useCallback(async (mutate) => {
+    const nextRevision = revision.current + 1
+    revision.current = nextRevision
     try {
       const rows = await updateProductDraft(key, [], mutate)
-      revision.current += 1
-      setValue(rows)
+      if (revision.current === nextRevision) setValue(rows)
       setError('')
       return rows
     } catch (reason) {
-      setError(reason.message || 'Could not save local product drafts.')
+      if (revision.current === nextRevision) setError(reason.message || 'Could not save local product drafts.')
       throw reason
     }
   }, [key])
@@ -1266,11 +1275,14 @@ async function downloadProductPhoto(url, product, index = 0) {
 
 function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cover' }) {
   const [hiddenMetaUrl, setHiddenMetaUrl] = useState('')
+  const [failedRemote, setFailedRemote] = useState('')
   const photo = primaryLibraryPhoto(product, savedImage, matches)
   const override = photo.source === 'override' ? photoOverrideFor(product) : null
   const metaBlocked = photo.source === 'meta' && photo.src === hiddenMetaUrl
-  const image = metaBlocked ? '' : photo.src
-  const usingMeta = !metaBlocked && photo.source === 'meta'
+  const localPreview = String(product?.imageDataUrl || savedImage || '').trim()
+  const remoteFailed = photo.src && photo.src === failedRemote && localPreview && localPreview !== photo.src
+  const image = metaBlocked ? '' : (remoteFailed ? localPreview : photo.src)
+  const usingMeta = !metaBlocked && photo.source === 'meta' && !remoteFailed
   const status = !image
     ? (product.sourceStatus || 'Verified source')
     : usingMeta
@@ -1297,7 +1309,7 @@ function ProductLibraryVisual({ product, index, savedImage, matches, fit = 'cove
           product={product}
           fit={contain ? 'contain' : 'cover'}
           referrerPolicy={usingMeta ? 'no-referrer' : undefined}
-          onImageError={usingMeta ? () => setHiddenMetaUrl(photo.src) : undefined}
+          onImageError={usingMeta ? () => setHiddenMetaUrl(photo.src) : (localPreview && photo.src && !String(photo.src).startsWith('data:') ? () => setFailedRemote(photo.src) : undefined)}
         />
       ) : <div className="furniture-shape"><span/><span/><span/></div>}
       {SHOW_PRODUCT_PHOTO_BADGE ? <span className="photo-status">{status}</span> : null}
