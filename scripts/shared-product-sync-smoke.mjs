@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { reconcileProducts, recoveryEdits } from '../src/lib/sharedProductSync.js'
+import { reconcileProducts, recoveryEdits, rawPhotoUrl } from '../src/lib/sharedProductSync.js'
+import { preferIndexedDbDraft } from '../src/lib/githubSaveStorage.js'
 import { loadLiveProductSnapshot } from '../src/lib/dataSource.js'
 
 const shared = [{id:'BR-001',name:'Panel',notes:'Latest on laptop B',imageUrl:'new.jpg'}, {id:'BR-002',name:'Deleted',hidden:true}]
@@ -38,6 +39,46 @@ const restored = reconcileProducts({shared,drafts:[],localDeleted:['BR-001'],aut
 assert.equal(restored.products.some(x=>x.id==='BR-001'),true)
 const legacy = reconcileProducts({shared,drafts:[{id:'reference-legacy',name:'Unshared'}],authoritative:true})
 assert.equal(legacy.products.find(x=>x.id==='reference-legacy').localOnly,true)
+
+const staleSnap = new Date(now - 60000).toISOString()
+const newDraft = {id:'reference-camp',name:'Camping Table',notes:'Mine',imageDataUrl:'data:image/jpeg;base64,xxx',extraImageIds:[{id:'img-2',name:'two.jpg'}],syncDraftRevision:'rev-camp',price:'1500'}
+const newReceipt = {localId:'reference-camp',id:'BR-278',name:'Camping Table',type:'upsert',draftRevision:'rev-camp',acknowledgedAt:now,imageUrl:'images/products/BR-278.jpg',extraImageUrls:['images/products/BR-278-2.jpg'],galleryReplaced:true}
+const afterTimeout = reconcileProducts({shared,drafts:[newDraft],receipts:[newReceipt],authoritative:true,exportedAt:staleSnap,now:now+121000})
+assert.equal(afterTimeout.products.some(x => x.id === 'BR-278' && x.name === 'Camping Table'), true)
+const keptNew = afterTimeout.products.find(x => x.id === 'BR-278')
+assert.equal(keptNew.imageDataUrl, 'data:image/jpeg;base64,xxx')
+assert.equal(keptNew.extraImageIds[0].id, 'img-2')
+assert.equal(keptNew.price, '1500')
+assert.match(keptNew.imageUrl, /raw\.githubusercontent\.com\/Brutti-team\/brutti-hub-data\/main\/images\/products\/BR-278\.jpg/)
+const caughtUp = reconcileProducts({
+  shared: [...shared, {id:'BR-278',name:'Camping Table',imageUrl:'images/products/BR-278.jpg',extraImageUrls:['images/products/BR-278-2.jpg']}],
+  drafts:[newDraft],receipts:[newReceipt],authoritative:true,exportedAt:new Date(now+5000).toISOString(),now:now+121000,
+})
+assert.equal(caughtUp.products.find(x => x.id === 'BR-278').imageDataUrl, undefined)
+assert.equal(caughtUp.products.find(x => x.id === 'BR-278').notes, undefined)
+
+const photoDraft = {id:'BR-001',name:'Panel',imageDataUrl:'data:image/jpeg;base64,NEW',galleryChanged:true,syncDraftRevision:'rev-p',isEdited:true,price:'RM 50'}
+const photoReceipt = {localId:'BR-001',id:'BR-001',name:'Panel',type:'upsert',draftRevision:'rev-p',acknowledgedAt:now,imageUrl:'images/products/BR-001-new.jpg',extraImageUrls:[],galleryReplaced:true}
+const photoAfter = reconcileProducts({shared,drafts:[photoDraft],receipts:[photoReceipt],authoritative:true,exportedAt:staleSnap,now:now+121000})
+assert.equal(photoAfter.products.find(x => x.id === 'BR-001').imageDataUrl, 'data:image/jpeg;base64,NEW')
+assert.match(photoAfter.products.find(x => x.id === 'BR-001').imageUrl, /BR-001-new\.jpg/)
+assert.ok(!String(photoAfter.products.find(x => x.id === 'BR-001').imageUrl).endsWith('new.jpg') || String(photoAfter.products.find(x => x.id === 'BR-001').imageUrl).includes('BR-001-new'))
+
+const hiddenShared = [...shared, {id:'BR-119',name:'Beeline Backdrop',hidden:true,imageUrl:'images/products/BR-119.jpg'}]
+const hiddenDraft = {id:'reference-2',name:'Beeline Backdrop',imageDataUrl:'data:image/jpeg;base64,yyy',syncDraftRevision:'rev-3'}
+const pendingHidden = reconcileProducts({shared:hiddenShared,drafts:[hiddenDraft],authoritative:true})
+assert.ok(pendingHidden.products.some(x => x.id === 'reference-2' && x.name === 'Beeline Backdrop'))
+assert.equal(pendingHidden.products.some(x => x.id === 'BR-119'), false)
+const hiddenReceipt = {localId:'reference-2',id:'BR-119',name:'Beeline Backdrop',type:'upsert',draftRevision:'rev-3',acknowledgedAt:now,imageUrl:'images/products/BR-119.jpg',galleryReplaced:true}
+const hiddenAfter = reconcileProducts({shared:hiddenShared,drafts:[hiddenDraft],receipts:[hiddenReceipt],authoritative:true,exportedAt:staleSnap,now:now+1000})
+assert.ok(hiddenAfter.products.some(x => x.name === 'Beeline Backdrop' && x.imageDataUrl === 'data:image/jpeg;base64,yyy'))
+assert.equal(hiddenAfter.hiddenNames.includes('beeline backdrop'), false)
+
+const existing = [{id:'idb-1',name:'IndexedDB row'}]
+assert.deepEqual(preferIndexedDbDraft([{id:'ls-1',name:'Leftover'}], existing, true), existing)
+assert.deepEqual(preferIndexedDbDraft([{id:'ls-1',name:'Leftover'}], [], false), [{id:'ls-1',name:'Leftover'}])
+assert.match(rawPhotoUrl('images/products/x.jpg', 'rev'), /^https:\/\/raw\.githubusercontent\.com\/Brutti-team\/brutti-hub-data\/main\/images\/products\/x\.jpg\?rev=rev$/)
+
 let requestCount=0
 globalThis.fetch = async () => ({ok:true,json:async()=>({exportedAt:String(++requestCount),products:[{id:'BR-001',name:'Panel',hidden:requestCount===2,extraImageUrls:['images/products/extra.jpg']}]})})
 const first = await Promise.all([loadLiveProductSnapshot(),loadLiveProductSnapshot()])
