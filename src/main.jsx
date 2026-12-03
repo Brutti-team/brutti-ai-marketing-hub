@@ -35,6 +35,7 @@ import './light-mint-theme.css'
 import './navy-green-theme.css'
 import './app-error-recovery.css'
 import './product-gallery.css'
+import './studio-planner-viewport.css'
 
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
 const loadAnalyticsCopy = () => import('./AnalyticsCopyPolish.jsx')

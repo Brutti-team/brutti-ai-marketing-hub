@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { attachSearchClear } from './lib/attachSearchClear.js'
 
 // Replaces the look of every native <select> with one shared dropdown (Michelle, 26 Nov 2026):
 // golden pill when closed; white panel with a search box and a scrollable list when open.
@@ -134,6 +135,7 @@ function openPanel(ctrl) {
     input.setAttribute('autocapitalize', 'off')
     input.setAttribute('spellcheck', 'false')
     search.append(input)
+    attachSearchClear(input)
     panel.append(search, list)
   } else {
     panel.append(list)
