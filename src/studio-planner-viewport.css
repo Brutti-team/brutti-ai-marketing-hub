@@ -180,7 +180,7 @@
     padding: 6px 12px;
   }
 
-  .planner-month-page .planner-summary.dynamic-planner-summary > div:first-child strong.month-title-big {
+  .planner-month-page .planner-summary.dynamic-planner-summary > div:first-child .month-title-big {
     font-size: 22px;
   }
 
