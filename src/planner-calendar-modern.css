@@ -174,10 +174,10 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
 }
 .pcal-my-button:hover,
 .pcal-my-button.is-open {
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  background: rgba(168, 230, 207, 0.18);
 }
 .pcal-my-button:focus-visible {
-  outline: 2px solid var(--forest, #1f4a38);
+  outline: 2px solid #A8E6CF;
   outline-offset: 2px;
 }
 .pcal-my-chevron {
@@ -194,11 +194,11 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
   z-index: 80;
   width: min(392px, calc(100vw - 32px));
   padding: 14px;
-  border: 1px solid rgba(255, 255, 255, .12);
+  border: 1px solid rgba(168, 230, 207, 0.35);
   border-radius: 16px;
-  background: #15241d;
+  background: #0e1311;
   color: #eef2ef;
-  box-shadow: 0 18px 44px rgba(10, 18, 14, .42);
+  box-shadow: 0 18px 44px rgba(10, 18, 14, .5), 0 0 0 1px rgba(168, 230, 207, 0.08);
   overflow: hidden;
 }
 .pcal-my-years {
@@ -220,11 +220,12 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
 .pcal-my-year,
 .pcal-my-month {
   margin: 0;
-  border: 0;
+  border: 1px solid transparent;
   cursor: pointer;
   color: inherit;
   font: inherit;
   background: transparent;
+  box-sizing: border-box;
 }
 .pcal-my-shift {
   width: 28px;
@@ -246,15 +247,20 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
   font-weight: 650;
 }
 .pcal-my-year.is-current { color: #f3f7f4; }
-.pcal-my-year.is-view,
 .pcal-my-shift:hover,
-.pcal-my-year:hover {
-  background: rgba(255, 255, 255, .08);
-  color: #fff;
+.pcal-my-year:hover,
+.pcal-my-month:hover {
+  background: rgba(168, 230, 207, 0.16);
+  border-color: rgba(168, 230, 207, 0.45);
+  color: #A8E6CF;
 }
-.pcal-my-year.is-view {
-  background: rgba(185, 226, 204, .22);
-  color: #e9f8ef;
+.pcal-my-year.is-view,
+.pcal-my-year.is-view:hover,
+.pcal-my-month.is-selected,
+.pcal-my-month.is-selected:hover {
+  background: #A8E6CF;
+  border-color: #A8E6CF;
+  color: #0B0B0B;
 }
 .pcal-my-months {
   display: grid;
@@ -269,10 +275,10 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
   font-size: 13px;
   font-weight: 650;
 }
-.pcal-my-month:hover { background: rgba(255, 255, 255, .1); }
 .pcal-my-month.is-selected {
-  background: #bfe8d0;
-  color: #143226;
+  background: #A8E6CF;
+  border-color: #A8E6CF;
+  color: #0B0B0B;
 }
 .pcal-my-popover,
 .pcal-my-popover *,
@@ -286,10 +292,14 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
   display: none;
 }
 
+html[data-theme='dark'] .pcal-my-popover {
+  background: #111614;
+  border-color: rgba(168, 230, 207, 0.35);
+}
 html[data-theme='dark'] .pcal-my-button:hover,
 html[data-theme='dark'] .pcal-my-button.is-open {
-  background: rgba(255, 255, 255, .06);
+  background: rgba(168, 230, 207, 0.16);
 }
 html[data-theme='dark'] .pcal-my-button:focus-visible {
-  outline-color: #bfe8d0;
+  outline-color: #A8E6CF;
 }
