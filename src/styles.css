@@ -24,6 +24,19 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: auto; overflow-anchor: none; min-height: 100%; background: var(--ivory); }
 body { margin: 0; min-width: 320px; min-height: 100vh; overflow-anchor: none; background: var(--ivory); }
+
+/* Hide scrollbars across the hub while keeping overflow scrolling (Michelle, 3 Dec 2026). */
+html, body, * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 #app-brightness-veil { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; background: #fff; opacity: 0; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
