@@ -22,7 +22,7 @@ VAPID_SUBJECT = "https://brutti-team.github.io/brutti-ai-marketing-hub/"
 # then replace the id below with the id it prints.
 [[kv_namespaces]]
 binding = "REMINDERS_KV"
-id = "REPLACE_WITH_REMINDERS_KV_ID"
+id = "c23d510a2f564adfbb383cd5c99d470c"
 
 # Calendar Planner reminders: check every 5 minutes.
 [triggers]
