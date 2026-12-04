@@ -15,7 +15,9 @@ export const PLANNER_SYNC_STATE_KEY = 'brutti-planner-sync-v1'
 export const PLANNER_SYNC_EVENT = 'brutti:planner-sync'
 export const PUSH_DELAY_MS = 1500
 export const PULL_INTERVAL_MS = 60 * 1000
-const UNSUPPORTED_RETRY_MS = 30 * 60 * 1000
+// After a 404 (Worker not yet updated), retry quickly so a deploy is picked up
+// without waiting half an hour. Reloading the app still respects this short gap.
+export const UNSUPPORTED_RETRY_MS = 60 * 1000
 // Removing this many tasks in one step is a reset or a wiped list, never a normal delete.
 export const MASS_DELETE_LIMIT = 3
 
@@ -33,7 +35,7 @@ function fingerprint(plan) {
   return `${text.length.toString(36)}.${h1.toString(36)}.${h2.toString(36)}`
 }
 
-const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '' })
+const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '', lastError: '' })
 // Sent edits are re-checked on later pulls for this long, in case two devices saved at the
 // same moment and one write was overwritten on the Worker.
 const RECHECK_MS = 15 * 60 * 1000
@@ -203,10 +205,14 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
     try {
       doc = changes.length ? await request('PUT', { changes, ...zone() }) : await request('GET')
     } catch (error) {
-      if (error.status === 404) { state.unsupportedAt = now(); save(); announce(); return { skipped: 'unsupported' } }
+      if (error.status === 404) { state.unsupportedAt = Math.max(now(), 1); state.lastError = ''; save(); announce(); return { skipped: 'unsupported' } }
+      state.lastError = error.message || 'Planner sync failed.'
+      save()
+      announce()
       throw error
     }
     if (state.unsupportedAt) state.unsupportedAt = 0
+    if (state.lastError) state.lastError = ''
     // The shared copy was emptied (storage reset): offer this device's tasks again.
     if (doc && doc.exists === false && state.joined && Object.keys(state.known).length) {
       state = { ...emptyState() }

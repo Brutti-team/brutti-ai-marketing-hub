@@ -39,7 +39,7 @@ import { downloadLocalProductEdits, downloadProductLibraryMarkdown, printProduct
 import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
 import { schedulePlannerSync } from './lib/pushReminders.js'
-import { plannerSync } from './lib/plannerSync.js'
+import { plannerSync, PLANNER_SYNC_EVENT } from './lib/plannerSync.js'
 import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
@@ -2164,6 +2164,17 @@ function App() {
     window.clearTimeout(toastTimer.current)
     toastTimer.current = window.setTimeout(() => setToastMessage(''), 3200)
   }, [])
+  // Surface a planner share failure once (401/network). 404 retries quietly after a short wait.
+  useEffect(() => {
+    let last = ''
+    const onSync = () => {
+      const error = plannerSync(initialPlans).state().lastError || ''
+      if (error && error !== last) toast('Calendar planner belum sempat dikongsi ke semua device. Buka balik Hub di laptop, lepas tu di phone.')
+      last = error
+    }
+    window.addEventListener(PLANNER_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(PLANNER_SYNC_EVENT, onSync)
+  }, [toast])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
   useEffect(() => {
@@ -2254,7 +2265,9 @@ function App() {
   useEffect(() => {
     if (!USE_GITHUB_DATA) return undefined
     let cancelled = false
-    if (seedNeeded.plans) loadGitHubSeed('plans').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-plans-v2'); if (list.length) setPlans((current) => (deviceListNeedsSeedNow(current, initialPlans) ? list : current)) }).catch(() => {})
+    // When GitHub save is set up, the shared Worker planner is the source of truth.
+    // Do not seed from public planner.json — that can race with the first pull.
+    if (seedNeeded.plans && !isGithubAutosaveActive()) loadGitHubSeed('plans').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-plans-v2'); if (list.length) setPlans((current) => (deviceListNeedsSeedNow(current, initialPlans) ? list : current)) }).catch(() => {})
     if (seedNeeded.content) loadGitHubSeed('content').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-content-v2'); if (list.length) setContent((current) => (deviceListNeedsSeedNow(current, initialContent) ? list : current)) }).catch(() => {})
     return () => { cancelled = true }
   }, [seedNeeded, setPlans, setContent])
