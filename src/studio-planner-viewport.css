@@ -213,17 +213,39 @@
   .planner-month-page .planner-calendar-workspace .week-calendar.month-calendar .calendar-day.month-day {
     min-height: 0;
     height: auto;
-    padding: 3px 4px 4px;
+    padding: 2px 4px 3px;
+    gap: 2px;
     overflow: hidden;
   }
 
   .planner-month-page .pcal-cell-head {
-    min-height: 20px;
+    min-height: 16px;
+    flex: 0 0 auto;
+  }
+
+  .planner-month-page .pcal-num {
+    min-width: 18px;
+    height: 16px;
+    font-size: 11px;
+  }
+
+  .planner-month-page .pcal-plus {
+    width: 16px;
+    height: 16px;
+    font-size: 15px;
   }
 
   .planner-month-page .pcal-chips {
+    flex: 1 1 auto;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     overflow: hidden;
+  }
+
+  .planner-month-page .pcal-cell .pcal-chip {
+    flex-shrink: 0;
   }
 }
 

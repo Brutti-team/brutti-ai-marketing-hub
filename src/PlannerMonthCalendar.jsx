@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { dateFromKey, formatMonthTitle, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
 import { formatDisplayDateFromKey, formatDisplayTimeFromHm, formatDisplayWeekdayDate } from './lib/formatDate'
 import { NOTE_KINDS, buildPlanObjective, checklistProgress, parsePlanObjective } from './lib/plannerNote'
@@ -11,7 +12,7 @@ import HubDatePicker from './HubDatePicker.jsx'
 // The optional time is stored as a leading "@HH:MM " in the plan's Objective field because the sheet has no time column.
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const CHIP_LIMIT = 2
+const VISIBLE_CHIP_MAX = 2
 // Hidden (Michelle, 26 Nov): the Type dropdown in the add-note form. Set to true to show it again. Existing type is kept on edit.
 const SHOW_NOTE_TYPE = false
 // Hidden (Michelle, 26 Nov 2026): "More options" on the add/edit note form. Set true to show it again. It opened the full campaign plan editor.
@@ -37,6 +38,44 @@ const toneFor = (plan) => TONE_BY_KIND[kindOf(plan)] || hashedTone(plan)
 const clock = (time) => formatDisplayTimeFromHm(time)
 const splitPlanNote = (plan) => parsePlanObjective(plan?.objective)
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches
+
+function useOverflowChipCap(gridRef) {
+  const [cap, setCap] = useState(1)
+  useLayoutEffect(() => {
+    const grid = gridRef.current
+    if (!grid) return undefined
+    const measure = () => {
+      const cell = grid.querySelector('.pcal-cell:not(.is-outside)') || grid.querySelector('.pcal-cell')
+      const tray = cell?.querySelector('.pcal-chips')
+      if (!tray) return
+      const styles = getComputedStyle(tray)
+      const gap = Number.parseFloat(styles.rowGap || styles.gap) || 2
+      const chip = tray.querySelector('.pcal-chip')
+      const more = tray.querySelector('.pcal-more')
+      const chipH = chip?.getBoundingClientRect().height || 22
+      const moreH = more?.getBoundingClientRect().height || 16
+      const per = chipH + gap
+      const fitWithMore = per > 0 ? Math.floor((tray.clientHeight - moreH) / per) : 1
+      const next = Math.min(VISIBLE_CHIP_MAX, Math.max(1, fitWithMore))
+      setCap((current) => (current === next ? current : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(grid)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [gridRef])
+  return cap
+}
+
+const visiblePlans = (items, overflowCap) => {
+  if (items.length <= VISIBLE_CHIP_MAX) return items
+  return items.slice(0, Math.min(VISIBLE_CHIP_MAX, Math.max(1, overflowCap)))
+}
+
 const dayLabel = (key) => formatDisplayWeekdayDate(key)
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -201,21 +240,80 @@ function NoteForm({ initial, onClose, onSave, onDelete, onMore }) {
   )
 }
 
-function DaySheet({ date, items, onClose, onOpen, onAdd, onToggle }) {
-  return (
-    <div className="modal-backdrop pcal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="modal plan-modal pcal-form pcal-daysheet">
-        <div className="modal-head"><div><h2 data-user-content>{dayLabel(date)}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button></div>
-        <div className="pcal-daylist">{items.length ? items.map((plan) => <div className="pcal-dayitem" key={plan.id}><Chip plan={plan} onOpen={onOpen}/>{splitPlanNote(plan).items.map((item, index) => <label className={`pcal-daycheck ${item.done ? 'is-done' : ''}`} key={index}><input type="checkbox" checked={item.done} onChange={() => onToggle(plan, index)}/><span data-user-content>{item.text}</span></label>)}</div>) : <p className="pcal-empty">No notes yet.</p>}</div>
-        <div className="modal-actions"><div/><div><button type="button" className="button secondary" onClick={onClose}>Close</button><button type="button" className="button primary" onClick={() => onAdd(date)}>Add note</button></div></div>
+function DayPopover({ date, items, onClose, onOpen, onAdd }) {
+  const popRef = useRef(null)
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onClose() }
+    const onPointer = (event) => {
+      if (popRef.current?.contains(event.target)) return
+      onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onPointer)
+    }
+  }, [onClose])
+  useLayoutEffect(() => {
+    const place = () => {
+      const pop = popRef.current
+      if (!pop) return
+      const cell = document.querySelector(`.pcal-cell[data-date="${date}"]`)
+      const button = cell?.querySelector('.pcal-more')
+      const anchor = (button || cell)?.getBoundingClientRect()
+      const width = pop.offsetWidth
+      const height = pop.offsetHeight
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      let left = anchor ? anchor.left : 16
+      let top = anchor ? anchor.bottom + 8 : 16
+      if (left + width > vw - 12) left = Math.max(12, vw - 12 - width)
+      if (left < 12) left = 12
+      if (top + height > vh - 12) top = Math.max(12, (anchor ? anchor.top - 8 - height : 12))
+      if (top < 12) top = 12
+      pop.style.left = `${left}px`
+      pop.style.top = `${top}px`
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [date, items])
+  return createPortal(
+    <div className="pcal-daypop" ref={popRef} role="dialog" aria-label={dayLabel(date)}>
+      <div className="pcal-daypop-head">
+        <strong data-user-content>{dayLabel(date)}</strong>
+        <button type="button" className="pcal-daypop-close" onClick={onClose} aria-label="Close">×</button>
       </div>
-    </div>
+      <div className="pcal-daypop-list">
+        {items.length ? items.map((plan) => {
+          const { time, items: checks } = splitPlanNote(plan)
+          const progress = checklistProgress(checks)
+          return (
+            <button type="button" key={plan.id} className={`pcal-daypop-item tone-${toneFor(plan)}`} onClick={() => onOpen(plan)}>
+              <i className="pcal-daypop-badge" aria-hidden="true"/>
+              <span className="pcal-daypop-copy">
+                <strong data-user-content>{plan.title}</strong>
+                {time || progress.total ? <small className={progress.total ? 'has-progress' : ''}>{time ? <span data-user-content>{clock(time)}</span> : null}{progress.total ? <span className={`pcal-progress ${progress.done === progress.total ? 'is-complete' : ''}`}>✓ {progress.done}/{progress.total}</span> : null}</small> : null}
+              </span>
+            </button>
+          )
+        }) : <p className="pcal-empty">No notes yet.</p>}
+      </div>
+      <div className="pcal-daypop-actions">
+        <button type="button" className="button secondary" onClick={onClose}>Close</button>
+        <button type="button" className="button primary" onClick={() => onAdd(date)}>Add note</button>
+      </div>
+    </div>,
+    document.body,
   )
 }
 
 export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, onDeletePlan, onMoreOptions, requestedPlanId, onRequestHandled }) {
   const [form, setForm] = useState(null)
   const [daySheet, setDaySheet] = useState('')
+  const gridRef = useRef(null)
+  const overflowCap = useOverflowChipCap(gridRef)
   const today = localDateKey()
   useEffect(() => {
     if (requestedPlanId == null || requestedPlanId === '') return
@@ -232,7 +330,6 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
   const addNote = (date) => { setDaySheet(''); setForm({ id: null, title: '', date, channel: 'Facebook', type: 'Brand Awareness', noteKind: 'Event', status: 'Idea', product: 'General / No Product', objective: '' }) }
   const openNote = (plan) => { setDaySheet(''); setForm(plan) }
   const save = async (plan) => { if ((await onSavePlan(plan)) !== false) setForm(null) }
-  const toggleItem = (plan, index) => { const parts = splitPlanNote(plan); onSavePlan({ ...plan, objective: buildPlanObjective({ ...parts, items: parts.items.map((item, at) => (at === index ? { ...item, done: !item.done } : item)) }) }) }
   const remove = async (id) => { await onDeletePlan(id); setForm(null) }
   const more = (plan) => { setForm(null); onMoreOptions(plan) }
   const cellClick = (date) => (isPhone() ? setDaySheet(date) : addNote(date))
@@ -240,17 +337,17 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
     <>
       <section className="week-calendar pcal" aria-label="Content calendar">
         <div className="pcal-weekdays">{WEEKDAYS.map((name) => <div key={name}>{name}</div>)}</div>
-        <div className="pcal-grid">
+        <div className="pcal-grid" ref={gridRef}>
           {monthGridKeys(monthAnchor).map((date) => {
             const items = sorted(date)
-            const shown = items.slice(0, CHIP_LIMIT)
+            const shown = visiblePlans(items, overflowCap)
             const extra = items.length - shown.length
             const outside = !date.startsWith(monthPrefix)
             return (
-              <div key={date} className={`pcal-cell ${outside ? 'is-outside' : ''} ${date === today ? 'is-today' : ''}`} onClick={() => cellClick(date)}>
+              <div key={date} data-date={date} className={`pcal-cell ${outside ? 'is-outside' : ''} ${date === today ? 'is-today' : ''}`} onClick={() => cellClick(date)}>
                 <div className="pcal-cell-head"><span className="pcal-num">{dateFromKey(date).getDate()}</span><button type="button" className="pcal-plus" title="Add note" aria-label={`Add note ${formatDisplayDateFromKey(date)}`} onClick={(event) => { event.stopPropagation(); addNote(date) }}>+</button></div>
                 <div className="pcal-chips">{shown.map((plan) => <Chip key={plan.id} plan={plan} onOpen={openNote}/>)}
-                  {extra > 0 ? <button type="button" className="pcal-more" onClick={(event) => { event.stopPropagation(); setDaySheet(date) }}>{extra} more...</button> : null}
+                  {extra > 0 ? <button type="button" className="pcal-more" aria-label={`Show ${extra} more notes`} onClick={(event) => { event.stopPropagation(); setDaySheet(date) }}>+{extra} more</button> : null}
                 </div>
                 {items.length ? <div className="pcal-dots" aria-hidden="true">{items.slice(0, 4).map((plan) => <i key={plan.id} className={`tone-${toneFor(plan)}`}/>)}</div> : null}
               </div>
@@ -258,7 +355,7 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
           })}
         </div>
       </section>
-      {daySheet ? <DaySheet date={daySheet} items={sorted(daySheet)} onClose={() => setDaySheet('')} onOpen={openNote} onAdd={addNote} onToggle={toggleItem}/> : null}
+      {daySheet ? <DayPopover date={daySheet} items={sorted(daySheet)} onClose={() => setDaySheet('')} onOpen={openNote} onAdd={addNote}/> : null}
       {form ? <NoteForm key={form.id || 'new'} initial={form} onClose={() => setForm(null)} onSave={save} onDelete={remove} onMore={more}/> : null}
     </>
   )
