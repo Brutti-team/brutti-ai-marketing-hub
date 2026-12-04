@@ -96,9 +96,9 @@ function MonthYearControls({ year, onYearChange, month, onMonthChange, years, mo
   )
 }
 function labelStep(count, width) {
-  // Show a label on every day when they fit. A week always shows all 7; a month shows all
-  // days when each label has at least 28px, otherwise skip just enough to stay readable.
-  if (count <= 14) return 1
+  // Show a label on every day when they fit (a week usually shows all 7). If the
+  // chart is too narrow, skip just enough ticks so the short date labels stay readable.
+  if (count <= 1) return 1
   const inner = Math.max(120, width - 52)
   const minPx = 28
   if (inner / count >= minPx) return 1
@@ -570,17 +570,19 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
       </div>
 
       <div className="mmd-grid">
-        <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">Interaction by day</span></div><span className="mmd-chip">Last 7 days</span></div>
-          <LineChart labels={weekView.labels} lines={weekView.series('interactions')} />
-          <Legend items={weekView.lineSets} />
-        </article>
+        <div className="mmd-daily-graphs">
+          <article className="panel mmd-card">
+            <div className="mmd-card-head"><div><span className="eyebrow">Interaction by day</span></div><span className="mmd-chip">Last 7 days</span></div>
+            <LineChart labels={weekView.labels} lines={weekView.series('interactions')} height={220} />
+            <Legend items={weekView.lineSets} />
+          </article>
 
-        <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">Views by day</span></div><span className="mmd-chip">Last 7 days</span></div>
-          <BarChart labels={weekView.labels} groups={weekView.series('views')} />
-          <Legend items={weekView.lineSets} />
-        </article>
+          <article className="panel mmd-card">
+            <div className="mmd-card-head"><div><span className="eyebrow">Views by day</span></div><span className="mmd-chip">Last 7 days</span></div>
+            <BarChart labels={weekView.labels} groups={weekView.series('views')} height={220} />
+            <Legend items={weekView.lineSets} />
+          </article>
+        </div>
 
         <article className="panel mmd-card">
           <div className="mmd-card-head"><div><span className="eyebrow mmd-eyebrow-plain">Platform Interactions</span></div></div>
