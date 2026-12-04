@@ -30,7 +30,7 @@
 .pcal-cell.is-today .pcal-num { background: #111; color: #fff; font-weight: 600; }
 .pcal-plus {
   width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent;
-  color: #6b7280; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s;
+  color: #6b7280; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0;
 }
 .pcal-cell:hover .pcal-plus, .pcal-plus:focus-visible { opacity: 1; }
 .pcal-plus:hover { background: #eef0f3; color: #111827; }
@@ -183,7 +183,6 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
 .pcal-my-chevron {
   flex: none;
   opacity: .55;
-  transition: transform .16s ease, opacity .16s ease;
 }
 .pcal-my-button:hover .pcal-my-chevron,
 .pcal-my-button.is-open .pcal-my-chevron { opacity: .9; }

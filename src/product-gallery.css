@@ -284,7 +284,6 @@ html[data-theme="dark"] .form-label-center > .field-label {
   padding: 10px 8px 8px;
   border-radius: 14px;
   border: 2px solid transparent;
-  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .photo-editor.is-drop-target {
@@ -331,7 +330,6 @@ html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
   color: var(--charcoal);
   padding: 0 11px;
   gap: 6px;
-  transition: .15s;
 }
 .price-input:focus-within {
   border-color: #98a69e;

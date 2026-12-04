@@ -37,7 +37,6 @@
   line-height: 1.2;
   text-align: left;
   cursor: pointer;
-  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
 }
 
 .hub-date-picker-trigger.is-empty .hub-date-picker-text {
