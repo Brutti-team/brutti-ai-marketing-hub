@@ -1483,11 +1483,20 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   }
   const categories = ['All', ...PRODUCT_CATEGORY_OPTIONS]
   const hiddenProductIds = useMemo(() => new Set(sanitizeIdList(deletedProductIds)), [deletedProductIds])
-  const hiddenNames = useMemo(() => new Set(hiddenProductNames.map(canonicalProductKey)), [hiddenProductNames])
+  // Raw hidden names only. Aliases are applied when checking a catalog card so
+  // that hiding "Tomodon" also hides "TOMODON Shawl/Sampin Organizer", but a
+  // hidden catalog stub must not hide the real library row it aliases to.
+  const hiddenNames = useMemo(() => new Set(hiddenProductNames.map(normalizeProductName)), [hiddenProductNames])
   const allProductsWithCatalog = useMemo(() => {
     const list = sanitizeRecordList(productData)
     const extra = catalogProductRecords.filter((catalog) => !list.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, rows) => rows.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)
-    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenNames.has(canonicalProductKey(product.name)))
+    const hiddenByName = (name = '') => {
+      const raw = normalizeProductName(name)
+      if (hiddenNames.has(raw)) return true
+      const canon = canonicalProductKey(name)
+      return canon !== raw && hiddenNames.has(canon)
+    }
+    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenByName(product.name))
   }, [productData, hiddenProductIds, hiddenNames])
   useEffect(() => {
     setSelected(current => {

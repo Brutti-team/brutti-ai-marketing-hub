@@ -46,4 +46,8 @@ for (const [name, category] of Object.entries(requiredCategories)) {
   if (!pattern.test(app)) fail(`catalog category for ${name} should be ${category}`)
 }
 
+if (!app.includes('canon !== raw && hiddenNames.has(canon)')) {
+  fail('hiding a catalog alias source must not hide the aliased library row')
+}
+
 console.log('catalog-category-smoke: ok')
