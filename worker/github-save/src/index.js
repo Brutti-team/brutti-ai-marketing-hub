@@ -1,7 +1,8 @@
 // Cloudflare Worker: trusted write path from the Brutti hub to brutti-hub-data.
 // GitHub token and workspace key stay in Worker secrets, never in the frontend.
 
-import { handlePlannerSync, handlePushConfig, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
+import { handlePlannerSync, handlePushConfig, handlePushMute, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
+import { handlePlannerGet, handlePlannerMerge } from './plannerStore.js'
 
 const ALLOWED_ORIGIN = 'https://brutti-team.github.io'
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -16,7 +17,7 @@ const DROP_LOCAL_KEYS = new Set([
 function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Brutti-Workspace-Key, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -26,7 +27,7 @@ function corsHeaders() {
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders() },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders() },
   })
 }
 
@@ -546,6 +547,13 @@ export default {
     const url = new URL(request.url)
     const path = url.pathname.replace(/\/+$/, '') || '/'
     try {
+      // Shared Calendar Planner: GET reads it, PUT (or POST) merges changes item by item.
+      if (path === '/v1/data/planner') {
+        if (!['GET', 'PUT', 'POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405)
+        await authorize(request, env)
+        if (request.method === 'GET') return json(await handlePlannerGet(env))
+        return json(await handlePlannerMerge(env, await request.json().catch(() => ({}))))
+      }
       if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
       await authorize(request, env)
       const body = await request.json().catch(() => ({}))
@@ -558,6 +566,7 @@ export default {
       if (path === '/v1/push/config') return json(await handlePushConfig(env))
       if (path === '/v1/push/subscribe') return json(await handlePushSubscribe(env, body))
       if (path === '/v1/push/unsubscribe') return json(await handlePushUnsubscribe(env, body))
+      if (path === '/v1/push/mute') return json(await handlePushMute(env, body))
       if (path === '/v1/push/test') return json(await handlePushTest(env))
       if (path === '/v1/planner/sync') return json(await handlePlannerSync(env, body))
       if (path === '/v1/kol') return json(await handleSaveKol(env, body))
