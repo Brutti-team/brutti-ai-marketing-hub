@@ -55,7 +55,7 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { discardParkedGalleryJobs, flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
 import { migrateLocalOnlyProducts, readMigrationHistory } from './lib/localDraftMigration.js'
 import { updateProductDraft } from './lib/githubSaveStorage.js'
 import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
@@ -422,12 +422,25 @@ function GithubSyncControl({ onSetup, toast }) {
       }
     } catch (error) { toast(error.message || 'Sync failed.') }
   }
+  const discardOld = async () => {
+    try {
+      const { discarded } = await discardParkedGalleryJobs()
+      toast(discarded ? 'Old photo edits set aside on this device. Nothing was changed on GitHub.' : 'No old photo edits waiting.')
+    } catch (error) { toast(error.message || 'Could not set aside the old edits.') }
+  }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
-    <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
-      <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
-      <span className="github-sync-label" aria-live="polite">{label}</span>
-    </button>
+    <>
+      <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
+        <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
+        <span className="github-sync-label" aria-live="polite">{label}</span>
+      </button>
+      {status.parked > 0 && !syncing ? (
+        <button type="button" className="github-topbar-sync github-discard-old" data-sync-state="waiting" onClick={discardOld} title="Set aside old photo edits on this device. GitHub is not changed; the edits stay recoverable.">
+          <span className="github-sync-label">Buang edit lama</span>
+        </button>
+      ) : null}
+    </>
   )
 }
 
@@ -2461,6 +2474,8 @@ function App() {
       }
       // "Older edit needs review" is a display flag, never part of the saved draft.
       delete edited.syncRecoveryNeeded
+      const staleParkedJobId = edited.syncRecoveryJobId
+      delete edited.syncRecoveryJobId
       if (reference.galleryChanged) {
         const cover = reference.imageDataUrl || reference.existingImageUrl || ''
         const remote = reference.extraImageUrls || []
@@ -2481,6 +2496,9 @@ function App() {
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
       if (USE_GITHUB_AUTOSAVE) {
+        // Saving the flagged card replaces the old parked photo edit, even when nothing changed.
+        // The old edit is archived on this device; nothing is written to GitHub for it.
+        if (staleParkedJobId) await discardParkedGalleryJobs({ queueIds: [staleParkedJobId], reason: 'superseded-by-card-save' }).catch(() => {})
         await queueProductChange(queueGithubProductSave, edited)
       } else {
         toast('Saved successfully')

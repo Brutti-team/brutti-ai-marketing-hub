@@ -10,7 +10,7 @@ import {
   selectLocalDraftsToMigrate,
   stripPriceFields,
 } from '../src/lib/localDraftMigration.js'
-import { galleryConflictMessage, findCatalogRow, isSupersededByReceipt, pendingGalleryConflictError, shouldDropStaleGalleryJob } from '../src/lib/galleryConflict.js'
+import { galleryConflictMessage, findCatalogRow, isOrphanedParkedJob, isSupersededByReceipt, pendingGalleryConflictError, shouldDropStaleGalleryJob } from '../src/lib/galleryConflict.js'
 
 const shared = [
   { id: 'BR-001', name: 'Panel', imageUrl: 'images/products/BR-001.jpg' },
@@ -222,5 +222,16 @@ assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-285', id: 'BR-285'
 assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 50 }]), false)
 assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-001', id: 'BR-001', name: 'Panel', type: 'upsert', acknowledgedAt: 200 }]), false)
 assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'delete', acknowledgedAt: 200 }]), false)
+
+const iceJob = { type: 'upsert', id: 'reference-9', product: { id: 'reference-9', name: 'Ice Cream Kiosk' }, queuedAt: 100, galleryConflict: true }
+const iceCatalog = [{ id: 'BR-127', name: 'Ice Cream Frame' }]
+assert.equal(isOrphanedParkedJob(iceJob, iceCatalog, []), true)
+assert.equal(isOrphanedParkedJob(iceJob, [], []), false)
+assert.equal(isOrphanedParkedJob(iceJob, null, []), false)
+assert.equal(isOrphanedParkedJob(iceJob, [{ id: 'BR-127', name: 'ice cream  kiosk' }], []), false)
+assert.equal(isOrphanedParkedJob(iceJob, iceCatalog, [{ localId: 'reference-9', id: 'BR-127', type: 'upsert', acknowledgedAt: 1 }]), false)
+assert.equal(isSupersededByReceipt(iceJob, [{ localId: 'reference-9', id: 'BR-127', name: 'Ice Cream Kiosk', type: 'upsert', acknowledgedAt: 50 }, { localId: 'BR-127', id: 'BR-127', name: 'Ice Cream Frame', type: 'upsert', acknowledgedAt: 500 }]), true)
+assert.equal(isSupersededByReceipt(iceJob, [{ localId: 'BR-127', id: 'BR-127', name: 'Ice Cream Frame', type: 'upsert', acknowledgedAt: 500 }], iceCatalog[0]), true)
+assert.equal(isSupersededByReceipt(iceJob, [{ localId: 'BR-127', id: 'BR-127', name: 'Ice Cream Frame', type: 'upsert', acknowledgedAt: 500 }]), false)
 
 console.log('PASS: local draft migration selects unique drafts, strips price, skips catalog duplicates, and retries failures.')
