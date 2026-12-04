@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CAPTION_GOALS, generateBmCaptions, isBlankField, productDetails } from './lib/bmCaptionGenerator'
+import { bruttiFbCaptionPlaybook } from './lib/bruttiFbCaptionPlaybook.js'
 import { buildGeminiCaptionRequest, finalizeGeminiCaptions } from './lib/bmGeminiCaption'
 import { callMarketingApi } from './lib/googleWorkspace'
 import { USE_GEMINI_ASSIST } from './lib/dataSource.js'
@@ -235,7 +236,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   }
 
   return (
-    <div className="bm-caption-studio">
+    <div className="bm-caption-studio" data-caption-playbook={bruttiFbCaptionPlaybook.version} data-caption-goal={bruttiFbCaptionPlaybook.primary_goal}>
       <div className={`bm-caption-layout ${result ? 'has-output' : ''}`}>
         <form className="bm-caption-form" onSubmit={(event) => { event.preventDefault(); run(0) }}>
           {SHOW_STUDIO_STEP_HEADER ? (
@@ -345,11 +346,11 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           {result ? (
             <>
               {SHOW_COMBINED_FB_IG_CAPTION ? (
-                <CaptionCard platform="Facebook & Instagram" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." rows={8} />
+                <CaptionCard platform="Facebook & Instagram" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="4 short lines (Reach playbook: 1–4, Studio keeps 4–5). Story or scene hook. Product details below when present. No hashtags, no POV." rows={8} />
               ) : (
                 <>
                   <CaptionCard platform="Facebook" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} />
-                  <CaptionCard platform="Instagram" text={result.instagram} onChange={updateDraft('instagram')} onCopy={() => copyText(result.instagram, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." />
+                  <CaptionCard platform="Instagram" text={result.instagram} onChange={updateDraft('instagram')} onCopy={() => copyText(result.instagram, toast)} hint="4 short lines (Reach playbook: 1–4, Studio keeps 4–5). Story or scene hook. Product details below when present. No hashtags, no POV." />
                 </>
               )}
               {SHOW_TIKTOK_CAPTION || showTikTok ? (

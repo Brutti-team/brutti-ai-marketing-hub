@@ -1,6 +1,7 @@
 // Local Bahasa Malaysia captions for Content Studio. No network, no paid model.
-// Voice: Brutti Soul Master, plus src/data/brutti-caption-style.json (7,198 FB/IG captions, Oct 2020–Nov 2026).
-// Captions open on a short question, tease, or open loop, never on POV, and never on the bare product name.
+// Voice: Brutti Soul Master, plus src/data/brutti-caption-style.json (7,198 FB/IG captions, Oct 2020–Nov 2026)
+// and the Reach-first Facebook playbook in src/data/brutti-fb-caption-reference.json (3,567 FB posts, Oct 2020–Nov 2026).
+// Captions open on a short question, tease, workshop scene, or open loop, never on POV, and never on the bare product name.
 // A name that is stored in capitals is written in title case, such as Ayyash.
 // Dialect that actually shows up: ni, ngam, ja, kan, sudah, boleh, bikin, kasi,
 // tinguk, mau, and only rarely teda, jaaa. Never bah. Never mahu, diperbuat
@@ -14,6 +15,7 @@
 // a Product Details list follows the 4-line caption. Blank fields are omitted.
 
 import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
+import { productDetailsCompleteness, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
 import { generateStyleBankCaptions } from './bmStyleBankCaptions.js'
 
 // Style-bank templates (Michelle, 30 Nov 2026). Set false to use the older 3-variation phrase banks.
@@ -467,7 +469,7 @@ const NEUTRAL_LOOK = [
 ]
 
 function dropBah(text) {
-  return String(text || '').replace(/\bbah\b/gi, ' ').replace(/[ ]{2,}/g, ' ').replace(/[ ]+([,!.?])/g, '$1')
+  return sanitizePlaybookCaption(text)
 }
 
 function finishLine(text) {
@@ -487,7 +489,7 @@ function designDescriptors(name) {
 
 function designLine(name, colour, note, index) {
   const noteRaw = readField(note)
-  const colourText = readField(colour)
+  const colourText = stripColourCodes(readField(colour))
   const noteKey = noteRaw.toLowerCase()
   const descriptors = designDescriptors(name).filter((item) => !noteKey.includes(item.toLowerCase()))
   const showColour = Boolean(colourText) && !noteKey.includes(colourText.toLowerCase())
@@ -541,11 +543,16 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
   const dimensions = readField(product.dimensions || product.dimension)
   const material = readField(product.material)
   const price = readField(product.price)
-  const { materials, finishing } = splitMaterial(material)
+  const split = splitMaterial(material)
+  const materials = split.materials
+  const finishing = stripColourCodes(split.finishing)
+  const completeness = productDetailsCompleteness({ dimensions, materials, finishing })
   const lines = []
   if (dimensions) lines.push(`• Size: ${dimensions}`)
   if (materials) lines.push(`• Materials: ${materials}`)
   if (finishing) lines.push(`• Finishing: ${finishing}`)
+  // Price stays out unless a caller explicitly asks to include it (Gemini dry-run still does).
+  // The local Content Studio generator always passes includePrice: false.
   if (includePrice && price) lines.push(`• Price starts from ${normalisePrice(price)}`)
   const used = []
   if (includePrice && price) used.push('price')
@@ -557,6 +564,8 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
     materials,
     finishing,
     dimensions,
+    completeness,
+    playbookReady: completeness.ready,
   }
 }
 
@@ -564,7 +573,7 @@ export function captionBrief({ product = null, topic = '', note = '' } = {}) {
   const record = product || {}
   const officialName = readField(record.name || record.productName) || readField(topic)
   const name = captionDisplayName(officialName)
-  const colour = readField(record.colour || record.color)
+  const colour = stripColourCodes(readField(record.colour || record.color))
   const noteText = readField(note)
   const details = productDetails(record)
   return {

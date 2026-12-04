@@ -1,9 +1,11 @@
 // Free-tier Gemini caption request. The API key stays in Apps Script.
 // Voice: Brutti Soul Master, with the owner's caption rules over that document.
-// Style examples include real posts from 2020–2026 (see src/data/brutti-caption-style.json). They teach rhythm only.
+// Style examples include real posts from 2020–2026 (see src/data/brutti-caption-style.json).
+// Reach-first Facebook rules also come from src/data/brutti-fb-caption-reference.json. They teach rhythm and bans only.
 
 import { CAPTION_GOALS, captionBrief } from './bmCaptionGenerator.js'
 import { styleHookOpeners, styleSystemAddendum } from './bruttiCaptionStyle.js'
+import { sanitizePlaybookCaption, violatesPlaybookHardRules } from './bruttiFbCaptionPlaybook.js'
 
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 export const STYLE_EXAMPLE_COUNT = 8
@@ -134,8 +136,9 @@ const SYSTEM_INSTRUCTION = `You write Facebook, Instagram, and TikTok captions f
 
 Voice
 - Sabahan Malay, short lines, one thought each. Light humour. One main point. First person "kami" when it fits.
-- Words that belong in this voice: ni, ngam, ja, kan, boleh, sudah, bikin, kasi, tinguk, mau, pigi, la, piece, custom, simple, client, display, drawer, storage, Team, ruang, bilik, nampak, senang, kemas, tempat, barang.
+- Words that belong in this voice: ni, ngam, ja, kan, boleh, sudah, bikin, kasi, tinguk, mau, ndak, kamurang, pigi, la, piece, custom, simple, client, display, drawer, storage, Team, ruang, bilik, nampak, senang, kemas, tempat, barang.
 - Never use the whole word "bah". It sounds unnatural.
+- Never write "Designed & crafted by Brutti" or start a caption with POV.
 - teda is rare. Use at most one, and not in every caption.
 - Never use the whole word "nak". Use "mau". Never write "mahu".
 - Never write the phrase "mesej kami bah".
@@ -207,7 +210,7 @@ function none(value) {
 }
 
 function dropBah(text) {
-  return String(text || '').replace(/\bbah\b/gi, ' ').replace(/[ ]{2,}/g, ' ').replace(/[ ]+([,!.?])/g, '$1').trim()
+  return sanitizePlaybookCaption(text)
 }
 
 function stripPov(line) {
@@ -528,7 +531,7 @@ function priceLeak(lines, brief) {
 function hardPlatform(lines, brief) {
   if (!lines.length) return true
   const text = lines.join('\n')
-  if (/#/.test(text) || /mesej kami bah/i.test(text) || /\bnak\b/i.test(text) || /\bbah\b/i.test(text) || /kepala-otak/i.test(text)) return true
+  if (violatesPlaybookHardRules(text) || /mesej kami bah/i.test(text) || /\bnak\b/i.test(text) || /kepala-otak/i.test(text)) return true
   if (/\bdiperbuat daripada\b|\breka bentuk\b|\bbersama\b|\bselepas\b/i.test(text)) return true
   if (priceLeak(lines, brief) || copiedStyle(lines)) return true
   return false
@@ -574,7 +577,10 @@ export function finalizeGeminiCaptions(rawText, { product = null, topic = '', go
     || designKeys.size < 3
   if (soft && !allowSoft) return null
   const details = brief.details.text
-  const join = (lines) => (details ? `${lines.join('\n')}\n\n${details}` : lines.join('\n'))
+  const join = (lines) => {
+    const body = lines.map((line) => sanitizePlaybookCaption(line)).filter(Boolean).join('\n')
+    return details ? `${body}\n\n${details}` : body
+  }
   const index = variationIndex(variation)
   return {
     facebook: join(platforms.facebook),
@@ -585,5 +591,6 @@ export function finalizeGeminiCaptions(rawText, { product = null, topic = '', go
     usedFacts: brief.colour ? [...brief.details.used, 'colour'] : brief.details.used,
     source: 'gemini',
     model: GEMINI_MODEL,
+    playbookReady: brief.details.playbookReady === true,
   }
 }
