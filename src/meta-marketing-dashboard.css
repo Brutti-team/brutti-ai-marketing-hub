@@ -108,11 +108,10 @@
 .mmd-post-main > span { display: grid; gap: 3px; min-width: 0; }
 .mmd-post-main strong { color: inherit; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mmd-post-main small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mmd-badge { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 800 10px 'Manrope', sans-serif; font-style: normal; color: #fff; }
-.mmd-badge.facebook { background: #4f7bd8; } .mmd-badge.instagram { background: #d3628f; }
+.mmd-badge { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: block; object-fit: cover; background: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
 .mmd-post-thumb { position: relative; flex: 0 0 auto; width: 40px; height: 40px; overflow: hidden; border-radius: 8px; background: var(--soft, #e8eee9); }
-.mmd-post-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.mmd-badge-corner { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; border-radius: 4px; font-size: 7px; letter-spacing: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.2); }
+.mmd-post-thumb > img:not(.mmd-badge) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mmd-badge-corner { position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
 .mmd-link { justify-self: end; color: var(--terracotta); font-weight: 700; font-size: 12px; text-decoration: none; white-space: nowrap; }
 .mmd-card-head .eyebrow.mmd-eyebrow-plain { text-transform: none; letter-spacing: 0; }
 .mmd-view-post {

@@ -123,15 +123,23 @@ function postTitle(post) {
   return type || 'Untitled post'
 }
 
+function platformLogo(post) {
+  const instagram = post.platform === 'instagram'
+  return {
+    src: `${import.meta.env.BASE_URL}icons/${instagram ? 'instagram' : 'facebook'}-logo.png`,
+    alt: instagram ? 'Instagram' : 'Facebook',
+  }
+}
+
 function PostThumb({ post }) {
   const [broken, setBroken] = useState(false)
   const src = post.thumbnailUrl
-  const label = post.platform === 'instagram' ? 'IG' : 'FB'
-  if (!src || broken) return <i className={`mmd-badge ${post.platform}`}>{label}</i>
+  const logo = platformLogo(post)
+  if (!src || broken) return <img className={`mmd-badge ${post.platform}`} src={logo.src} alt={logo.alt} width="20" height="20" />
   return (
     <span className="mmd-post-thumb">
       <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
-      <i className={`mmd-badge mmd-badge-corner ${post.platform}`}>{label}</i>
+      <img className={`mmd-badge mmd-badge-corner ${post.platform}`} src={logo.src} alt={logo.alt} width="18" height="18" />
     </span>
   )
 }
