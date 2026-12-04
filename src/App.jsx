@@ -49,6 +49,7 @@ import ProductImageGallery, { StoredImageGallery } from './ProductImageGallery'
 import { useGalleryUrls } from './lib/productGallery'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
 import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
+import { DEMOTE_COVER_ID, moveItem, planGalleryReorder } from './lib/photoStripOrder.js'
 import { MAX_GALLERY_IMAGES, blobToDataUrl, dataUrlToBlob, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
@@ -1060,6 +1061,26 @@ async function prepareExtraImage(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
   return { dataUrl, blob, name: `${base}.jpg` }
 }
 
+
+async function resolvePlannedReorder(plan) {
+  let { imageDataUrl, existingImageUrl, imageName, extraImageUrls, extraImageIds, promoteLocal, demoteCoverToLocal } = plan
+  if (demoteCoverToLocal) {
+    const blob = dataUrlToBlob(demoteCoverToLocal.dataUrl)
+    const saved = await saveGalleryImage({ blob, name: demoteCoverToLocal.name || 'photo.jpg', mimeType: blob.type })
+    extraImageIds = extraImageIds.map((entry) => entry.id === DEMOTE_COVER_ID ? saved : entry)
+    if (!extraImageIds.some((entry) => entry.id === saved.id)) extraImageIds = [...extraImageIds, saved]
+  }
+  if (promoteLocal) {
+    const record = await getGalleryImage(promoteLocal.id)
+    if (!record?.blob) throw new Error('This photo is missing. Re-add it or move a different photo.')
+    imageDataUrl = await blobToDataUrl(record.blob)
+    imageName = promoteLocal.name || record.name || imageName
+    existingImageUrl = ''
+    extraImageIds = extraImageIds.filter((entry) => entry.id !== promoteLocal.id)
+  }
+  return { imageDataUrl, existingImageUrl, imageName, extraImageUrls, extraImageIds }
+}
+
 // Browsers block opening data: URLs directly in a new tab, so open those as a blob.
 function openKolImage(event, url) {
   if (!/^data:/i.test(url)) return
@@ -1150,6 +1171,29 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     const removed = extras[index - 1]
     if (removed) await deleteGalleryImage(removed.id)
     setDraft((item) => (item ? { ...item, extraImageIds: extras.filter((_, i) => i !== index - 1) } : item))
+  }
+  const reorderKolPhotos = async (from, to, sources) => {
+    if (!draft || from === to || imageLock.current) return
+    imageLock.current = true
+    setImageBusy(true)
+    try {
+      const planned = planGalleryReorder(moveItem(sources, from, to), {
+        imageDataUrl: draft.imageDataUrl,
+        existingImageUrl: draft.imageUrl,
+        imageName: draft.imageName,
+        extraImageIds: draft.extraImageIds,
+      })
+      const next = await resolvePlannedReorder(planned)
+      setDraft((item) => item ? {
+        ...item,
+        imageDataUrl: next.imageDataUrl,
+        imageUrl: next.existingImageUrl,
+        imageName: next.imageName,
+        removeImage: false,
+        extraImageIds: next.extraImageIds,
+      } : item)
+    } catch (error) { setImageError(error.message || 'This image could not be moved.') }
+    finally { imageLock.current = false; setImageBusy(false) }
   }
   const [notesMode, setNotesMode] = useState('text')
   const openDraft = (value) => {
@@ -1260,6 +1304,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
                       extraImageIds={draft.extraImageIds}
                       onAddFiles={pickImage}
                       onRemoveAt={removeKolAt}
+                      onReorder={reorderKolPhotos}
                       onDownload={(item) => downloadProductPhoto(item.src, { name: draft.name || item.name || 'KOL' })}
                       busy={imageBusy}
                       error=""
@@ -1654,6 +1699,34 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     setReference(current => ({ ...current, extraImageIds: extras.filter(entry => entry.id !== item?.id), galleryChanged: true }))
   }
 
+  const reorderProductPhotos = async (from, to, sources) => {
+    if (from === to || imageLock.current) return
+    imageLock.current = true
+    setImageBusy(true)
+    setImageError('')
+    try {
+      const planned = planGalleryReorder(moveItem(sources, from, to), {
+        imageDataUrl: reference.imageDataUrl,
+        existingImageUrl: reference.existingImageUrl,
+        imageName: reference.imageName,
+        extraImageIds: reference.extraImageIds,
+      })
+      const next = await resolvePlannedReorder(planned)
+      setReference((current) => ({
+        ...current,
+        imageDataUrl: next.imageDataUrl,
+        existingImageUrl: next.existingImageUrl,
+        imageName: next.imageName,
+        removeImage: false,
+        extraImageUrls: next.extraImageUrls,
+        extraImageIds: next.extraImageIds,
+        galleryChanged: true,
+      }))
+    } catch (error) { setImageError(error.message || 'This image could not be moved.') }
+    finally { imageLock.current = false; setImageBusy(false) }
+  }
+
+
   const saveReference = async (event) => {
     event.preventDefault()
     if (!reference.name.trim() || savingReference) return
@@ -1744,7 +1817,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
         <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); seenPhotoKeys.current = new Set(); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
       </div>
-      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={resolvedProductCategory(reference.category, reference.name)} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{productCategorySelectOptions(reference.category).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button>{(reference.id || reference.baseProduct) ? <button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button> : null}{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}      {confirmDelete ? (
+      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={resolvedProductCategory(reference.category, reference.name)} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{productCategorySelectOptions(reference.category).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onReorder={reorderProductPhotos} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button>{(reference.id || reference.baseProduct) ? <button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button> : null}{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}      {confirmDelete ? (
         <div className="idea-overlay product-delete-overlay" role="dialog" aria-modal="true" aria-labelledby="product-delete-title" onClick={() => setConfirmDelete(false)}>
           <div className="modal plan-modal product-delete-dialog" onClick={(event) => event.stopPropagation()}>
             <h2 id="product-delete-title">Delete this product?</h2>
