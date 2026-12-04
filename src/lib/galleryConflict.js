@@ -1,0 +1,88 @@
+// Pure helpers for stale gallery jobs. Price is never read or written here.
+import { normalizePhotoPath } from './sharedProductSync.js'
+
+export function nameKey(value) {
+  return String(value || '').trim().toLowerCase().replace(/[\s\u00a0]+/g, ' ')
+}
+
+export function galleryState(row = {}) {
+  return {
+    cover: normalizePhotoPath(row.imageUrl || row.cover || ''),
+    extras: (row.extraImageUrls || row.extras || []).map((url) => normalizePhotoPath(url)).filter(Boolean),
+  }
+}
+
+export function sameGallery(a, b) {
+  return JSON.stringify(galleryState(a)) === JSON.stringify(galleryState(b))
+}
+
+export function jobDesiredGallery(job = {}) {
+  if (job.gallery && (typeof job.gallery.cover === 'string' || Array.isArray(job.gallery.extras))) {
+    return galleryState({ imageUrl: job.gallery.cover, extraImageUrls: job.gallery.extras })
+  }
+  const product = job.product || {}
+  return galleryState(product)
+}
+
+export function findCatalogRow(shared = [], job = {}) {
+  const rows = (shared || []).filter(Boolean)
+  const id = String(job.product?.id || job.id || '')
+  if (id) {
+    const byId = rows.find((row) => String(row.id) === id)
+    if (byId) return byId
+  }
+  const name = nameKey(job.product?.name || job.name || '')
+  if (!name) return null
+  return rows.find((row) => nameKey(row.name) === name) || null
+}
+
+// Drop a parked photo edit only when the catalog already has the desired photos.
+// A real user edit whose photos still differ stays queued for review.
+export function shouldDropStaleGalleryJob(job, catalogRow) {
+  if (!job || !catalogRow) return false
+  return sameGallery(jobDesiredGallery(job), catalogRow)
+}
+
+export function conflictedJobNames(jobs = []) {
+  return [...new Set((jobs || [])
+    .filter((job) => job?.galleryConflict || job)
+    .map((job) => String(job.product?.name || job.name || '').trim())
+    .filter(Boolean))]
+}
+
+export function galleryConflictMessage(jobs = []) {
+  const names = conflictedJobNames(Array.isArray(jobs) ? jobs : [jobs])
+  if (names.length === 1) {
+    return `A gallery changed on ${names[0]}. Open the latest product and save again to resolve the old photo edit.`
+  }
+  if (names.length > 1) {
+    return `A gallery changed on ${names.join(', ')}. Open the latest product and save again to resolve the old photo edit.`
+  }
+  return 'A gallery changed. Open the latest product and save again to resolve the old photo edit.'
+}
+
+export function pendingGalleryConflictError(jobs = [], { flushed = 0 } = {}) {
+  const pending = Array.isArray(jobs) ? jobs.length : 0
+  const prefix = `${flushed ? flushed + ' synced. ' : ''}${pending} pending. `
+  return new Error(`${prefix}${galleryConflictMessage(jobs)}`)
+}
+
+const RAW_CATALOG_URL = 'https://raw.githubusercontent.com/Brutti-team/brutti-hub-data/main/products.json'
+const PAGES_CATALOG_URL = 'https://brutti-team.github.io/brutti-hub-data/products.json'
+
+async function readCatalog(url, fetchImpl) {
+  const response = await fetchImpl(`${url}${url.includes('?') ? '&' : '?'}refresh=${Date.now()}`, { cache: 'no-store' })
+  if (!response.ok) throw new Error(`Product refresh failed (${response.status}).`)
+  const data = await response.json()
+  if (!Array.isArray(data?.products)) throw new Error('Invalid product snapshot.')
+  return data.products
+}
+
+export async function fetchFreshCatalogProducts({ fetchImpl = globalThis.fetch } = {}) {
+  if (typeof fetchImpl !== 'function') throw new Error('Product refresh is unavailable.')
+  try {
+    return await readCatalog(RAW_CATALOG_URL, fetchImpl)
+  } catch {
+    return await readCatalog(PAGES_CATALOG_URL, fetchImpl)
+  }
+}

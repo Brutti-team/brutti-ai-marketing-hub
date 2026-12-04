@@ -414,7 +414,8 @@ function GithubSyncControl({ onSetup, toast }) {
     try {
       const result = await sendAllEditsToGithub()
       const current = getGithubSyncStatus()
-      if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
+      if (result.needsReview) toast(result.error?.message || current.error || 'Open the latest product and save again.')
+      else if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
       else {
         window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
         toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
@@ -2382,6 +2383,10 @@ function App() {
           storage: window.localStorage,
           history: readMigrationHistory(window.localStorage),
           canonicalName: canonicalProductKey,
+          loadShared: async () => {
+            const snapshot = await loadLiveProductSnapshot()
+            return snapshot?.products || []
+          },
           rememberDraft: async (prepared) => {
             await setCustomProducts((items) => {
               const list = sanitizeRecordList(items)
@@ -2390,7 +2395,7 @@ function App() {
                 : list
             })
           },
-          queueSave: async (product) => queueGithubProductSave(product, { flush: false }),
+          queueSave: async (product) => queueGithubProductSave(product, { flush: false, migration: true }),
         })
         if (cancelled || !result.queued) return
         const outcome = await flushGithubSaveQueue()
