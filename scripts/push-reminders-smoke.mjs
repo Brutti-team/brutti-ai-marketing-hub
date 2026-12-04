@@ -82,11 +82,11 @@ const pushed = []
 let pushStatus = 201
 const fakePush = async (url, init) => { pushed.push({ url, init }); return new Response(null, { status: pushStatus }) }
 let result = await runReminderCron(env, at('2026-12-05T06:31:00Z'), fakePush)
-assert.deepEqual(result, { due: 1, sent: 1 })
+assert.deepEqual(result, { due: 1, sent: 1, source: 'legacy' }, 'no shared planner yet: old snapshot still works')
 assert.equal(pushed[0].init.headers['Content-Encoding'], 'aes128gcm')
 assert.match(pushed[0].init.headers.Authorization, /^vapid t=/)
 result = await runReminderCron(env, at('2026-12-05T06:36:00Z'), fakePush)
-assert.deepEqual(result, { due: 1, sent: 0 }, 'KV dedupe: sent once only')
+assert.deepEqual(result, { due: 1, sent: 0, source: 'legacy' }, 'KV dedupe: sent once only')
 assert.equal(pushed.length, 1)
 pushStatus = 410
 result = await runReminderCron(env, at('2026-12-05T00:05:00Z'), fakePush)

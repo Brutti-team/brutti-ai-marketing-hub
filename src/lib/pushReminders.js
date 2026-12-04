@@ -7,11 +7,13 @@ import { isGithubAutosaveActive, readGithubSaveSettings } from './githubAutosave
 import { buildPlannerSnapshot, REMINDER_TZ, REMINDER_TZ_OFFSET_MINUTES } from './reminderSchedule.js'
 import { readNotificationPrefs } from './notificationPrefs.js'
 import { b64urlToBytes } from '../../worker/github-save/src/webpush.js'
+import { sharedPlannerActive } from './plannerSync.js'
 
 export const PUSH_ACTIVE_KEY = 'brutti-push-active-v1'
 export const PUSH_STATUS_EVENT = 'brutti:push-status'
 const PLANS_KEY = 'brutti-plans-v2'
 const LAST_SYNC_KEY = 'brutti-push-planner-hash-v1'
+const MUTED_KEY = 'brutti-push-muted-v1'
 const SYNC_DELAY_MS = 1500
 
 let syncTimer = 0
@@ -71,9 +73,11 @@ export async function enablePush() {
   let sub = await reg.pushManager.getSubscription()
   if (sub && !sameKey(sub, key)) { await sub.unsubscribe().catch(() => {}); sub = null }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
-  await workerPost('/v1/push/subscribe', { subscription: sub.toJSON() })
+  const muted = !deviceRemindersOn()
+  await workerPost('/v1/push/subscribe', { subscription: sub.toJSON(), ...(muted ? { muted: true } : {}) })
   write(PUSH_ACTIVE_KEY, '1')
   write(LAST_SYNC_KEY, null)
+  write(MUTED_KEY, String(muted))
   announce()
   await syncPlannerNow({ force: true })
   return true
@@ -109,13 +113,29 @@ function deviceZone() {
 }
 
 // Reminders follow the same Settings switches as the in-app pop-ups.
+export const deviceRemindersOn = (prefs = readNotificationPrefs()) => Boolean(prefs.enabled && prefs.calendar && !prefs.dnd && !prefs.systemOptOut)
+
 export function plannerSnapshotForSync(plans = readPlans(), prefs = readNotificationPrefs()) {
-  const on = prefs.enabled && prefs.calendar && !prefs.dnd && !prefs.systemOptOut
-  return buildPlannerSnapshot(on ? plans : [], deviceZone())
+  return buildPlannerSnapshot(deviceRemindersOn(prefs) ? plans : [], deviceZone())
+}
+
+// Shared planner on: the Worker already has every task. This device only says whether it
+// wants reminders (mute), so its switches never change the task list for other devices.
+async function syncMuteNow({ force = false } = {}) {
+  const muted = !deviceRemindersOn()
+  if (!force && read(MUTED_KEY) === String(muted)) return { skipped: true }
+  if (!pushSupported()) return { skipped: true }
+  const sub = await (await registration()).pushManager.getSubscription()
+  if (!sub) return { skipped: true }
+  await workerPost('/v1/push/mute', { endpoint: sub.endpoint, muted })
+  write(MUTED_KEY, String(muted))
+  return { ok: true, muted }
 }
 
 export async function syncPlannerNow({ force = false } = {}) {
   if (!isPushActive() || !pushSyncConfigured()) return { skipped: true }
+  if (sharedPlannerActive()) return syncMuteNow({ force })
+  // Older Worker without the shared planner: send this device's small snapshot as before.
   const snapshot = plannerSnapshotForSync()
   const hash = JSON.stringify(snapshot)
   if (!force && syncedThisLoad && read(LAST_SYNC_KEY) === hash) return { skipped: true }
