@@ -3,7 +3,7 @@
 import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
-import { fetchFreshCatalogProducts, findCatalogRow, galleryConflictMessage, pendingGalleryConflictError, shouldDropStaleGalleryJob } from './galleryConflict.js'
+import { fetchFreshCatalogProducts, findCatalogRow, galleryConflictMessage, isSupersededByReceipt, pendingGalleryConflictError, shouldDropStaleGalleryJob } from './galleryConflict.js'
 import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
 
 export { USE_GITHUB_AUTOSAVE }
@@ -18,6 +18,7 @@ let pendingCount = 0
 let pendingJobs = []
 export const PRODUCT_RECEIPTS_KEY = 'brutti-product-sync-receipts-v1'
 export const PRODUCT_SYNC_EVENT = 'brutti-product-sync-ack'
+export const DROPPED_JOBS_KEY = 'brutti-github-dropped-jobs-v1'
 export async function readProductSyncMetadata() {
   const queue = await readQueue()
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])
@@ -271,9 +272,18 @@ async function loadCatalogForConflict() {
   }
 }
 
-async function dropQueueJobs(queue, dropIds) {
+async function archiveDroppedJobs(jobs, reason) {
+  if (!jobs.length) return
+  // Keep a recoverable copy (photos included) of the last few dropped edits.
+  try {
+    await updateProductDraft(DROPPED_JOBS_KEY, [], (rows) => [...rows, ...jobs.map((job) => ({ archivedAt: Date.now(), reason, job }))].slice(-10))
+  } catch { /* archiving is best-effort; the drop is still safe because GitHub is newer */ }
+}
+
+async function dropQueueJobs(queue, dropIds, reason = 'stale-gallery') {
   if (!dropIds.size) return queue
   const dropped = queue.filter((job) => dropIds.has(job.queueId))
+  await archiveDroppedJobs(dropped, reason)
   const next = await readQueue((current) => current.filter((item) => !dropIds.has(item.queueId)))
   for (const job of dropped) {
     if (job.migration) recordDroppedMigrationJob(job)
@@ -282,22 +292,27 @@ async function dropQueueJobs(queue, dropIds) {
   return next
 }
 
-// Retry must actually resolve parked conflicts: drop them when the catalog
-// already has the desired photos, drop migration duplicates, and leave a real
-// user photo edit queued for "Older edit needs review".
+// Retry must actually resolve parked conflicts: drop them when a newer save of
+// the same product already reached GitHub, when the catalog already has the
+// desired photos, or when they are migration duplicates. A real user photo edit
+// that GitHub does not yet have stays queued for "Older edit needs review".
 async function resolveParkedGalleryJobs(queue) {
   const parked = queue.filter((job) => job.galleryConflict)
   if (!parked.length) return queue
-  const catalog = await loadCatalogForConflict()
+  const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, []).catch(() => [])
+  const superseded = new Set(parked.filter((job) => isSupersededByReceipt(job, receipts)).map((job) => job.queueId))
+  const rest = parked.filter((job) => !superseded.has(job.queueId))
+  const catalog = rest.length ? await loadCatalogForConflict() : null
   const dropIds = new Set()
-  for (const job of parked) {
+  for (const job of rest) {
     if (job.migration) {
       dropIds.add(job.queueId)
       continue
     }
     if (catalog && shouldDropStaleGalleryJob(job, findCatalogRow(catalog, job))) dropIds.add(job.queueId)
   }
-  return dropQueueJobs(queue, dropIds)
+  const afterSuperseded = await dropQueueJobs(queue, superseded, 'superseded-by-newer-save')
+  return dropQueueJobs(afterSuperseded, dropIds)
 }
 
 async function resolveFreshGalleryConflict(job) {
@@ -377,6 +392,8 @@ async function drainGithubSaveQueue() {
         if (error.stopQueue || (typeof navigator !== 'undefined' && navigator.onLine === false)) break
       }
     }
+    // A save that just succeeded may have superseded an older parked edit.
+    queue = await resolveParkedGalleryJobs(queue)
     const reviewJobs = queue.filter((job) => job.galleryConflict)
     const blocked = queue.filter((job) => !job.galleryConflict)
     if (blocked.length) {

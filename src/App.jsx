@@ -2455,10 +2455,12 @@ function App() {
         isEdited: true,
         syncDraftRevision: globalThis.crypto?.randomUUID?.() || String(Date.now()),
         syncProtected: true,
-        syncBaseGallery: base.syncBaseGallery && base.galleryChanged ? base.syncBaseGallery : { cover: base.imageUrl || '', extras: base.extraImageUrls || [] },
-        syncBaseDraftRevision: base.galleryChanged ? (base.syncDraftRevision || '') : '',
+        syncBaseGallery: base.syncBaseGallery && base.galleryChanged && !base.syncRecoveryNeeded ? base.syncBaseGallery : { cover: base.imageUrl || '', extras: base.extraImageUrls || [] },
+        syncBaseDraftRevision: base.galleryChanged && !base.syncRecoveryNeeded ? (base.syncDraftRevision || '') : '',
         galleryChanged: Boolean(reference.galleryChanged),
       }
+      // "Older edit needs review" is a display flag, never part of the saved draft.
+      delete edited.syncRecoveryNeeded
       if (reference.galleryChanged) {
         const cover = reference.imageDataUrl || reference.existingImageUrl || ''
         const remote = reference.extraImageUrls || []

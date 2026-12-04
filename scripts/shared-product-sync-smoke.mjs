@@ -22,6 +22,11 @@ for (const pending of [[],[{id:'BR-001',type:'upsert'}],[{id:'BR-001',type:'upse
   assert.equal(result.syncRecoveryNeeded,true)
   assert.equal(result.price,'RM 50')
 }
+// A review flag copied into a saved draft by an older version must not keep the card flagged.
+const flaggedDraft = { ...freshDraft, syncRecoveryNeeded: true }
+const noQueue = reconcileProducts({ shared, drafts: [flaggedDraft], pending: [{ id: 'BR-001', type: 'upsert', protectedUpdate: true }], authoritative: true }).products[0]
+assert.equal(noQueue.syncRecoveryNeeded, undefined)
+assert.equal(noQueue.notes, 'Pending edit')
 const now = Date.now()
 const receipt = {localId:'reference-1',id:'BR-003',name:'New product',type:'upsert',draftRevision:'rev-2',acknowledgedAt:now}
 const draft = {id:'reference-1',name:'New product',notes:'Local',syncDraftRevision:'rev-2',price:'RM 75'}

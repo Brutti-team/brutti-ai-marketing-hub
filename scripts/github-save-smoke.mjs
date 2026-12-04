@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, QUEUE_KEY } from '../src/lib/githubAutosave.js'
+import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, PRODUCT_RECEIPTS_KEY, DROPPED_JOBS_KEY, QUEUE_KEY } from '../src/lib/githubAutosave.js'
 import worker from '../worker/github-save/src/index.js'
 import { createIndexedDBFixture } from './github-idb-fixture.mjs'
 import { updateGithubQueue, updateProductDraft } from '../src/lib/githubSaveStorage.js'
@@ -327,3 +327,40 @@ assert.equal(JSON.parse(storage.get('brutti-local-draft-migration-v1') || '{}')[
 assert.notEqual(getGithubSyncStatus().phase, 'error')
 
 console.log('PASS: gallery conflicts name the product, drop stale or migration jobs, and keep real photo edits for review.')
+
+
+// A parked photo edit stored under an older local id must clear once the same
+// product (spelled differently) was saved successfully afterwards.
+await updateGithubQueue(() => [])
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [])
+stubFetch({ catalog: [{ id: 'BR-285', name: 'Custom Kiosk with LED light', imageUrl: 'images/products/BR-285-new.jpg', extraImageUrls: [] }] })
+const staleJob = {
+  type: 'upsert', id: 'reference-111', product: { id: 'reference-111', name: 'Custom Kiosk with Led light' }, draftRevision: 'rev-old',
+  protectedUpdate: true, baseGallery: { cover: '', extras: [] }, gallery: { cover: 'images/products/BR-285-old.jpg', extras: [] },
+  galleryConflict: true, photos: [], queuedAt: 1000, queueId: 'stale-ref-job',
+}
+await updateGithubQueue(() => [staleJob])
+// Older receipt (before the stale edit) must not drop it.
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 500 }])
+let kept = await flushGithubSaveQueue()
+assert.equal(kept.needsReview, true)
+assert.equal(githubSaveQueueLength(), 1)
+// A newer successful save of the same product supersedes it, with a recoverable archive.
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 5000 }])
+const cleared = await flushGithubSaveQueue()
+assert.equal(cleared.ok, true)
+assert.equal(cleared.needsReview, undefined)
+assert.equal(githubSaveQueueLength(), 0)
+assert.notEqual(getGithubSyncStatus().phase, 'error')
+const archived = await updateProductDraft(DROPPED_JOBS_KEY, [])
+assert.equal(archived.at(-1).reason, 'superseded-by-newer-save')
+assert.equal(archived.at(-1).job.queueId, 'stale-ref-job')
+// A different product with a newer receipt does not drop it.
+await updateGithubQueue(() => [staleJob])
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'BR-001', id: 'BR-001', name: 'Other Panel', type: 'upsert', acknowledgedAt: 5000 }])
+stubFetch({ catalog: [{ id: 'BR-285', name: 'Custom Kiosk with LED light', imageUrl: 'images/products/BR-285-new.jpg', extraImageUrls: [] }] })
+kept = await flushGithubSaveQueue()
+assert.equal(kept.needsReview, true)
+assert.equal(githubSaveQueueLength(), 1)
+await updateGithubQueue(() => [])
+console.log('PASS: a stuck photo edit under an old local id clears after a newer save of the same product, and is archived.')
