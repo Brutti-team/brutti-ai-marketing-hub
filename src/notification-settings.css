@@ -50,3 +50,8 @@ html[data-theme='dark'] .notif-chevron:hover { background: rgba(143, 168, 154, 0
 .notif-settings .notif-option { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; text-align: left !important; gap: 14px !important; width: 100%; }
 .notif-settings .notif-option span { text-align: left; }
 .notif-settings .notif-option input[type='checkbox'] { width: 20px !important; height: 20px !important; min-height: 0 !important; padding: 0 !important; }
+
+/* Phone push reminders (Calendar Planner) */
+.notif-push-card .notif-push-error { color: #b42318; }
+.notif-push-card .notif-push-note { color: #16794a; }
+.notif-push-actions { display: flex; justify-content: flex-end; padding: 0 16px 14px; }

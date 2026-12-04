@@ -428,6 +428,17 @@ const PAIRS = [
   ['This browser does not support notifications. On iPhone, add the app to the Home Screen first.', 'Pelayar ini tidak menyokong notifikasi. Di iPhone, tambah app ke Skrin Utama dahulu.'],
   ['Allow pop-up reminders for Calendar Planner notes on this device.', 'Benarkan reminder pop-up untuk nota Calendar Planner pada peranti ini.'],
   ['Calendar for marketing work: events, important posts and reminders.', 'Kalendar untuk kerja pemasaran: acara, post penting dan reminder.'],
+  ['Phone push reminders', 'Push reminder ke HP'],
+  ['On iPhone, add the app to the Home Screen and open it from the icon (iOS 16.4 or newer).', 'Di iPhone, Add to Home Screen dulu dan buka app dari ikon tu (iOS 16.4 ke atas).'],
+  ['Set up GitHub save below first, then turn this on.', 'Setup GitHub save di bawah dulu, lepas tu hidupkan ni.'],
+  ['Get Calendar Planner reminders on your phone even when the app is closed.', 'Dapat reminder Calendar Planner di HP walaupun app ditutup.'],
+  ['On. Reminders arrive at each task time (08:00 if no time).', 'Aktif. Reminder keluar ikut masa setiap task (8:00 pagi kalau tiada masa).'],
+  ['Setup needed', 'Perlu setup'],
+  ['Send test', 'Hantar test'],
+  ['Test sent.', 'Test sudah dihantar.'],
+  ['No phone is subscribed yet.', 'Belum ada HP yang aktif.'],
+  ['Allow notifications first.', 'Benarkan notifikasi dulu.'],
+  ['Could not turn on phone push.', 'Push ke HP ndak dapat dihidupkan.'],
 ]
 
 // Standard Bahasa Malaysia wording for the older entries above (they still carried English words).

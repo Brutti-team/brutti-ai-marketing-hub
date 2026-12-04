@@ -1,7 +1,9 @@
-# Brutti GitHub autosave worker.
+# Brutti GitHub autosave worker (+ Calendar Planner phone push reminders).
 # Secrets are not stored here. Set them with:
 #   npx wrangler secret put GITHUB_TOKEN
 #   npx wrangler secret put WORKSPACE_KEY
+#   npx wrangler secret put VAPID_PRIVATE_KEY
+#   npx wrangler secret put VAPID_PUBLIC_KEY   (public, but kept beside its private key)
 name = "brutti-github-save"
 main = "src/index.js"
 compatibility_date = "2026-11-30"
@@ -13,3 +15,15 @@ GITHUB_REPO = "brutti-hub-data"
 GITHUB_BRANCH = "main"
 PRODUCTS_PATH = "products.json"
 TOOLS_PATH = "marketing-tools.json"
+VAPID_SUBJECT = "https://brutti-team.github.io/brutti-ai-marketing-hub/"
+
+# Private storage for push subscriptions and the planner reminder snapshot.
+# Create once with: npx wrangler kv namespace create REMINDERS_KV
+# then replace the id below with the id it prints.
+[[kv_namespaces]]
+binding = "REMINDERS_KV"
+id = "REPLACE_WITH_REMINDERS_KV_ID"
+
+# Calendar Planner reminders: check every 5 minutes.
+[triggers]
+crons = ["*/5 * * * *"]
