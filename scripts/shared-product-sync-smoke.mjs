@@ -27,6 +27,11 @@ const flaggedDraft = { ...freshDraft, syncRecoveryNeeded: true }
 const noQueue = reconcileProducts({ shared, drafts: [flaggedDraft], pending: [{ id: 'BR-001', type: 'upsert', protectedUpdate: true }], authoritative: true }).products[0]
 assert.equal(noQueue.syncRecoveryNeeded, undefined)
 assert.equal(noQueue.notes, 'Pending edit')
+// A flagged card carries the parked job id so saving it can set that job aside; the id is never copied from a draft.
+const parkedFlag = reconcileProducts({ shared, drafts: [{ ...freshDraft, syncRecoveryJobId: 'stale-draft-copy' }], pending: [{ id: 'BR-001', type: 'upsert', protectedUpdate: true, galleryConflict: true, queueId: 'job-77' }], authoritative: true }).products[0]
+assert.equal(parkedFlag.syncRecoveryNeeded, true)
+assert.equal(parkedFlag.syncRecoveryJobId, 'job-77')
+assert.equal(noQueue.syncRecoveryJobId, undefined)
 const now = Date.now()
 const receipt = {localId:'reference-1',id:'BR-003',name:'New product',type:'upsert',draftRevision:'rev-2',acknowledgedAt:now}
 const draft = {id:'reference-1',name:'New product',notes:'Local',syncDraftRevision:'rev-2',price:'RM 75'}
