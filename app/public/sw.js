@@ -1,10 +1,13 @@
-const CACHE_NAME = 'brutti-hub-shell-v20'
+const CACHE_NAME = 'brutti-hub-shell-v21'
 const APP_SCOPE = '/brutti-ai-marketing-hub/'
 const CORE_ASSETS = [
   APP_SCOPE,
   `${APP_SCOPE}manifest.webmanifest`,
   `${APP_SCOPE}offline.html`,
   `${APP_SCOPE}icons/brutti-official-logo.svg`,
+  `${APP_SCOPE}icons/brutti-apple-touch-icon.png`,
+  `${APP_SCOPE}icons/brutti-app-icon-192.png`,
+  `${APP_SCOPE}icons/brutti-app-icon-512.png`,
 ]
 
 self.addEventListener('install', (event) => {
