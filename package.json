@@ -12,6 +12,7 @@
     "quality:soul-lock": "node scripts/brutti-soul-master-source-lock.mjs",
     "quality:product": "node scripts/content-studio-product-context-smoke.mjs",
     "quality:product-photo": "node scripts/product-library-meta-photo-smoke.mjs",
+    "quality:catalog-category": "node scripts/catalog-category-smoke.mjs",
     "quality:live-caption": "node scripts/live-caption-narrative-smoke.mjs",
     "quality:voice": "node scripts/brutti-voice-quality-smoke.mjs",
     "quality:caption-v3": "node scripts/brutti-caption-v3-smoke.mjs",
@@ -23,7 +24,7 @@
     "quality:bm-caption": "node scripts/bm-caption-generator-smoke.mjs",
     "quality:bm-gemini": "node scripts/bm-gemini-caption-dry-run.mjs",
     "check:css": "node scripts/css-balance-check.mjs",
-    "check": "eslint . && node scripts/github-save-smoke.mjs && node scripts/shared-product-sync-smoke.mjs && npm run quality && npm run quality:soul && npm run quality:soul-lock && npm run quality:product && npm run quality:product-photo && npm run quality:live-caption && npm run quality:voice && npm run quality:caption-v3 && npm run quality:caption-v32 && npm run quality:caption-final && npm run quality:language-lock && npm run quality:caption-legacy-guard && npm run quality:post-search && npm run quality:bm-caption && npm run quality:bm-gemini && npm run quality:marketing-tools && npm run quality:image-picker && npm run check:css",
+    "check": "eslint . && node scripts/github-save-smoke.mjs && node scripts/shared-product-sync-smoke.mjs && npm run quality && npm run quality:soul && npm run quality:soul-lock && npm run quality:product && npm run quality:product-photo && npm run quality:catalog-category && npm run quality:live-caption && npm run quality:voice && npm run quality:caption-v3 && npm run quality:caption-v32 && npm run quality:caption-final && npm run quality:language-lock && npm run quality:caption-legacy-guard && npm run quality:post-search && npm run quality:bm-caption && npm run quality:bm-gemini && npm run quality:marketing-tools && npm run quality:image-picker && npm run check:css",
     "quality:marketing-tools": "node scripts/marketing-tools-store-smoke.mjs",
     "quality:image-picker": "node scripts/image-picker-files-smoke.mjs"
   },
