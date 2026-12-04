@@ -18,12 +18,11 @@
   cursor: pointer;
 }
 
-.notif-switch { position: relative; width: 44px; height: 24px; flex: none; padding: 0; border: 1.5px solid var(--muted); border-radius: 999px; background: transparent; cursor: pointer; transition: background .15s, border-color .15s; }
-.notif-switch i { position: absolute; top: 50%; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transform: translateY(-50%); transition: left .15s, background .15s, width .15s, height .15s; }
+.notif-switch { position: relative; width: 44px; height: 24px; flex: none; padding: 0; border: 1.5px solid var(--muted); border-radius: 999px; background: transparent; cursor: pointer; }
+.notif-switch i { position: absolute; top: 50%; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transform: translateY(-50%); }
 .notif-switch.is-on { background: var(--forest); border-color: var(--forest); }
 .notif-switch.is-on i { left: 24px; width: 14px; height: 14px; background: #fff; }
 .notif-chevron { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
-.notif-chevron svg { transition: transform .15s; }
 .notif-chevron.is-open svg { transform: rotate(180deg); }
 .notif-chevron:hover { background: rgba(18, 55, 42, 0.08); }
 .notif-options { border-top: 1px solid var(--line); }

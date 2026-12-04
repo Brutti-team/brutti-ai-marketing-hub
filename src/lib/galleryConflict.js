@@ -43,19 +43,42 @@ export function shouldDropStaleGalleryJob(job, catalogRow) {
   return sameGallery(jobDesiredGallery(job), catalogRow)
 }
 
-// A parked photo edit is obsolete once the same product (same id or same
-// spelling-insensitive name) was saved successfully after that edit was queued.
-export function isSupersededByReceipt(job, receipts = []) {
+// Every id that points at the same product as this job: its own local id, the
+// canonical id a past receipt mapped it to, and the catalog row it matches.
+export function jobProductIds(job, receipts = [], catalogRow = null) {
+  const localId = String(job?.product?.id || job?.id || '')
+  const ids = new Set(localId ? [localId] : [])
+  for (const receipt of receipts || []) {
+    if (receipt && localId && String(receipt.localId) === localId && receipt.id) ids.add(String(receipt.id))
+  }
+  if (catalogRow?.id) ids.add(String(catalogRow.id))
+  return ids
+}
+
+// A parked photo edit is obsolete once the same product (same id, same
+// spelling-insensitive name, or the same GitHub row even after a rename) was
+// saved successfully after that edit was queued.
+export function isSupersededByReceipt(job, receipts = [], catalogRow = null) {
   if (!job || job.type === 'delete' || job.type === 'kol') return false
-  const localId = String(job.product?.id || job.id || '')
+  const ids = jobProductIds(job, receipts, catalogRow)
   const name = nameKey(job.product?.name || job.name || '')
   const queuedAt = Number(job.queuedAt) || 0
   return (receipts || []).some((receipt) => {
     if (!receipt || receipt.type !== 'upsert') return false
     if (!(Number(receipt.acknowledgedAt) > queuedAt)) return false
-    if (localId && (String(receipt.localId) === localId || String(receipt.id) === localId)) return true
+    if (ids.has(String(receipt.localId)) || ids.has(String(receipt.id))) return true
     return Boolean(name) && nameKey(receipt.name) === name
   })
+}
+
+// A parked edit whose product no longer exists on GitHub under its id, its
+// mapped id or its name (for example it was renamed after the conflict) cannot
+// be reviewed from any card any more. Only call this with a freshly loaded catalog.
+export function isOrphanedParkedJob(job, catalog = [], receipts = []) {
+  if (!job || job.type === 'delete' || job.type === 'kol' || !Array.isArray(catalog) || !catalog.length) return false
+  if (findCatalogRow(catalog, job)) return false
+  const ids = jobProductIds(job, receipts)
+  return !catalog.some((row) => row && ids.has(String(row.id)))
 }
 
 export function conflictedJobNames(jobs = []) {

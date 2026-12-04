@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, PRODUCT_RECEIPTS_KEY, DROPPED_JOBS_KEY, QUEUE_KEY } from '../src/lib/githubAutosave.js'
+import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, PRODUCT_RECEIPTS_KEY, DROPPED_JOBS_KEY, QUEUE_KEY, discardParkedGalleryJobs } from '../src/lib/githubAutosave.js'
 import worker from '../worker/github-save/src/index.js'
 import { createIndexedDBFixture } from './github-idb-fixture.mjs'
 import { updateGithubQueue, updateProductDraft } from '../src/lib/githubSaveStorage.js'
@@ -364,3 +364,42 @@ assert.equal(kept.needsReview, true)
 assert.equal(githubSaveQueueLength(), 1)
 await updateGithubQueue(() => [])
 console.log('PASS: a stuck photo edit under an old local id clears after a newer save of the same product, and is archived.')
+
+// Ice Cream Kiosk case: the product was renamed after the conflict, so the parked
+// job's name no longer exists on GitHub. It must self-clear (archived), not strand a card.
+const renamedJob = {
+  type: 'upsert', id: 'reference-222', product: { id: 'reference-222', name: 'Ice Cream Kiosk' }, draftRevision: 'rev-ice',
+  protectedUpdate: true, baseGallery: { cover: '', extras: [] }, gallery: { cover: 'images/products/ice-old.jpg', extras: [] },
+  galleryConflict: true, photos: [], queuedAt: 1000, queueId: 'renamed-ref-job',
+}
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [])
+stubFetch({ catalog: [{ id: 'BR-127', name: 'Ice Cream Frame', imageUrl: 'images/products/BR-127-a.jpg', extraImageUrls: [] }, { id: 'BR-285', name: 'Custom Kiosk with LED light', imageUrl: 'x.jpg', extraImageUrls: [] }] })
+await updateGithubQueue(() => [renamedJob])
+let orphanResult = await flushGithubSaveQueue()
+assert.equal(orphanResult.needsReview, undefined)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'product-renamed-or-removed')
+// If the catalog is unavailable, nothing is guessed: the job stays.
+stubFetch({ catalog: null })
+await updateGithubQueue(() => [renamedJob])
+orphanResult = await flushGithubSaveQueue()
+assert.equal(githubSaveQueueLength(), 1)
+// A receipt that maps the old local id to the renamed row supersedes it, even though the name differs.
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [
+  { localId: 'reference-222', id: 'BR-127', name: 'Ice Cream Kiosk', type: 'upsert', acknowledgedAt: 500 },
+  { localId: 'BR-127', id: 'BR-127', name: 'Ice Cream Frame', type: 'upsert', acknowledgedAt: 5000 },
+])
+stubFetch({ catalog: [{ id: 'BR-127', name: 'Ice Cream Frame', imageUrl: 'images/products/BR-127-a.jpg', extraImageUrls: [] }] })
+orphanResult = await flushGithubSaveQueue()
+assert.equal(githubSaveQueueLength(), 0)
+// One tap discards parked jobs only, never a waiting normal job, and never calls GitHub.
+const normalJob = { type: 'upsert', id: 'BR-001', product: { id: 'BR-001', name: 'Panel' }, photos: [], queuedAt: 1, queueId: 'normal-job' }
+await updateGithubQueue(() => [renamedJob, normalJob])
+assert.deepEqual(await discardParkedGalleryJobs({ queueIds: ['nope'] }), { discarded: 0 })
+assert.deepEqual(await discardParkedGalleryJobs(), { discarded: 1 })
+assert.equal(githubSaveQueueLength(), 1)
+assert.equal((await updateGithubQueue()).at(0).queueId, 'normal-job')
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'discarded-by-user')
+assert.equal(getGithubSyncStatus().parked, 0)
+await updateGithubQueue(() => [])
+console.log('PASS: renamed or removed products self-clear parked jobs, and one tap sets old edits aside without touching GitHub.')

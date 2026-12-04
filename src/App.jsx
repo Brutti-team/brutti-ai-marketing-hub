@@ -55,7 +55,7 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { discardParkedGalleryJobs, flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
 import { migrateLocalOnlyProducts, readMigrationHistory } from './lib/localDraftMigration.js'
 import { updateProductDraft } from './lib/githubSaveStorage.js'
 import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
@@ -337,7 +337,7 @@ function Logo() {
 }
 
 function Sidebar({ page, setPage, open, setOpen, workspaceActive, counts }) {
-  const navigate = (id) => { setPage(id); setOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const navigate = (id) => { setPage(id); setOpen(false); window.scrollTo(0, 0) }
   return (
     <>
       <button className={`mobile-scrim ${open ? 'show' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" />
@@ -375,7 +375,7 @@ const mobileNavigation = [
 function MobileBottomNavigation({ page, setPage }) {
   const navigate = (id) => {
     setPage(id)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
   return (
     <nav className="mobile-bottom-navigation" aria-label="Mobile navigation">
@@ -421,12 +421,25 @@ function GithubSyncControl({ onSetup, toast }) {
       }
     } catch (error) { toast(error.message || 'Sync failed.') }
   }
+  const discardOld = async () => {
+    try {
+      const { discarded } = await discardParkedGalleryJobs()
+      toast(discarded ? 'Old photo edits set aside on this device. Nothing was changed on GitHub.' : 'No old photo edits waiting.')
+    } catch (error) { toast(error.message || 'Could not set aside the old edits.') }
+  }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
-    <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
-      <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
-      <span className="github-sync-label" aria-live="polite">{label}</span>
-    </button>
+    <>
+      <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
+        <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
+        <span className="github-sync-label" aria-live="polite">{label}</span>
+      </button>
+      {status.parked > 0 && !syncing ? (
+        <button type="button" className="github-topbar-sync github-discard-old" data-sync-state="waiting" onClick={discardOld} title="Set aside old photo edits on this device. GitHub is not changed; the edits stay recoverable.">
+          <span className="github-sync-label">Buang edit lama</span>
+        </button>
+      ) : null}
+    </>
   )
 }
 
@@ -1611,7 +1624,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     setImageError('')
     seenPhotoKeys.current = new Set()
     setShowReferenceForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
   // Form "Edit" button: type the name of a product that already exists and press Edit to load it for editing.
   const loadExistingByName = () => {
@@ -2461,6 +2474,8 @@ function App() {
       }
       // "Older edit needs review" is a display flag, never part of the saved draft.
       delete edited.syncRecoveryNeeded
+      const staleParkedJobId = edited.syncRecoveryJobId
+      delete edited.syncRecoveryJobId
       if (reference.galleryChanged) {
         const cover = reference.imageDataUrl || reference.existingImageUrl || ''
         const remote = reference.extraImageUrls || []
@@ -2481,6 +2496,9 @@ function App() {
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
       if (USE_GITHUB_AUTOSAVE) {
+        // Saving the flagged card replaces the old parked photo edit, even when nothing changed.
+        // The old edit is archived on this device; nothing is written to GitHub for it.
+        if (staleParkedJobId) await discardParkedGalleryJobs({ queueIds: [staleParkedJobId], reason: 'superseded-by-card-save' }).catch(() => {})
         await queueProductChange(queueGithubProductSave, edited)
       } else {
         toast('Saved successfully')
@@ -2537,7 +2555,7 @@ function App() {
       throw error
     }
   }
-  const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo({top:0,behavior:'smooth'}) }
+  const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo(0, 0) }
   const openNewPlan = (date = localDateKey(), idea) => setActivePlan({ id:null, title:idea?.title || '', date:date || localDateKey(), channel:'Facebook', type:idea?.pillar?.includes('Educational') ? 'Educational' : 'Brand Awareness', status:'Idea', product:'General / No Product' })
   const savePlan = async (plan) => {
     let next = plan.id ? plan : {...plan,id:workspaceActive ? crypto.randomUUID() : Date.now()}
@@ -2590,7 +2608,7 @@ function App() {
     toast(visualUrl ? `${product.name} dan visual Product Library sudah disambungkan.` : `${product.name} sudah dipilih untuk draft.`)
   }
   const useAsset = (asset) => { setGenerator((form) => ({...form, driveFileId:asset.id || '', assetName:asset.name || '', driveLink:asset.url || ''})); setPage('studio'); setOutput(''); window.scrollTo({top:0}); toast(`${asset.name} attached to the next content draft.`) }
-  const usePerformanceIdea = (idea) => { const sourceCaption = String(idea.post?.message || '').trim(); const sourceBrief = [`CONTENT DIRECTION: ${idea.direction}`, `OBJECTIVE: ${idea.objective}`, `SOURCE PERFORMANCE: ${idea.source}`, `FORMAT: ${idea.format}`, sourceCaption ? `SOURCE CAPTION (preserve verified facts, improve wording; do not invent details): ${sourceCaption}` : 'SOURCE CAPTION: No caption returned; use only the verified direction above.', 'VOICE LOCK: Brutti Soul — natural Sabah Malay, warm, human, lightly conversational, never generic or over-selling.']; setGenerator((form) => ({ ...form, title: idea.title, type: idea.format.includes('pendidikan') ? 'Educational' : 'Brand Awareness', tone: 'Brutti Sabahan Casual', brief: sourceBrief.join('\n') })); setPage('studio'); setOutput(''); window.scrollTo({ top:0, behavior:'smooth' }); toast('Idea + caption asal dimuatkan ke Content Studio untuk diolah ikut Brutti Soul.'); }
+  const usePerformanceIdea = (idea) => { const sourceCaption = String(idea.post?.message || '').trim(); const sourceBrief = [`CONTENT DIRECTION: ${idea.direction}`, `OBJECTIVE: ${idea.objective}`, `SOURCE PERFORMANCE: ${idea.source}`, `FORMAT: ${idea.format}`, sourceCaption ? `SOURCE CAPTION (preserve verified facts, improve wording; do not invent details): ${sourceCaption}` : 'SOURCE CAPTION: No caption returned; use only the verified direction above.', 'VOICE LOCK: Brutti Soul — natural Sabah Malay, warm, human, lightly conversational, never generic or over-selling.']; setGenerator((form) => ({ ...form, title: idea.title, type: idea.format.includes('pendidikan') ? 'Educational' : 'Brand Awareness', tone: 'Brutti Sabahan Casual', brief: sourceBrief.join('\n') })); setPage('studio'); setOutput(''); window.scrollTo(0, 0); toast('Idea + caption asal dimuatkan ke Content Studio untuk diolah ikut Brutti Soul.'); }
   const syncProducts = async () => { setSyncingProducts(true); try { const result = await syncNotionProducts(); setProductData(result.products?.length ? result.products : productData); toast(`${result.products?.length || 0} verified products synced from Notion.`) } catch (error) { toast(error.message) } finally { setSyncingProducts(false) } }
   const usePrompt = (item) => { setGenerator((form) => ({...form, title:item.title, type:item.type.includes('Facebook') ? 'Brand Awareness' : form.type, brief:item.description})); setPage('studio'); setOutput(''); window.scrollTo({top:0}); toast(`${item.title} prompt loaded into Content Studio.`) }
   const resetWorkspace = () => { setContent(initialContent); setPlans(initialPlans); setProductData(products); toast('Local demo data restored.') }

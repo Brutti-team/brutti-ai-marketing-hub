@@ -3,7 +3,7 @@
 import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
-import { fetchFreshCatalogProducts, findCatalogRow, galleryConflictMessage, isSupersededByReceipt, pendingGalleryConflictError, shouldDropStaleGalleryJob } from './galleryConflict.js'
+import { fetchFreshCatalogProducts, findCatalogRow, galleryConflictMessage, isOrphanedParkedJob, isSupersededByReceipt, pendingGalleryConflictError, shouldDropStaleGalleryJob } from './galleryConflict.js'
 import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
 
 export { USE_GITHUB_AUTOSAVE }
@@ -15,6 +15,7 @@ export const QUEUE_EVENT = 'brutti-github-save-queue'
 export const SYNC_EVENT = 'brutti-github-sync-status'
 let syncState = { phase: 'idle', error: '', lastSaved: null }
 let pendingCount = 0
+let parkedCount = 0
 let pendingJobs = []
 export const PRODUCT_RECEIPTS_KEY = 'brutti-product-sync-receipts-v1'
 export const PRODUCT_SYNC_EVENT = 'brutti-product-sync-ack'
@@ -22,7 +23,7 @@ export const DROPPED_JOBS_KEY = 'brutti-github-dropped-jobs-v1'
 export async function readProductSyncMetadata() {
   const queue = await readQueue()
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])
-  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict), protectedUpdate: Boolean(job.protectedUpdate) })), receipts }
+  return { pending: queue.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict), protectedUpdate: Boolean(job.protectedUpdate), queueId: job.queueId || '' })), receipts }
 }
 export function getPendingProductJobs() { return pendingJobs }
 let queueReady = false
@@ -39,6 +40,7 @@ export function getGithubSyncStatus() {
     error: unqueuedError || syncState.error,
     phase: unqueuedError ? 'error' : syncState.phase,
     pending: githubSaveQueueLength(),
+    parked: parkedCount,
     ready: queueReady,
     needsRecovery: failedEnqueues.size > 0,
     configured: isGithubAutosaveActive(),
@@ -62,7 +64,7 @@ export const DEFAULT_GITHUB_WORKER_URL = 'https://brutti-github-save.brutti-ai.w
 const SENSITIVE_KEY = /^(price|prices|unitprice|unitprices|cost|costs|unitcost|costnote|rate|rates|fee|salary|kos)(_|$)/i
 const DROP_LOCAL_KEYS = new Set([
   'imageDataUrl', 'imageName', 'extraImageIds', 'baseProduct',
-  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged', 'syncProtected', 'syncBaseGallery', 'syncBaseDraftRevision', 'syncRecoveryNeeded', 'lastGalleryEdit',
+  'isEdited', 'isReference', 'isRemoteReference', 'removeImage', 'existingImageUrl', 'syncDraftRevision', 'localOnly', 'sharedSnapshotRevision', 'galleryChanged', 'syncProtected', 'syncBaseGallery', 'syncBaseDraftRevision', 'syncRecoveryNeeded', 'syncRecoveryJobId', 'lastGalleryEdit',
 ])
 
 function readStorage(key) {
@@ -118,9 +120,10 @@ export function stripSensitiveFields(value) {
 
 async function readQueue(mutate) {
   const items = await updateGithubQueue(mutate)
-  const changed = !queueReady || pendingCount !== items.length
+  const changed = !queueReady || pendingCount !== items.length || parkedCount !== items.filter(job => job.galleryConflict).length
   pendingCount = items.length
-  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict), protectedUpdate: Boolean(job.protectedUpdate) }))
+  parkedCount = items.filter(job => job.galleryConflict).length
+  pendingJobs = items.filter(job => job.type !== 'kol').map(job => ({ id: String(job.product?.id || job.id || ''), name: job.product?.name || job.name || '', type: job.type, draftRevision: job.draftRevision || '', galleryConflict: Boolean(job.galleryConflict), protectedUpdate: Boolean(job.protectedUpdate), queueId: job.queueId || '' }))
   queueReady = true
   if (changed || mutate) {
     try { window.dispatchEvent(new CustomEvent(QUEUE_EVENT, { detail: { count: pendingCount } })) } catch { /* no event */ }
@@ -301,19 +304,34 @@ async function resolveParkedGalleryJobs(queue) {
   const parked = queue.filter((job) => job.galleryConflict)
   if (!parked.length) return queue
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, []).catch(() => [])
-  const superseded = new Set(parked.filter((job) => isSupersededByReceipt(job, receipts)).map((job) => job.queueId))
-  const rest = parked.filter((job) => !superseded.has(job.queueId))
-  const catalog = rest.length ? await loadCatalogForConflict() : null
+  const catalog = await loadCatalogForConflict()
+  const superseded = new Set()
+  const orphaned = new Set()
   const dropIds = new Set()
-  for (const job of rest) {
-    if (job.migration) {
-      dropIds.add(job.queueId)
-      continue
-    }
-    if (catalog && shouldDropStaleGalleryJob(job, findCatalogRow(catalog, job))) dropIds.add(job.queueId)
+  for (const job of parked) {
+    const row = catalog ? findCatalogRow(catalog, job) : null
+    if (isSupersededByReceipt(job, receipts, row)) superseded.add(job.queueId)
+    else if (job.migration) dropIds.add(job.queueId)
+    else if (catalog && shouldDropStaleGalleryJob(job, row)) dropIds.add(job.queueId)
+    else if (isOrphanedParkedJob(job, catalog || [], receipts)) orphaned.add(job.queueId)
   }
-  const afterSuperseded = await dropQueueJobs(queue, superseded, 'superseded-by-newer-save')
-  return dropQueueJobs(afterSuperseded, dropIds)
+  let next = await dropQueueJobs(queue, superseded, 'superseded-by-newer-save')
+  next = await dropQueueJobs(next, orphaned, 'product-renamed-or-removed')
+  return dropQueueJobs(next, dropIds)
+}
+
+// One tap from the user: set aside old parked photo edits without writing to
+// GitHub. They stay recoverable in brutti-github-dropped-jobs-v1. Pass queueIds
+// to limit this to specific jobs; otherwise every parked job is archived.
+export async function discardParkedGalleryJobs({ queueIds = null, reason = 'discarded-by-user' } = {}) {
+  const wanted = queueIds ? new Set(queueIds.filter(Boolean)) : null
+  if (wanted && !wanted.size) return { discarded: 0 }
+  const queue = await readQueue()
+  const ids = new Set(queue.filter((job) => job.galleryConflict && (!wanted || wanted.has(job.queueId))).map((job) => job.queueId))
+  if (!ids.size) return { discarded: 0 }
+  await dropQueueJobs(queue, ids, reason)
+  if (!flushing) publishSync(syncState.lastSaved ? 'saved' : 'idle', '', syncState.lastSaved)
+  return { discarded: ids.size }
 }
 
 async function resolveFreshGalleryConflict(job) {

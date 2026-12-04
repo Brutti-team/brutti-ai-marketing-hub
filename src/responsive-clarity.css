@@ -927,7 +927,6 @@ html body .topbar .topbar-status button.github-topbar-sync {
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
 }
 html body .topbar .github-topbar-sync .github-sync-symbol {
   width: 22px;
@@ -954,13 +953,8 @@ html body .topbar .github-topbar-sync[data-sync-state="error"] .github-sync-symb
   color: #94600f !important;
   background: #fff0d8;
 }
-html body .topbar .github-topbar-sync[data-sync-state="syncing"] .github-sync-symbol svg {
-  animation: brutti-header-sync-spin 1.3s linear infinite;
-}
-@keyframes brutti-header-sync-spin { to { transform: rotate(360deg); } }
 html body .topbar .topbar-status button.github-topbar-sync:hover:not(:disabled) {
   border-color: #86aa99 !important;
-  transform: translateY(-1px);
 }
 html body .topbar .topbar-status button.github-topbar-sync:focus-visible {
   outline: 2px solid #62a68c;
@@ -991,11 +985,4 @@ html[data-theme="dark"] body .topbar .github-topbar-sync[data-sync-state="error"
   }
   html body .topbar .github-topbar-sync .github-sync-label { font-size: 11px; }
   html body .topbar .github-topbar-sync .github-sync-symbol { width: 20px; height: 20px; flex-basis: 20px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html body .topbar .github-topbar-sync,
-  html body .topbar .github-topbar-sync .github-sync-symbol svg {
-    animation: none !important;
-    transition: none;
-  }
 }
