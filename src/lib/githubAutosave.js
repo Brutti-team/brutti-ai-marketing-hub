@@ -220,6 +220,7 @@ async function postToWorker(path, body) {
   const payload = await response.json().catch(() => ({}))
   if (response.status === 404 && path === '/v1/product/update') throw Object.assign(new Error('Changes are safely queued. Deploy the latest Cloudflare Worker to continue syncing.'), { stopQueue: true })
   if (response.status === 404 && path === '/v1/product/gallery') throw new Error('Photo change is safely queued. The Cloudflare Worker needs the latest gallery update.')
+  if (response.status === 404 && path === '/v1/kol') throw new Error('KOL saved on this device. Deploy the latest Cloudflare Worker to sync the directory.')
   if (response.status === 401) throw Object.assign(new Error('Workspace key is incorrect. Check the Worker key.'), { stopQueue: true })
   if (!response.ok) throw Object.assign(new Error(payload.error || `GitHub save failed (${response.status}).`), { galleryConflict: payload.code === 'GALLERY_CONFLICT', stopQueue: response.status === 429 || response.status === 503 })
   if (payload.ok !== true) throw new Error('GitHub Worker returned an invalid response.')
@@ -453,6 +454,19 @@ export function queueGithubKolPhotos(campaign, { flush = true } = {}) {
     const photos = await collectProductPhotos(campaign)
     if (photos.length || campaign?.id) await enqueue({ ...job, photos })
   }, flush)
+}
+
+export async function saveKolDirectoryToGithub(kol) {
+  if (!isGithubAutosaveActive()) return { skipped: true }
+  try {
+    const { kolPayloadForGithub } = await import('./kolDirectoryStore.js')
+    const payload = kolPayloadForGithub(kol)
+    if (!payload.name) throw new Error('KOL name is required.')
+    const result = await postToWorker('/v1/kol', { kol: payload })
+    return { ok: true, remaining: githubSaveQueueLength(), flushed: 1, result }
+  } catch (error) {
+    return { ok: false, remaining: githubSaveQueueLength(), error }
+  }
 }
 
 export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = {}) {

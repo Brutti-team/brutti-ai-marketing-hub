@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { register } from 'node:module'
+import worker from '../worker/github-save/src/index.js'
+
+// kolSabah.js imports a Vite ?raw CSV. Node does not need the sample file here.
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function load(url, context, nextLoad) {
+    if (String(url).includes('.csv')) {
+      return { format: 'module', shortCircuit: true, source: 'export default ""' }
+    }
+    return nextLoad(url, context)
+  }
+`))
+
+const mem = new Map()
+globalThis.window = { localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } }
+
+const s = await import('../src/lib/kolDirectoryStore.js')
+assert.deepEqual(s.blankKol().name, '')
+assert.equal(s.blankKol().rate, '')
+assert.ok(s.KOL_FIELDS.includes('rate') && s.KOL_FIELDS.includes('handle'))
+assert.deepEqual(s.loadLocalKols(), [])
+
+const existing = [{ name: 'Patrick Anohada', handle: '@patrickanohada', rate: 'RM1,500' }]
+assert.throws(() => s.saveLocalKol({ name: '  ' }), /KOL name is required/)
+assert.throws(() => s.saveLocalKol({ name: 'Patrick Anohada', rate: 'RM0' }, existing), /already in the directory/)
+assert.throws(() => s.saveLocalKol({ name: 'Rolands John (Roland & Ayen)' }), /already in the directory/)
+
+let local = s.saveLocalKol({ name: '  New Voice  ', handle: '@newvoice', rate: 'Barter: 1 Sukod Desk', notes: '  trial  ', price: 99 }, existing)
+assert.equal(local.length, 1)
+assert.equal(local[0].name, 'New Voice')
+assert.equal(local[0].handle, '@newvoice')
+assert.equal(local[0].rate, 'Barter: 1 Sukod Desk')
+assert.equal(local[0].notes, 'trial')
+assert.equal('price' in local[0], false, 'internal price must not be stored')
+
+const merged = s.mergeKols(existing, s.loadLocalKols())
+assert.equal(merged.length, 2)
+assert.equal(merged.find((row) => row.name === 'Patrick Anohada').rate, 'RM1,500')
+assert.equal(merged.find((row) => row.name === 'New Voice').handle, '@newvoice')
+
+local = s.saveLocalKol({ name: 'New Voice', handle: '@newvoice', rate: 'RM800', notes: 'updated' }, merged)
+assert.equal(s.loadLocalKols()[0].rate, 'RM800')
+assert.equal(s.loadLocalKols()[0].notes, 'updated')
+
+const payload = s.kolPayloadForGithub({ name: 'New Voice', rate: 'RM800', image: 'data:image/jpeg;base64,AAAA', price: 12 })
+assert.equal(payload.rate, 'RM800')
+assert.equal(payload.image, '', 'data URLs must not be written to kol.json')
+assert.equal('price' in payload, false)
+
+console.log('PASS: KOL directory store keeps the existing schema, rejects duplicates, and omits internal prices.')
+
+const files = new Map()
+function setFile(path, bytes) {
+  const sha = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+  files.set(path, { sha, encoding: 'base64', content: bytes.toString('base64') })
+}
+const original = {
+  exportedAt: '2026-11-26T10:38:15.047229+08:00',
+  count: 1,
+  rateSource: 'keep me',
+  kols: [{ name: 'Patrick Anohada', handle: '@patrickanohada', rate: 'RM1,500', notes: 'existing' }],
+}
+setFile('kol.json', Buffer.from(`${JSON.stringify(original, null, 2)}\n`))
+const env = { GITHUB_OWNER: 'test', GITHUB_REPO: 'data', GITHUB_TOKEN: 'fixture', WORKSPACE_KEY: 'test-key' }
+globalThis.fetch = async (url, options = {}) => {
+  const target = new URL(url)
+  assert.equal(target.origin, 'https://api.github.com')
+  const path = target.pathname.replace('/repos/test/data/contents/', '')
+  const current = files.get(path)
+  if (options.method !== 'PUT') {
+    if (!current) return Response.json({ message: 'Not found' }, { status: 404 })
+    return Response.json({ sha: current.sha, encoding: 'base64', content: current.content })
+  }
+  const put = JSON.parse(options.body)
+  assert.equal(put.sha, current?.sha)
+  setFile(path, Buffer.from(put.content, 'base64'))
+  return Response.json({ content: { path } })
+}
+
+const post = (body, key = 'test-key') => worker.fetch(new Request('https://worker.example/v1/kol', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-Brutti-Workspace-Key': key },
+  body: JSON.stringify(body),
+}), env)
+
+let response = await post({ kol: { name: '', rate: 'RM1' } })
+assert.equal(response.status, 400)
+
+response = await post({ kol: { name: 'New Voice', rate: 'RM800', price: 99, costNote: 'secret', notes: 'from hub', image: 'data:image/jpeg;base64,AAAA' } })
+assert.equal(response.status, 200)
+assert.equal((await response.json()).ok, true)
+const saved = JSON.parse(Buffer.from(files.get('kol.json').content, 'base64').toString('utf8'))
+assert.equal(saved.count, 2)
+assert.equal(saved.rateSource, 'keep me')
+const added = saved.kols.find((row) => row.name === 'New Voice')
+assert.equal(added.rate, 'RM800')
+assert.equal(added.notes, 'from hub')
+assert.equal(added.image, '')
+assert.equal(added.price, undefined)
+assert.equal(added.costNote, undefined)
+
+response = await post({ kol: { name: 'patrick anohada', notes: 'updated from hub', rate: 'RM1,500' } })
+assert.equal(response.status, 200)
+const updated = JSON.parse(Buffer.from(files.get('kol.json').content, 'base64').toString('utf8'))
+assert.equal(updated.count, 2)
+const patrick = updated.kols.find((row) => row.name === 'Patrick Anohada')
+assert.equal(patrick.name, 'Patrick Anohada', 'existing name spelling is kept')
+assert.equal(patrick.handle, '@patrickanohada')
+assert.equal(patrick.notes, 'updated from hub')
+assert.equal(patrick.rate, 'RM1,500')
+
+response = await post({ kol: { name: 'X' } }, 'wrong-key')
+assert.equal(response.status, 401)
+
+console.log('PASS: Worker /v1/kol writes kol.json, keeps KOL rate, and drops internal prices.')
