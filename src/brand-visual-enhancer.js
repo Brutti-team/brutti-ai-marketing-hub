@@ -211,10 +211,8 @@ function replaceBrandMark(element, logoUrl) {
   image.src = logoUrl
   image.referrerPolicy = 'no-referrer'
   image.addEventListener('error', () => {
-    element.classList.remove('brutti-logo-replaced')
-    element.dataset.bruttiOfficialLogo = 'failed'
-    image.remove()
-    if (!element.textContent?.trim()) element.textContent = 'B'
+    // Keep the official PNG rather than restoring the letter-B placeholder.
+    image.src = `${BASE_PATH}icons/brutti-apple-touch-icon.png`
   }, { once: true })
 
   element.replaceChildren(image)
@@ -237,46 +235,11 @@ function applyBrandLogo(logoUrl, root = document) {
   })
 }
 
-let dynamicManifestUrl = ''
 function applyDocumentBrandAssets(logoUrl) {
-  if (!logoUrl) return
-
-  let favicon = document.querySelector('link[rel="icon"]')
-  if (!favicon) {
-    favicon = document.createElement('link')
-    favicon.rel = 'icon'
-    document.head.appendChild(favicon)
-  }
-  favicon.href = logoUrl
-
-  let touchIcon = document.querySelector('link[rel="apple-touch-icon"]')
-  if (!touchIcon) {
-    touchIcon = document.createElement('link')
-    touchIcon.rel = 'apple-touch-icon'
-    document.head.appendChild(touchIcon)
-  }
-  touchIcon.href = logoUrl
-
-  const manifestLink = document.querySelector('link[rel="manifest"]')
-  if (manifestLink) {
-    if (dynamicManifestUrl) URL.revokeObjectURL(dynamicManifestUrl)
-    const manifest = {
-      name: 'BRUTTI AI Marketing Hub',
-      short_name: 'BRUTTI Hub',
-      description: 'Personal BRUTTI AI-assisted marketing workspace.',
-      start_url: BASE_PATH,
-      scope: BASE_PATH,
-      display: 'standalone',
-      background_color: '#f5f1e8',
-      theme_color: '#12372a',
-      icons: [
-        { src: logoUrl, sizes: '192x192', purpose: 'any' },
-        { src: logoUrl, sizes: '512x512', purpose: 'any maskable' },
-      ],
-    }
-    dynamicManifestUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }))
-    manifestLink.href = dynamicManifestUrl
-  }
+  // Do not rewrite favicon, apple-touch-icon, or the web manifest.
+  // iOS cannot use an SVG apple-touch-icon and falls back to a generated letter B
+  // on theme_color; the static PNG + manifest from the app shell must stay in place.
+  void logoUrl
 }
 
 function applyAll(logoUrl, root = document) {

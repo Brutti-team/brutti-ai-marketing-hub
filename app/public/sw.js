@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brutti-hub-shell-v21'
+const CACHE_NAME = 'brutti-hub-shell-v22'
 const APP_SCOPE = '/brutti-ai-marketing-hub/'
 const CORE_ASSETS = [
   APP_SCOPE,
@@ -6,6 +6,8 @@ const CORE_ASSETS = [
   `${APP_SCOPE}offline.html`,
   `${APP_SCOPE}icons/brutti-official-logo.svg`,
   `${APP_SCOPE}icons/brutti-apple-touch-icon.png`,
+  `${APP_SCOPE}apple-touch-icon.png`,
+  `${APP_SCOPE}apple-touch-icon-precomposed.png`,
   `${APP_SCOPE}icons/brutti-app-icon-192.png`,
   `${APP_SCOPE}icons/brutti-app-icon-512.png`,
 ]
