@@ -17,7 +17,6 @@ import {
   clearWorkspaceKey,
   deleteGoogleContent,
   deleteGooglePlan,
-  deleteGoogleProductReference,
   googleConfigured,
   hasWorkspaceKey,
   loadWorkspace,
@@ -55,7 +54,8 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { migrateLocalOnlyProducts, readMigrationHistory } from './lib/localDraftMigration.js'
 import { updateProductDraft } from './lib/githubSaveStorage.js'
 import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
 import './notification-settings.css'
@@ -1441,7 +1441,7 @@ function ExportEditsMenu({ onMarkdown, onPdf, onJson }) {
   )
 }
 
-function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, onDeleteProduct, onExportEdits, deletedProductIds = [], hiddenProductNames = [], toast }) {
+function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteProduct, onExportEdits, deletedProductIds = [], hiddenProductNames = [], toast }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [showReferenceForm, setShowReferenceForm] = useState(false)
@@ -1690,12 +1690,6 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       setSavingReference(false)
     }
   }
-  const removeReference = async (product) => {
-    if (!window.confirm(`Delete “${product.name}” and its saved reference image?`)) return false
-    try { await onDeleteReference(product); return true }
-    catch (error) { toast?.(error.message || 'Could not delete this product.'); return false }
-  }
-
   const selectedImage = selected ? (selected.imageDataUrl || confirmedImages[selected.id] || '') : ''
   const selectedIndex = selected ? Math.max(0, visible.findIndex((product) => (product.id || product.name) === (selected.id || selected.name))) : 0
   const modalVisualRef = useRef(null)
@@ -1764,13 +1758,13 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
       <div className="product-browse">
       {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={product.galleryCleared || (photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.localOnly ? <small className="settings-copy">Local draft — save to share</small> : null}{product.syncRecoveryNeeded ? <small className="settings-copy">Older edit needs review — open and save again</small> : null}<button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={product.galleryCleared || (photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.syncRecoveryNeeded ? <small className="settings-copy">Older edit needs review — open and save again</small> : null}<button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={selected.galleryCleared || photoOverrideFor(selected) ? '1' : undefined}>
             <div className="modal-head"><div>{SHOW_PRODUCT_MODAL_EYEBROW ? <span className="eyebrow">PRODUCT LIBRARY</span> : null}<h2>{selected.name}</h2>{SHOW_PRODUCT_ID_BADGE || selected.category ? <span className="product-modal-category">{[SHOW_PRODUCT_ID_BADGE ? selected.id : '', selected.category].filter(Boolean).join(' · ')}</span> : null}</div><button type="button" className="icon-button" aria-label="Close" onClick={() => setSelected(null)}>✕</button></div>
             <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc || SHOW_PRODUCT_EDIT_BUTTON ? <div className="product-photo-actions">{modalPhotoSrc ? <><button type="button" className="button secondary small" onClick={() => setLightboxSrc(modalPhotoSrc)}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}</div>
-            <div className="product-modal-body">{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}{(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}{selected.isReference ? <div className="row-actions" style={{ marginTop: 12 }}><button className="button secondary small" type="button" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit reference</button><button className="button danger-subtle small" type="button" onClick={async () => { if (await removeReference(selected)) setSelected(null) }}>Delete reference</button></div> : null}</div>
+            <div className="product-modal-body">{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}{(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}</div>
           </div>
         </div>
         ) : null}
@@ -2291,6 +2285,52 @@ function App() {
     exportedAt: productSnapshot?.exportedAt,
   }), [workspaceActive, productSnapshot, productData, sharedProductReferences, customProducts, deletedProductIds, productSyncMetadata])
   const allProductData = productView.products
+
+  const localDraftMigration = useRef(null)
+  useEffect(() => {
+    if (!USE_GITHUB_AUTOSAVE || workspaceActive || !productSnapshot) return undefined
+    if (!isGithubAutosaveActive()) return undefined
+    let cancelled = false
+    const run = async () => {
+      if (localDraftMigration.current) {
+        try { await localDraftMigration.current } catch { /* previous pass already recorded failure */ }
+      }
+      if (cancelled) return
+      const work = (async () => {
+        const drafts = sanitizeRecordList(await updateProductDraft('brutti-product-references-v1', []))
+        if (cancelled) return
+        const draftIds = new Set(drafts.map((row) => String(row.id || '')).filter(Boolean))
+        const result = await migrateLocalOnlyProducts({
+          configured: isGithubAutosaveActive(),
+          products: productView.products.filter((product) => draftIds.has(String(product.id || ''))),
+          shared: productSnapshot.products,
+          pending: productSyncMetadata.pending,
+          receipts: productSyncMetadata.receipts,
+          storage: window.localStorage,
+          history: readMigrationHistory(window.localStorage),
+          canonicalName: canonicalProductKey,
+          rememberDraft: async (prepared) => {
+            await setCustomProducts((items) => {
+              const list = sanitizeRecordList(items)
+              return list.some((item) => item.id === prepared.id)
+                ? list.map((item) => item.id === prepared.id ? { ...item, syncDraftRevision: prepared.syncDraftRevision, syncProtected: prepared.syncProtected, syncBaseGallery: prepared.syncBaseGallery } : item)
+                : list
+            })
+          },
+          queueSave: async (product) => queueGithubProductSave(product, { flush: false }),
+        })
+        if (cancelled || !result.queued) return
+        const outcome = await flushGithubSaveQueue()
+        window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
+        notifyGithubSaveResult(toast, outcome)
+      })()
+      localDraftMigration.current = work
+      try { await work } finally { if (localDraftMigration.current === work) localDraftMigration.current = null }
+    }
+    run()
+    return () => { cancelled = true }
+  }, [workspaceActive, productSnapshot, productView, productSyncMetadata, setCustomProducts, toast])
+
   const queueProductChange = async (queue, product) => {
     const result = await queue(product, { flush: false })
     if (!result.queued) throw result.error || new Error('Could not queue the change. Please retry.')
@@ -2417,25 +2457,6 @@ function App() {
       throw error
     }
   }
-  const deleteProductReference = async (reference) => {
-    try {
-      if (workspaceActive && reference.isRemoteReference) {
-        await deleteGoogleProductReference(reference.id)
-        setSharedProductReferences((items) => items.filter((item) => item.id !== reference.id))
-        toast('Shared kiosk / project reference deleted.')
-        return
-      }
-      await setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
-      if (USE_GITHUB_AUTOSAVE) {
-        await queueProductChange(queueGithubProductDelete, reference)
-      } else {
-        toast('Local kiosk / project reference deleted.')
-      }
-    } catch (error) {
-      toast(error.message)
-      throw error
-    }
-  }
   const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo({top:0,behavior:'smooth'}) }
   const openNewPlan = (date = localDateKey(), idea) => setActivePlan({ id:null, title:idea?.title || '', date:date || localDateKey(), channel:'Facebook', type:idea?.pillar?.includes('Educational') ? 'Educational' : 'Brand Awareness', status:'Idea', product:'General / No Product' })
   const savePlan = async (plan) => {
@@ -2500,7 +2521,7 @@ function App() {
     planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} openPlanId={openPlanId} onOpenPlanHandled={() => setOpenPlanId(null)} />,
     'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} openCampaignId={openCampaignId} onOpenCampaignHandled={() => setOpenCampaignId(null)} />,
     brand: <BrandLibrary />,
-    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
+    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
     'ai-tools': <AITools onUsePrompt={usePrompt} />,
     analytics: <Analytics content={content} plans={plans} productData={allProductData} integrations={integrations} workspaceActive={workspaceActive} onUseIdea={usePerformanceIdea} toast={toast} />,
