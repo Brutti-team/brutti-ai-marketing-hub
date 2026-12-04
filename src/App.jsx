@@ -134,6 +134,8 @@ const catalogNameAliases = {
   [normalizeProductName('BESPOKE RACK')]: normalizeProductName('Bespoke Rack – Open Concept Modular Closet'),
   [normalizeProductName('AGATANG Display Rack')]: normalizeProductName('Mr Agatang Display Rack'),
   [normalizeProductName('SULOB Bespoke Shoe Rack')]: normalizeProductName('Sulob Shoe Rack'),
+  [normalizeProductName('TOMODON Shawl/Sampin Organizer')]: normalizeProductName('Tomodon'),
+  [normalizeProductName('PALANGKO Pastry Rack')]: normalizeProductName('Palangko'),
 }
 const canonicalProductKey = (name = '') => {
   const key = normalizeProductName(name)
@@ -186,10 +188,28 @@ function primaryLibraryPhoto(product, confirmedSrc, matches) {
 
 
 
+// Real Product Library categories for catalog-PDF cards. Never use "Catalog PDF"
+// as a category — that was an import-source label, not part of the taxonomy.
+const catalogProductCategories = {
+  'AHTAM XL Shelving Rack': 'Racks & Shelves',
+  'AHTAM M Shelving Rack': 'Racks & Shelves',
+  'GANTUNG Open Concept Cloth Rack': 'Racks & Shelves',
+  'BESPOKE RACK': 'Racks & Shelves',
+  'BESPOKE RACK – Open Concept Modular Closet': 'Racks & Shelves',
+  ADUDU: 'Built in Cabinet',
+  'AGATANG Display Rack': 'Racks & Shelves',
+  'PALANGKO Pastry Rack': 'Racks & Shelves',
+  'PUSMA Display Rack': 'Racks & Shelves',
+  'POPO TV Console': 'Built in Cabinet',
+  'SULOB Bespoke Shoe Rack': 'Racks & Shelves',
+  'TOMODON Shawl/Sampin Organizer': 'Built in Cabinet',
+}
+const catalogCategoryFor = (name = '') => catalogProductCategories[name] || catalogProductCategories[Object.keys(catalogProductCategories).find((key) => canonicalProductKey(key) === canonicalProductKey(name)) || ''] || ''
+
 const catalogProductRecords = Object.keys(catalogVisualByProduct).map((name, index) => ({
   id: `CAT-${String(index + 1).padStart(2, '0')}`,
   name,
-  category: 'Catalog PDF',
+  category: catalogCategoryFor(name) || 'Racks & Shelves',
   imageUrl: catalogVisualFor(name),
   sourceStatus: isPostPhoto(name) ? 'Facebook post photo' : 'Catalog PDF visual',
 }))
@@ -419,6 +439,24 @@ function Topbar({ setOpen, workspaceActive, onSetupSync, toast }) {
 
 // Product categories offered in the Product Library add/edit kiosk or project form.
 const PRODUCT_CATEGORY_OPTIONS = ['Beds & Bunkbeds', 'Built in Cabinet', 'Displays & Mementos', 'Kiosks', 'Panels', 'Racks & Shelves', 'Reception Counters', 'Setup & Decoration', 'Tables & Kitchen Counters']
+const FORBIDDEN_PRODUCT_CATEGORIES = new Set(['Catalog PDF'])
+
+// Map a leftover import-source label (or empty value) onto a real taxonomy entry
+// so "Catalog PDF" cannot appear in the Category of products dropdown.
+const resolvedProductCategory = (category = '', name = '') => {
+  if (PRODUCT_CATEGORY_OPTIONS.includes(category)) return category
+  const inferred = catalogCategoryFor(name)
+  if (inferred) return inferred
+  if (!category || FORBIDDEN_PRODUCT_CATEGORIES.has(category)) return PRODUCT_CATEGORY_OPTIONS[0]
+  return category
+}
+
+const productCategorySelectOptions = (category = '') => {
+  if (category && !PRODUCT_CATEGORY_OPTIONS.includes(category) && !FORBIDDEN_PRODUCT_CATEGORIES.has(category)) {
+    return [category, ...PRODUCT_CATEGORY_OPTIONS]
+  }
+  return PRODUCT_CATEGORY_OPTIONS
+}
 
 function PageHeader({ eyebrow, title, description, actions }) {
   return (
@@ -1495,7 +1533,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     setReference({
       id: product.id || '',
       name: product.name || '',
-      category: product.category || PRODUCT_CATEGORY_OPTIONS[0],
+      category: resolvedProductCategory(product.category, product.name),
       location: product.location || '',
       notes: product.notes || '',
       material: product.material || '',
@@ -1702,7 +1740,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
         <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); seenPhotoKeys.current = new Set(); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
       </div>
-      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{(PRODUCT_CATEGORY_OPTIONS.includes(reference.category) || !reference.category ? PRODUCT_CATEGORY_OPTIONS : [reference.category, ...PRODUCT_CATEGORY_OPTIONS]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
+      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={resolvedProductCategory(reference.category, reference.name)} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{productCategorySelectOptions(reference.category).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
       {confirmDelete ? (
         <div className="idea-overlay product-delete-overlay" role="dialog" aria-modal="true" aria-labelledby="product-delete-title" onClick={() => setConfirmDelete(false)}>
           <div className="modal plan-modal product-delete-dialog" onClick={(event) => event.stopPropagation()}>
