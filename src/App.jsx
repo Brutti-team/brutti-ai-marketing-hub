@@ -63,7 +63,6 @@ import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
 import { SearchField } from './SearchField.jsx'
-import { contactLinks } from './lib/kolSabah'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
 import { OPEN_HUB_ITEM_EVENT } from './lib/hubReminders'
 import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
@@ -1100,6 +1099,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
   const filter = 'All'
   const [draft, setDraft] = useState(null)
   const [view, setView] = useState('campaigns')
+  const [addingKol, setAddingKol] = useState(false)
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
   const imageLock = useRef(false)
@@ -1209,10 +1209,10 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     const campaign = campaigns.find((item) => String(item.id) === String(openCampaignId))
     if (!campaign) return
     setView('campaigns')
+    setAddingKol(false)
     openDraft(campaign)
     onOpenCampaignHandled?.()
   }, [openCampaignId, campaigns, onOpenCampaignHandled])
-  const startKolCampaign = (kol) => openDraft({ ...blankMarketingCampaign(), tool: 'KOL', name: `KOL: ${kol.name}`, tiktok: kol.tiktok || '', instagram: kol.instagram || '', facebook: kol.facebook || '', youtube: kol.youtube || '', phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '' })
   useEffect(() => {
     let cancelled = false
     setLocalCount(loadMarketingCampaigns().length)
@@ -1261,8 +1261,8 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     <div className="page marketing-tools-page">
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
-      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => setView('campaigns')}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => setView('kol-sabah')}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => openDraft(blankMarketingCampaign())}><Icon name="plus"/>Add campaign</button></div>
-      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} onStartCampaign={startKolCampaign}/> : (<>
+      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => { setView('campaigns'); setAddingKol(false) }}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => { setView('kol-sabah'); setDraft(null) }}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => view === 'kol-sabah' ? setAddingKol(true) : openDraft(blankMarketingCampaign())}><Icon name="plus"/>{view === 'kol-sabah' ? 'Add KOL' : 'Add campaign'}</button></div>
+      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : (<>
       <section className="panel mt-list">
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (

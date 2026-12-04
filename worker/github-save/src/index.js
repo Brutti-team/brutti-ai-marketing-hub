@@ -465,6 +465,45 @@ async function handleImage(env, body) {
   return { ok: true, id, files: uploaded }
 }
 
+// Upsert a KOL Sabah directory record into kol.json. Rate is part of the
+// existing public directory schema (not an internal product price), so it is
+// kept. Only the known KOL fields are written; any other key is ignored.
+const KOL_DIRECTORY_FIELDS = ['name', 'handle', 'niche', 'location', 'tiktok', 'instagram', 'facebook', 'youtube', 'followers', 'businessContact', 'source', 'notes', 'image', 'rate']
+
+async function handleSaveKol(env, body) {
+  const record = body.kol || body
+  const kol = {}
+  for (const field of KOL_DIRECTORY_FIELDS) kol[field] = String(record?.[field] ?? '').trim()
+  if (!kol.name) {
+    const error = new Error('KOL name is required.')
+    error.status = 400
+    throw error
+  }
+  if (/^(data:|blob:)/i.test(kol.image)) kol.image = ''
+  const filePath = env.KOLS_PATH || 'kol.json'
+  await withShaRetry(async () => {
+    const file = await getRepoFile(env, filePath)
+    const data = file.exists ? JSON.parse(file.text) : { count: 0, kols: [] }
+    const kols = Array.isArray(data.kols) ? data.kols : []
+    const key = kol.name.toLowerCase()
+    const index = kols.findIndex((item) => String(item?.name || '').trim().toLowerCase() === key)
+    if (index >= 0) {
+      const previous = kols[index]
+      const next = { ...previous, name: previous.name || kol.name }
+      for (const field of KOL_DIRECTORY_FIELDS) {
+        if (field === 'name') continue
+        if (kol[field] !== '') next[field] = kol[field]
+      }
+      kols[index] = next
+    } else kols.push(kol)
+    data.kols = kols
+    data.count = kols.length
+    data.exportedAt = new Date().toISOString()
+    await putRepoFile(env, filePath, textToBase64(`${JSON.stringify(data, null, 2)}\n`), `hub: kol ${kol.name}`, file.sha)
+  })
+  return { ok: true, name: kol.name }
+}
+
 async function handleSync(env, body) {
   const results = { products: [], deleted: [], photos: [] }
   for (const product of body.products || []) {
@@ -521,6 +560,7 @@ export default {
       if (path === '/v1/push/unsubscribe') return json(await handlePushUnsubscribe(env, body))
       if (path === '/v1/push/test') return json(await handlePushTest(env))
       if (path === '/v1/planner/sync') return json(await handlePlannerSync(env, body))
+      if (path === '/v1/kol') return json(await handleSaveKol(env, body))
       return json({ error: 'Not found.' }, 404)
     } catch (error) {
       const status = error.status && error.status >= 400 ? error.status : 500
