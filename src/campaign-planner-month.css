@@ -137,7 +137,7 @@
 
 /* Marketing Tools: poster + event name only (Michelle, 19 Nov) */
 .mt-poster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;padding:4px 0}
-.mt-poster-card{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.mt-poster-card{display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px;background:transparent;color:inherit;text-align:left;font:inherit}
 .mt-poster-card:hover{border-color:var(--accent,#c56b45)}
 .mt-poster-card img,.mt-poster-empty{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block}
 .mt-poster-empty{display:flex;align-items:center;justify-content:center;background:rgba(127,127,127,.12);font-size:12px;opacity:.7}
@@ -147,6 +147,11 @@
 /* Marketing Tools: no outer panel box around poster cards (Michelle, 19 Nov) */
 .marketing-tools-page .panel.mt-list{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
 .mt-poster-card strong{text-align:center;align-self:stretch}
+.mt-poster-open{display:block;width:100%;padding:0;margin:0;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;text-align:left}
+.mt-poster-title-row{display:flex;align-items:center;gap:4px;width:100%}
+.mt-poster-title-row strong{flex:1 1 auto;min-width:0;text-align:center;align-self:center}
+.mt-poster-title-row .card-edit-btn{flex:0 0 auto}
+
 
 /* KOL Notes image box + toggle follow dark theme (Michelle, 19 Nov) */
 html[data-theme='dark'] .mt-notes-image,

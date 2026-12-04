@@ -823,3 +823,60 @@ html[data-theme='dark'] .settings-list-icon {
 .product-modal .product-modal-body > div > span { text-transform: none; letter-spacing: normal; }
 
 /* Product detail modal: category sits centered under the product name (Michelle, 3 Dec 2026). */
+
+
+/* Pencil edit button on Product, Campaign and KOL cards (right of the action row / title). */
+.card-actions-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: auto;
+}
+.card-actions-row .button:not(.card-edit-btn) {
+  flex: 1 1 auto;
+  width: auto;
+  margin-top: 0;
+}
+.card-edit-btn,
+.product-card .product-card-body .card-actions-row .button.card-edit-btn,
+.kol-directory .kol-card footer.card-actions-row .button.card-edit-btn,
+.mt-poster-title-row .button.card-edit-btn {
+  flex: 0 0 40px;
+  box-sizing: border-box;
+  width: 40px;
+  min-width: 40px;
+  max-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0;
+  margin: 0;
+  gap: 0;
+}
+.product-card .product-card-body .card-actions-row .button:not(.card-edit-btn) {
+  width: auto;
+  margin-top: 0;
+}
+.kol-directory .kol-card footer.card-actions-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  margin-top: auto;
+}
+.kol-directory .kol-card footer.card-actions-row .button:not(.card-edit-btn) {
+  width: auto;
+  flex: 1 1 auto;
+}
+@media (max-width: 699px) {
+  .card-edit-btn,
+  .kol-directory .kol-card footer.card-actions-row .button.small,
+  .product-card .product-card-body .card-actions-row .button.small {
+    min-height: 40px;
+  }
+}

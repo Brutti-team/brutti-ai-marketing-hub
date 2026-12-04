@@ -63,6 +63,7 @@ import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
 import { SearchField } from './SearchField.jsx'
+import { CardEditButton } from './CardEditButton.jsx'
 import { contactLinks } from './lib/kolSabah'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
 import { OPEN_HUB_ITEM_EVENT } from './lib/hubReminders'
@@ -1213,6 +1214,27 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     onOpenCampaignHandled?.()
   }, [openCampaignId, campaigns, onOpenCampaignHandled])
   const startKolCampaign = (kol) => openDraft({ ...blankMarketingCampaign(), tool: 'KOL', name: `KOL: ${kol.name}`, tiktok: kol.tiktok || '', instagram: kol.instagram || '', facebook: kol.facebook || '', youtube: kol.youtube || '', phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '' })
+  const editKol = (kol) => {
+    const name = String(kol?.name || '').trim()
+    const existing = campaigns.find((item) => item.tool === 'KOL' && (
+      (kol.id && String(item.id) === String(kol.id)) ||
+      String(item.name || '').trim() === name ||
+      String(item.name || '').trim() === `KOL: ${name}`
+    ))
+    if (existing) openDraft(existing)
+    else openDraft({
+      ...blankMarketingCampaign(),
+      tool: 'KOL',
+      name: `KOL: ${kol.name}`,
+      tiktok: kol.tiktok || '',
+      instagram: kol.instagram || '',
+      facebook: kol.facebook || '',
+      youtube: kol.youtube || '',
+      phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '',
+      imageUrl: kol.image || '',
+      notes: kol.notes || '',
+    })
+  }
   useEffect(() => {
     let cancelled = false
     setLocalCount(loadMarketingCampaigns().length)
@@ -1262,12 +1284,12 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
       <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => setView('campaigns')}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => setView('kol-sabah')}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => openDraft(blankMarketingCampaign())}><Icon name="plus"/>Add campaign</button></div>
-      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} onStartCampaign={startKolCampaign}/> : (<>
+      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} onStartCampaign={startKolCampaign} onEdit={editKol}/> : (<>
       <section className="panel mt-list">
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (
           <div className="mt-poster-grid">
-            {visible.map((item) => <button type="button" key={item.id} className="mt-poster-card" onClick={() => openDraft(item)} aria-label={`Buka ${item.name}`}>{item.imageUrl || (item.extraImageIds || []).length ? <StoredImageGallery primarySrc={item.imageUrl} extraImageIds={item.extraImageIds} primaryName={item.imageName} alt={item.name} /> : <span className="mt-poster-empty">Tiada poster</span>}<strong data-user-content>{item.name}</strong></button>)}
+            {visible.map((item) => <article key={item.id} className="mt-poster-card"><button type="button" className="mt-poster-open" onClick={() => openDraft(item)} aria-label={`Buka ${item.name}`}>{item.imageUrl || (item.extraImageIds || []).length ? <StoredImageGallery primarySrc={item.imageUrl} extraImageIds={item.extraImageIds} primaryName={item.imageName} alt={item.name} /> : <span className="mt-poster-empty">Tiada poster</span>}</button><div className="mt-poster-title-row"><strong data-user-content>{item.name}</strong><CardEditButton label={`Edit ${item.name}`} onClick={() => openDraft(item)} /></div></article>)}
           </div>
         )}
       </section>
@@ -1832,7 +1854,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
       <div className="product-browse">
       {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={product.galleryCleared || (photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.syncRecoveryNeeded ? <small className="settings-copy">Older edit needs review — open and save again</small> : null}<button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={product.galleryCleared || (photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.syncRecoveryNeeded ? <small className="settings-copy">Older edit needs review — open and save again</small> : null}<div className="card-actions-row"><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button><CardEditButton label={`Edit ${product.name}`} onClick={() => editReference(product)} /></div></div></article></AppErrorBoundary> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={selected.galleryCleared || photoOverrideFor(selected) ? '1' : undefined}>
