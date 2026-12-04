@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   DEMOTE_COVER_ID,
   DEFAULT_PHOTO_LIMIT_HINT,
   moveItem,
   planGalleryReorder,
+  preventNativeImageDrag,
   visiblePhotoStripMessages,
 } from '../src/lib/photoStripOrder.js'
 
@@ -80,5 +82,26 @@ assert.equal(otherError.error, 'Use an image file up to 30 MB.')
 const shrinking = visiblePhotoStripMessages({ busy: true, helper: DEFAULT_PHOTO_LIMIT_HINT, error: DEFAULT_PHOTO_LIMIT_HINT })
 assert.equal(shrinking.status, 'Shrinking image…')
 assert.equal(shrinking.hint, '')
+
+const dragEvent = {
+  prevented: false,
+  stopped: false,
+  preventDefault() { this.prevented = true },
+  stopPropagation() { this.stopped = true },
+}
+assert.equal(preventNativeImageDrag(dragEvent), false)
+assert.equal(dragEvent.prevented, true, 'dragstart must call preventDefault so the browser does not drag the image')
+assert.equal(dragEvent.stopped, true)
+assert.equal(preventNativeImageDrag(null), false)
+
+const stripSource = readFileSync(new URL('../src/ProductPhotoStrip.jsx', import.meta.url), 'utf8')
+assert.match(stripSource, /<img[^>]*draggable=\{false\}/, 'thumbnail images must not be natively draggable')
+assert.match(stripSource, /onDragStart=\{preventNativeImageDrag\}/, 'dragstart on the strip must be prevented')
+assert.match(stripSource, /onLostPointerCapture=\{onLostPointerCapture\}/, 'lost pointer capture must be handled')
+assert.match(stripSource, /target\.setPointerCapture\(event\.pointerId\)/, 'pointer capture must start on pointerdown')
+
+const stripCss = readFileSync(new URL('../src/product-gallery.css', import.meta.url), 'utf8')
+assert.match(stripCss, /-webkit-user-drag:\s*none/, 'thumbnails must opt out of WebKit native image drag')
+assert.match(stripCss, /user-select:\s*none/)
 
 console.log('photo-strip-order-smoke: ok')

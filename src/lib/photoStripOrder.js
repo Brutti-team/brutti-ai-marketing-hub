@@ -1,6 +1,15 @@
 export const DEFAULT_PHOTO_LIMIT_HINT = 'You can add up to 6 images.'
 export const DEMOTE_COVER_ID = '__demote_cover__'
 
+/** Stop the browser's native image / link drag so thumbnail reorder can finish. */
+export function preventNativeImageDrag(event) {
+  if (!event) return false
+  if (typeof event.preventDefault === 'function') event.preventDefault()
+  if (typeof event.stopPropagation === 'function') event.stopPropagation()
+  return false
+}
+
+
 export function moveItem(list, fromIndex, toIndex) {
   if (!Array.isArray(list)) return []
   const from = Number(fromIndex)

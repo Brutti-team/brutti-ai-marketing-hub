@@ -12,7 +12,7 @@ import {
   isTypingTarget,
   uniqueAcceptedFiles,
 } from './lib/imagePickerFiles'
-import { moveItem, visiblePhotoStripMessages } from './lib/photoStripOrder'
+import { moveItem, preventNativeImageDrag, visiblePhotoStripMessages } from './lib/photoStripOrder'
 
 const DROP_HINT = 'Drag, paste (Ctrl+V) or choose a photo'
 // Hidden on Michelle's request (30 Nov 2026); drag/paste still works.
@@ -27,21 +27,24 @@ function distance(a, b) {
 }
 
 function indexFromPoint(clientX, clientY, container) {
-  const nodes = [...(container?.querySelectorAll('[data-photo-index]') || [])]
+  const nodes = [...(container?.querySelectorAll('.photo-strip-item') || [])]
   if (!nodes.length) return -1
-  let best = Number(nodes[0].dataset.photoIndex)
+  // Use the visual slot, not the original data-photo-index. During a live
+  // preview the dragged thumb has already moved, so the original index would
+  // look like a no-op drop and snap the strip back.
+  let best = 0
   let bestDist = Infinity
-  for (const node of nodes) {
+  nodes.forEach((node, visualIndex) => {
     const rect = node.getBoundingClientRect()
     const dx = rect.left + rect.width / 2 - clientX
     const dy = rect.top + rect.height / 2 - clientY
     const dist = dx * dx + dy * dy
     if (dist < bestDist) {
       bestDist = dist
-      best = Number(node.dataset.photoIndex)
+      best = visualIndex
     }
-  }
-  return Number.isInteger(best) ? best : -1
+  })
+  return best
 }
 
 export default function ProductPhotoStrip({
@@ -74,6 +77,8 @@ export default function ProductPhotoStrip({
   const pressRef = useRef(null)
   const dragRef = useRef(null)
   const sourcesRef = useRef(sources)
+  const endingRef = useRef(false)
+  const docBoundRef = useRef(null)
   sourcesRef.current = sources
   const [fileDragOver, setFileDragOver] = useState(false)
   const [info, setInfo] = useState('')
@@ -150,27 +155,47 @@ export default function ProductPhotoStrip({
     inputRef.current?.click()
   }
 
+  const unbindDocPointers = () => {
+    const bound = docBoundRef.current
+    if (!bound) return
+    document.removeEventListener('pointermove', bound.move)
+    document.removeEventListener('pointerup', bound.up)
+    document.removeEventListener('pointercancel', bound.up)
+    document.removeEventListener('lostpointercapture', bound.lost)
+    docBoundRef.current = null
+  }
+
   const clearPress = () => {
     if (pressRef.current?.timer) window.clearTimeout(pressRef.current.timer)
     pressRef.current = null
   }
 
-  const endDrag = useCallback((commit) => {
-    const current = dragRef.current
-    clearPress()
-    if (current?.pointerId != null) {
-      try { current.target?.releasePointerCapture?.(current.pointerId) } catch { /* already released */ }
+  const releaseCapture = (pointerId, target) => {
+    endingRef.current = true
+    unbindDocPointers()
+    if (pointerId != null) {
+      try { target?.releasePointerCapture?.(pointerId) } catch { /* already released */ }
     }
+    endingRef.current = false
+  }
+
+  const endDrag = (commit) => {
+    const current = dragRef.current
+    const target = current?.target || pressRef.current?.target
+    const pointerId = current?.pointerId ?? pressRef.current?.pointerId
+    clearPress()
+    releaseCapture(pointerId, target)
     if (commit && current && current.from !== current.over && current.over >= 0) {
       onReorder?.(current.from, current.over, sourcesRef.current)
     }
     dragRef.current = null
     setDrag(null)
-  }, [onReorder])
+  }
 
-  const startDrag = (event, from) => {
-    const item = sources[from]
-    const target = event.currentTarget
+  const startDrag = (event, from, el) => {
+    const item = sourcesRef.current[from]
+    const target = el || pressRef.current?.target || event.currentTarget
+    if (!target) return
     const rect = target.getBoundingClientRect()
     const next = {
       from,
@@ -188,17 +213,54 @@ export default function ProductPhotoStrip({
     try { target.setPointerCapture(event.pointerId) } catch { /* pointer capture is optional */ }
   }
 
+  const onLostPointerCapture = (event) => {
+    if (endingRef.current) return
+    const current = dragRef.current
+    const press = pressRef.current
+    const active = current || press
+    if (!active || active.pointerId !== event.pointerId) return
+    const target = current?.target || press?.target
+    if (!target) return
+    try { target.setPointerCapture(event.pointerId) } catch { /* browser may refuse while a native drag is running */ }
+  }
+
+  const bindDocPointers = (pointerId) => {
+    unbindDocPointers()
+    const move = (event) => {
+      if (event.pointerId !== pointerId) return
+      onItemPointerMove(event)
+    }
+    const up = (event) => {
+      if (event.pointerId !== pointerId) return
+      onItemPointerUp(event)
+    }
+    const lost = (event) => {
+      if (event.pointerId !== pointerId) return
+      onLostPointerCapture(event)
+    }
+    document.addEventListener('pointermove', move)
+    document.addEventListener('pointerup', up)
+    document.addEventListener('pointercancel', up)
+    document.addEventListener('lostpointercapture', lost)
+    docBoundRef.current = { move, up, lost }
+  }
+
   const onItemPointerDown = (event, index) => {
     if (!canReorder) return
     if (event.button != null && event.button !== 0) return
     if (event.target?.closest?.('button')) return
-    const start = { x: event.clientX, y: event.clientY, from: index, pointerId: event.pointerId, event }
+    const target = event.currentTarget
+    // Mouse: block the browser's delayed native image-drag. Touch waits so the page can still scroll.
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') event.preventDefault()
+    try { target.setPointerCapture(event.pointerId) } catch { /* pointer capture is optional */ }
+    const start = { x: event.clientX, y: event.clientY, from: index, pointerId: event.pointerId, event, target }
+    bindDocPointers(event.pointerId)
     if (event.pointerType === 'touch' || event.pointerType === 'pen') {
       pressRef.current = {
         ...start,
         timer: window.setTimeout(() => {
           if (pressRef.current?.pointerId !== start.pointerId) return
-          startDrag(pressRef.current.event || event, index)
+          startDrag(pressRef.current.event || event, index, target)
         }, LONG_PRESS_MS),
       }
       return
@@ -206,16 +268,19 @@ export default function ProductPhotoStrip({
     pressRef.current = { ...start, timer: null }
   }
 
-  const onItemPointerMove = (event, index) => {
+  const onItemPointerMove = (event) => {
     const press = pressRef.current
     const current = dragRef.current
     if (!current && press && press.pointerId === event.pointerId) {
       const moved = distance(press, { x: event.clientX, y: event.clientY })
       if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-        if (moved > TOUCH_CANCEL_PX) clearPress()
+        if (moved > TOUCH_CANCEL_PX) {
+          releaseCapture(press.pointerId, press.target)
+          clearPress()
+        }
         return
       }
-      if (moved >= MOUSE_START_PX) startDrag(event, press.from ?? index)
+      if (moved >= MOUSE_START_PX) startDrag(event, press.from, press.target)
       return
     }
     if (!current || current.pointerId !== event.pointerId) return
@@ -232,8 +297,16 @@ export default function ProductPhotoStrip({
       endDrag(true)
       return
     }
+    if (pressRef.current?.pointerId === event.pointerId) {
+      releaseCapture(pressRef.current.pointerId, pressRef.current.target)
+    }
     clearPress()
   }
+
+  useEffect(() => () => {
+    endingRef.current = true
+    unbindDocPointers()
+  }, [])
 
   useEffect(() => {
     if (!drag) return undefined
@@ -291,6 +364,7 @@ export default function ProductPhotoStrip({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
+      onDragStart={preventNativeImageDrag}
     >
       {sources.length > 1 ? (
         <div className="photo-editor-preview" style={{ height: 180, maxWidth: 280, margin: '0 auto 0.7rem', borderRadius: 12, overflow: 'hidden', background: '#111' }}>
@@ -305,12 +379,14 @@ export default function ProductPhotoStrip({
             className={`photo-strip-item${index === 0 && !drag ? ' is-primary' : ''}${shown[0]?.index === index && drag ? ' is-primary' : ''}${drag?.from === index ? ' is-dragging' : ''}${canReorder ? ' is-reorderable' : ''}`}
             style={canReorder ? { touchAction: drag ? 'none' : 'pan-y' } : undefined}
             onPointerDown={(event) => onItemPointerDown(event, index)}
-            onPointerMove={(event) => onItemPointerMove(event, index)}
+            onPointerMove={onItemPointerMove}
             onPointerUp={onItemPointerUp}
             onPointerCancel={onItemPointerUp}
+            onLostPointerCapture={onLostPointerCapture}
+            onDragStart={preventNativeImageDrag}
             onContextMenu={(event) => { if (drag || pressRef.current) event.preventDefault() }}
           >
-            <img src={item.src} alt={item.name || `Photo ${index + 1}`} draggable={false} />
+            <img src={item.src} alt={item.name || `Photo ${index + 1}`} draggable={false} onDragStart={preventNativeImageDrag} />
             <button type="button" className="photo-strip-remove" aria-label="Remove photo" disabled={disabled || busy} onPointerDown={(event) => event.stopPropagation()} onClick={() => onRemoveAt(index, item)}>×</button>
             {onDownload ? <button type="button" className="photo-strip-download" aria-label="Download" disabled={disabled || busy} onPointerDown={(event) => event.stopPropagation()} onClick={() => onDownload(item, index)}>↓</button> : null}
           </div>
@@ -341,7 +417,7 @@ export default function ProductPhotoStrip({
             transform: `translate(${drag.x - drag.width / 2}px, ${drag.y - drag.height / 2}px)`,
           }}
         >
-          <img src={drag.src} alt="" />
+          <img src={drag.src} alt="" draggable={false} onDragStart={preventNativeImageDrag} />
         </div>
       ) : null}
       {(messages.status || messages.hint || SHOW_DROP_HINT || SHOW_PHOTO_COUNT) ? (
