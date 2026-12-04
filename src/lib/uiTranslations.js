@@ -307,6 +307,7 @@ export const EXTRA_PAIRS = [
   ['KOL Sabah', 'KOL Sabah'],
   ['Add campaign', 'Tambah kempen'],
   ['Add KOL', 'Tambah KOL'],
+  ['Lagi details', 'Lagi details'],
   ['Edit campaign', 'Sunting kempen'],
   ['KOL name', 'Nama KOL'],
   ['Handle', 'Handle'],

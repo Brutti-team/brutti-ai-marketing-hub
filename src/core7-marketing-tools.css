@@ -811,3 +811,62 @@ html[data-theme='dark'] .settings-list-icon {
 .product-modal .product-modal-body > div > span { text-transform: none; letter-spacing: normal; }
 
 /* Product detail modal: category sits centered under the product name (Michelle, 3 Dec 2026). */
+
+/* Add KOL form: compact on a phone, campaign form unchanged. No animation. */
+form.kol-add-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.kol-add-modal .modal-head { margin-bottom: 8px; }
+.kol-add-modal .modal-head h2 { margin-top: 0; }
+.kol-add-modal .kol-add-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.kol-add-modal .kol-add-body > label,
+.kol-add-modal .kol-add-body > .two-fields,
+.kol-add-modal .kol-add-more > label,
+.kol-add-modal .kol-add-more > .two-fields {
+  margin-top: 8px;
+}
+.kol-add-modal .two-fields { grid-template-columns: 1fr 1fr; gap: 8px; }
+.kol-add-modal label { gap: 4px; }
+.kol-add-modal input,
+.kol-add-modal textarea {
+  padding: 8px 10px;
+}
+.kol-add-modal input,
+.kol-add-modal select { min-height: 34px; }
+.kol-add-modal textarea { min-height: 52px; }
+.kol-add-more { margin-top: 8px; }
+.kol-add-more > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--charcoal, #202522);
+  list-style: none;
+}
+.kol-add-more > summary::-webkit-details-marker { display: none; }
+.kol-add-more > summary::after { content: " +"; font-weight: 700; }
+.kol-add-more[open] > summary::after { content: " −"; font-weight: 700; }
+.kol-add-modal .modal-actions {
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 8px;
+  padding: 10px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line, #e3e0d8);
+  background: var(--paper);
+}
+@media (max-width: 650px) {
+  form.kol-add-modal {
+    max-height: 94vh;
+    padding: 14px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .kol-add-modal .two-fields { grid-template-columns: 1fr 1fr; gap: 8px; }
+}

@@ -87,17 +87,21 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
       ) : null}
       {draft ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDraft()}>
-          <form className="modal plan-modal kol-modal" onSubmit={save} aria-label="Add KOL">
+          <form className="modal plan-modal kol-modal kol-add-modal" onSubmit={save} aria-label="Add KOL">
             <div className="modal-head"><div><h2>Add KOL</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={closeDraft}>✕</button></div>
-            <label>KOL name<input required value={draft.name} onChange={update('name')} placeholder="e.g. Name or @handle"/></label>
-            <div className="two-fields"><label>Handle<input value={draft.handle} onChange={update('handle')} placeholder="e.g. @name"/></label><label>Niche<input value={draft.niche} onChange={update('niche')}/></label></div>
-            <div className="two-fields"><label>Location<input value={draft.location} onChange={update('location')} placeholder="e.g. Kota Kinabalu"/></label><label>Followers<input value={draft.followers} onChange={update('followers')} placeholder="e.g. 80K TikTok"/></label></div>
-            <div className="two-fields">{PLATFORM_FIELDS.slice(0, 2).map(([field, label]) => <label key={field}>{label}<input value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
-            <div className="two-fields">{PLATFORM_FIELDS.slice(2).map(([field, label]) => <label key={field}>{label}<input value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
-            <label>Business contact<input value={draft.businessContact} onChange={update('businessContact')} placeholder="e.g. 012-345 6789"/></label>
-            <label>Rate<input value={draft.rate} onChange={update('rate')} placeholder="e.g. RM1,500 / Barter: 1 Sukod Desk"/></label>
-            <label>Source<input value={draft.source} onChange={update('source')}/></label>
-            <label>Notes<textarea rows={3} value={draft.notes} onChange={update('notes')}/></label>
+            <div className="kol-add-body">
+              <label>KOL name<input required value={draft.name} onChange={update('name')} placeholder="e.g. Name or @handle"/></label>
+              <div className="two-fields"><label>Handle<input value={draft.handle} onChange={update('handle')} placeholder="e.g. @name"/></label><label>Niche<input value={draft.niche} onChange={update('niche')}/></label></div>
+              <div className="two-fields"><label>Location<input value={draft.location} onChange={update('location')} placeholder="e.g. Kota Kinabalu"/></label><label>Followers<input value={draft.followers} onChange={update('followers')} placeholder="e.g. 80K TikTok"/></label></div>
+              <div className="two-fields"><label>Rate<input value={draft.rate} onChange={update('rate')} placeholder="e.g. RM1,500 / Barter: 1 Sukod Desk"/></label><label>{PLATFORM_FIELDS[0][1]}<input value={draft.tiktok || ''} onChange={update('tiktok')} placeholder="https://"/></label></div>
+              <details className="kol-add-more">
+                <summary>Lagi details</summary>
+                <div className="two-fields">{PLATFORM_FIELDS.slice(1, 3).map(([field, label]) => <label key={field}>{label}<input value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
+                <div className="two-fields"><label>{PLATFORM_FIELDS[3][1]}<input value={draft.youtube || ''} onChange={update('youtube')} placeholder="https://"/></label><label>Business contact<input value={draft.businessContact} onChange={update('businessContact')} placeholder="e.g. 012-345 6789"/></label></div>
+                <label>Source<input value={draft.source} onChange={update('source')}/></label>
+                <label>Notes<textarea rows={2} value={draft.notes} onChange={update('notes')}/></label>
+              </details>
+            </div>
             <div className="modal-actions"><div /><div><button type="button" className="button secondary" onClick={closeDraft}>Cancel</button><button className="button primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></div>
           </form>
         </div>
