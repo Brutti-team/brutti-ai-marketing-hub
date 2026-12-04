@@ -48,6 +48,7 @@ import AppErrorBoundary from './AppErrorBoundary.jsx'
 import ProductImageGallery, { StoredImageGallery } from './ProductImageGallery'
 import { useGalleryUrls } from './lib/productGallery'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
+import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
 import { MAX_GALLERY_IMAGES, blobToDataUrl, dataUrlToBlob, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
@@ -1040,16 +1041,19 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
   const [view, setView] = useState('campaigns')
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
+  const imageLock = useRef(false)
+  const seenPhotoKeys = useRef(new Set())
   const pickImage = async (event) => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (!files.length) return
+    if (!files.length || imageLock.current) return
     const current = draft || {}
     const extras = normalizeExtraImageIds(current.extraImageIds)
     const hasPrimary = Boolean(current.imageDataUrl || current.imageUrl)
     const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length)
     if (room <= 0) { setImageError('You can add up to 6 images.'); return }
     const picked = files.slice(0, room)
+    imageLock.current = true
     setImageBusy(true)
     try {
       let imageDataUrl = current.imageDataUrl || ''
@@ -1057,24 +1061,35 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
       let imageUrl = current.imageUrl || ''
       let removeImage = current.removeImage
       const nextExtras = [...extras]
+      const seenSrc = new Set([imageDataUrl, imageUrl].map(normalizePhotoSrc).filter(Boolean))
+      let skipped = 0
       for (const file of picked) {
         if (!file.type.startsWith('image/')) throw new Error('Pilih fail gambar (PNG, JPG, WEBP atau GIF).')
         if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+        const key = looseFileSignature(file)
+        if (key && seenPhotoKeys.current.has(key)) { skipped += 1; continue }
         if (!imageDataUrl && !imageUrl) {
           const dataUrl = await shrinkKolImage(file)
-          const baseName = file.name.replace(/\.[^.]+$/, '') || 'kol'
+          if (seenSrc.has(normalizePhotoSrc(dataUrl))) { skipped += 1; continue }
           imageDataUrl = dataUrl
+          const baseName = file.name.replace(/\.[^.]+$/, '') || 'kol'
           imageName = `${baseName}.jpg`
           removeImage = false
+          seenSrc.add(normalizePhotoSrc(dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         } else {
           const prepared = await prepareExtraImage(file, KOL_IMAGE_MAX_SIDE)
+          if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
+          seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         }
       }
       setDraft((item) => (item ? { ...item, imageDataUrl, imageName, imageUrl, removeImage, extraImageIds: nextExtras } : item))
       setImageError(files.length > room ? 'You can add up to 6 images.' : '')
+      if (skipped) toast?.(skipped === 1 ? 'Photo already added.' : 'Those photos are already added.')
     } catch (error) { setImageError(error.message || 'This image could not be used.') }
-    finally { setImageBusy(false) }
+    finally { imageLock.current = false; setImageBusy(false) }
   }
   const removeKolAt = async (index) => {
     const current = draft
@@ -1101,6 +1116,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
   const openDraft = (value) => {
     const extras = normalizeExtraImageIds(value.extraImageIds)
     setImageError('')
+    seenPhotoKeys.current = new Set()
     setNotesMode(value.tool === 'KOL' && (value.imageUrl || value.imageDataUrl || extras.length) ? 'image' : 'text')
     setDraft({ ...value, extraImageIds: extras })
   }
@@ -1393,6 +1409,8 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const [reference, setReference] = useState({ id: '', name: '', category: PRODUCT_CATEGORY_OPTIONS[0], location: '', notes: '', material: '', dimensions: '', price: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '', removeImage: false, extraImageIds: [], extraImageUrls: [], galleryChanged: false })
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
+  const imageLock = useRef(false)
+  const seenPhotoKeys = useRef(new Set())
   const [savingReference, setSavingReference] = useState(false)
   const [imageSuggestions, setImageSuggestions] = useState([])
   const [loadingSuggestions, setLoadingSuggestions] = useState(false)
@@ -1462,6 +1480,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const closeReferenceForm = () => {
     setReference(blankReference())
     setImageError('')
+    seenPhotoKeys.current = new Set()
     setShowReferenceForm(false)
     setConfirmDelete(false)
   }
@@ -1496,6 +1515,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       baseProduct: product.isReference && !/^BR-\d+$/i.test(String(product.id)) ? null : product,
     })
     setImageError('')
+    seenPhotoKeys.current = new Set()
     setShowReferenceForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -1509,12 +1529,13 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const handleImage = async (event) => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (!files.length) return
+    if (!files.length || imageLock.current) return
     const extras = normalizeExtraImageIds(reference.extraImageIds)
     const hasPrimary = Boolean(reference.imageDataUrl || reference.existingImageUrl)
     const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length + (reference.extraImageUrls || []).length)
     if (room <= 0) { setImageError('You can add up to 6 images.'); return }
     const picked = files.slice(0, room)
+    imageLock.current = true
     setImageBusy(true)
     setImageError('')
     try {
@@ -1523,22 +1544,34 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       let existingImageUrl = reference.existingImageUrl
       let removeImage = reference.removeImage
       const nextExtras = [...extras]
+      const seenSrc = new Set([imageDataUrl, existingImageUrl, ...(reference.extraImageUrls || [])].map(normalizePhotoSrc).filter(Boolean))
+      let skipped = 0
       for (const file of picked) {
+        const key = looseFileSignature(file)
+        if (key && seenPhotoKeys.current.has(key)) { skipped += 1; continue }
         if (!imageDataUrl && !existingImageUrl) {
           const prepared = await prepareProductImage(file)
+          if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           imageDataUrl = prepared.dataUrl
           imageName = prepared.name
           removeImage = false
+          seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         } else {
           const prepared = await prepareExtraImage(file)
+          if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
+          seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         }
       }
       setReference((current) => ({ ...current, imageDataUrl, imageName, existingImageUrl, removeImage, extraImageIds: nextExtras, galleryChanged: true }))
       setImageError(files.length > room ? 'You can add up to 6 images.' : '')
+      if (skipped) toast?.(skipped === 1 ? 'Photo already added.' : 'Those photos are already added.')
     } catch (error) {
       setImageError(error.message || 'This image could not be used.')
     } finally {
+      imageLock.current = false
       setImageBusy(false)
     }
   }
@@ -1667,7 +1700,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
           onJson={onExportEdits}
         />
         {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
-        <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
+        <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); seenPhotoKeys.current = new Set(); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
       </div>
       {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{(PRODUCT_CATEGORY_OPTIONS.includes(reference.category) || !reference.category ? PRODUCT_CATEGORY_OPTIONS : [reference.category, ...PRODUCT_CATEGORY_OPTIONS]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
       {confirmDelete ? (

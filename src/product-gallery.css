@@ -205,6 +205,12 @@
   font-size: 0.85rem;
 }
 
+.photo-strip-info {
+  margin: 0.35rem 0 0;
+  color: #3D9A76;
+  font-size: 0.85rem;
+}
+
 html[data-theme='dark'] .photo-strip-item,
 html[data-theme='dark'] .photo-strip-add {
   background: #111111;
