@@ -6,7 +6,7 @@ import worker from '../worker/github-save/src/index.js'
 import { runReminderCron, reminderSource } from '../worker/github-save/src/reminders.js'
 import { SHARED_PLANNER_KEY } from '../worker/github-save/src/plannerStore.js'
 import { mergePlannerChanges, sanitizePlannerPlan, planCanon } from '../src/lib/plannerShared.js'
-import { createPlannerSync } from '../src/lib/plannerSync.js'
+import { createPlannerSync, UNSUPPORTED_RETRY_MS } from '../src/lib/plannerSync.js'
 
 // --- Pure merge rules
 const p = (id, title, extra = {}) => ({ id, title, date: '2026-12-10', channel: 'Facebook', status: 'Idea', objective: '', ...extra })
@@ -150,6 +150,33 @@ legacy.setHooks({ getPlans: () => [p('z', 'Z')], applyPlans: () => assert.fail('
 assert.equal((await legacy.sync()).skipped, 'unsupported')
 assert.equal(legacy.isActive(), false)
 
+// After a 404, retry once the short backoff has passed (so a Worker deploy is picked up).
+let plannerReady = false
+let recoveringClock = 1_000
+const recoveringFetch = async () => {
+  if (!plannerReady) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404 })
+  return new Response(JSON.stringify({ ok: true, exists: false, rev: 0, items: [], plans: 0 }), { status: 200 })
+}
+const recoveringStore = { data: null, getItem() { return this.data }, setItem(_k, v) { this.data = v } }
+const recovering = createPlannerSync({
+  storage: recoveringStore,
+  fetchImpl: recoveringFetch,
+  settings: () => ({ url: 'https://w.example', key: 'k' }),
+  now: () => recoveringClock,
+  demoPlans: [],
+})
+let recoveredPlans = [p('z', 'Z')]
+recovering.setHooks({ getPlans: () => recoveredPlans, applyPlans: (update) => { recoveredPlans = typeof update === 'function' ? update(recoveredPlans) : update } })
+assert.equal((await recovering.sync()).skipped, 'unsupported')
+plannerReady = true
+assert.equal((await recovering.sync()).skipped, 'unsupported', 'still inside the short backoff')
+recoveringClock += UNSUPPORTED_RETRY_MS
+const recovered = await recovering.sync()
+assert.equal(recovered.skipped, undefined)
+assert.equal(recovered.applied, true)
+assert.equal(recovering.isActive(), true)
+assert.equal(UNSUPPORTED_RETRY_MS <= 2 * 60 * 1000, true, 'backoff stays short so a Worker deploy is noticed quickly')
+
 // No Worker key on this device: nothing is sent.
 const noKey = createPlannerSync({ storage: { getItem: () => null, setItem() {} }, fetchImpl: () => assert.fail('no request'), settings: () => ({ url: 'https://w.example', key: '' }) })
 assert.equal((await noKey.sync()).skipped, 'not-configured')
@@ -187,4 +214,4 @@ assert.ok(pushed.includes(subA.endpoint) && pushed.includes(subB.endpoint), 'eve
 for (let i = 3; i <= 40; i += 1) await call('/v1/push/subscribe', { subscription: { ...subA, endpoint: `https://web.push.apple.com/x${i}` } })
 assert.equal(JSON.parse(kvData.get('push:subscriptions')).length, 30, 'up to 30 devices')
 
-console.log('PASS: shared planner (two devices, delete tombstones, empty/reset device cannot wipe, offline queue, lost-write re-send, no prices, cron reads shared planner, mute, 30 devices).')
+console.log('PASS: shared planner (two devices, delete tombstones, empty/reset device cannot wipe, offline queue, lost-write re-send, no prices, cron reads shared planner, mute, 30 devices, 404 retry after short backoff).')
