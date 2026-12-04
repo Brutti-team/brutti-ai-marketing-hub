@@ -1,6 +1,8 @@
 // Cloudflare Worker: trusted write path from the Brutti hub to brutti-hub-data.
 // GitHub token and workspace key stay in Worker secrets, never in the frontend.
 
+import { handlePlannerSync, handlePushConfig, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
+
 const ALLOWED_ORIGIN = 'https://brutti-team.github.io'
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
 const MAX_RETRIES = 4
@@ -514,10 +516,19 @@ export default {
       if (path === '/v1/product/delete' || path === '/product/delete') return json(await handleDeleteProduct(env, body))
       if (path === '/v1/image' || path === '/image') return json(await handleImage(env, body))
       if (path === '/v1/sync' || path === '/sync') return json(await handleSync(env, body))
+      if (path === '/v1/push/config') return json(await handlePushConfig(env))
+      if (path === '/v1/push/subscribe') return json(await handlePushSubscribe(env, body))
+      if (path === '/v1/push/unsubscribe') return json(await handlePushUnsubscribe(env, body))
+      if (path === '/v1/push/test') return json(await handlePushTest(env))
+      if (path === '/v1/planner/sync') return json(await handlePlannerSync(env, body))
       return json({ error: 'Not found.' }, 404)
     } catch (error) {
       const status = error.status && error.status >= 400 ? error.status : 500
       return json({ error: error.message || 'Save failed.', ...(error.code === 'GALLERY_CONFLICT' ? { code: error.code } : {}) }, status)
     }
+  },
+  // Cron Trigger (wrangler.toml): Calendar Planner phone reminders every 5 minutes.
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(runReminderCron(env).catch(() => {}))
   },
 }

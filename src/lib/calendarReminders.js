@@ -1,13 +1,15 @@
-import { formatDisplayDateFromKey, formatDisplayTimeFromHm } from './formatDate'
-import { parsePlanObjective } from './plannerNote'
+import { formatDisplayDateFromKey, formatDisplayTimeFromHm } from './formatDate.js'
+import { parsePlanObjective } from './plannerNote.js'
+import { dueReminders, reminderBody } from './reminderSchedule.js'
+import { isPushActive } from './pushReminders.js'
 // Calendar Planner reminders (Michelle, 26 Nov). Reads the same planner notes the calendar saves
 // (localStorage 'brutti-plans-v2', mirrored from the Daily Planner sheet when connected). The time of a note is
-// stored as a leading "@HH:MM " in its Objective text. No server push: reminders fire while the app is open
-// (or its PWA is alive in the background); see PR notes for the true background push options.
+// stored as a leading "@HH:MM " in its Objective text. These pop-ups fire while the app is open; when phone push
+// is on (pushReminders.js) the Worker sends them instead, so the app does not show a second copy.
+// Michelle (4 Dec 2026): remind at the task's own time, 08:00 when it has no time, no evening-before reminder.
 const PLANS_KEY = 'brutti-plans-v2'
 const NOTIFIED_KEY = 'brutti-cal-notified-v1'
 const DEFAULT_HOUR = 8 // notes with no time remind at 08:00 on the day
-const EVE_HOUR = 18 // and at 18:00 the evening before
 const WINDOW_MS = 12 * 3600 * 1000
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -62,7 +64,7 @@ function readNotified() {
 }
 
 async function show(title, body, tag) {
-  const base = import.meta.env.BASE_URL
+  const base = import.meta.env?.BASE_URL || '/brutti-ai-marketing-hub/'
   const options = { body, tag, icon: `${base}icons/brutti-app-icon-512.png`, badge: `${base}icons/brutti-app-icon-512.png`, data: { url: base } }
   try {
     const registration = await navigator.serviceWorker?.getRegistration?.(base)
@@ -74,22 +76,21 @@ async function show(title, body, tag) {
 // Fire system notifications that are due and not yet sent on this device.
 export function fireDueSystemNotifications(prefs, now = new Date()) {
   if (notificationPermission() !== 'granted' || !prefs.enabled || !prefs.calendar || prefs.dnd || prefs.systemOptOut) return
+  if (isPushActive()) return // the Worker push already covers this device
   const sent = readNotified()
   let changed = false
-  readPlans().forEach((plan) => {
-    const { time, hour, minute, note } = splitNote(plan)
-    const day = parseDay(plan.date)
-    const when = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute)
-    const eve = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, EVE_HOUR, 0)
-    const timeLabel = time ? formatDisplayTimeFromHm(time) : ''
-    const dateLabel = formatDisplayDateFromKey(plan.date)
-    const body = [timeLabel, note.trim()].filter(Boolean).join(' · ') || (uiLanguage() === 'en' ? 'Calendar Planner' : 'Perancang Kalendar')
-    ;[[`${plan.id}-on`, when, plan.title], [`${plan.id}-eve`, eve, `${uiLanguage() === 'en' ? 'Tomorrow' : 'Esok'}: ${plan.title}`]].forEach(([key, at, title]) => {
-      if (sent.has(key) || now < at || now - at > WINDOW_MS) return
-      sent.add(key)
-      changed = true
-      show(title, key.endsWith('-eve') ? `${dateLabel}${timeLabel ? ` ${timeLabel}` : ''}` : body, `brutti-cal-${key}`)
-    })
+  const plans = readPlans()
+  const byId = new Map(plans.map((plan) => [String(plan.id), plan]))
+  const items = plans.map((plan) => ({ id: String(plan.id), title: plan.title, date: plan.date, time: splitNote(plan).time }))
+  dueReminders(items, now.getTime(), { tzOffsetMinutes: -now.getTimezoneOffset(), windowMs: WINDOW_MS }).forEach((item) => {
+    const key = `${item.id}-on`
+    if (sent.has(key)) return
+    sent.add(key)
+    changed = true
+    const note = splitNote(byId.get(item.id) || {}).note.trim()
+    const timeLabel = item.time ? formatDisplayTimeFromHm(item.time) : ''
+    const body = [timeLabel, note].filter(Boolean).join(' · ') || (uiLanguage() === 'en' ? 'Calendar Planner' : reminderBody(item))
+    show(item.title, body, `brutti-cal-${key}`)
   })
   if (changed) {
     try { window.localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...sent].slice(-300))) } catch { /* storage blocked */ }

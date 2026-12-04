@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brutti-hub-shell-v19'
+const CACHE_NAME = 'brutti-hub-shell-v20'
 const APP_SCOPE = '/brutti-ai-marketing-hub/'
 const CORE_ASSETS = [
   APP_SCOPE,
@@ -78,6 +78,20 @@ self.addEventListener('fetch', (event) => {
       return cached || network
     }),
   )
+})
+
+// Calendar Planner phone push (Worker cron, every 5 minutes). iOS needs every push to show a notification.
+self.addEventListener('push', (event) => {
+  let data = {}
+  try { data = event.data ? event.data.json() : {} } catch { data = { body: event.data ? event.data.text() : '' } }
+  const url = typeof data.url === 'string' && data.url.startsWith(APP_SCOPE) ? data.url : APP_SCOPE
+  event.waitUntil(self.registration.showNotification(String(data.title || 'BRUTTI AI'), {
+    body: String(data.body || 'Calendar Planner'),
+    tag: String(data.tag || 'brutti-reminder'),
+    icon: `${APP_SCOPE}icons/brutti-app-icon-512.png`,
+    badge: `${APP_SCOPE}icons/brutti-app-icon-192.png`,
+    data: { url },
+  }))
 })
 
 // Calendar Planner reminders: tapping a notification opens or focuses the app.

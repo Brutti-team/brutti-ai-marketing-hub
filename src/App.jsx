@@ -39,6 +39,7 @@ import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './li
 import { downloadLocalProductEdits, downloadProductLibraryMarkdown, printProductLibraryPdf } from './lib/exportProductEdits'
 import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
+import { schedulePlannerSync } from './lib/pushReminders.js'
 import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
@@ -2068,6 +2069,8 @@ function App() {
   const [integrations, setIntegrations] = useState({ appsScript:false, sheets:false, drive:false, notion:false, meta:false })
   // Checked before the first save so a device that already has notes is never overwritten.
   const [seedNeeded] = useState(() => (USE_GITHUB_DATA ? { plans: deviceListNeedsSeed('brutti-plans-v2', initialPlans), content: deviceListNeedsSeed('brutti-content-v2', initialContent) } : { plans: false, content: false }))
+  // Phone push: send the small reminder snapshot after planner saves/deletes and on app open.
+  useEffect(() => { schedulePlannerSync() }, [plans])
 
   const toast = useCallback((message) => {
     setToastMessage(message)
