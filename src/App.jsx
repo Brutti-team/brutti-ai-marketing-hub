@@ -39,6 +39,7 @@ import { downloadLocalProductEdits, downloadProductLibraryMarkdown, printProduct
 import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
 import { schedulePlannerSync } from './lib/pushReminders.js'
+import { plannerSync } from './lib/plannerSync.js'
 import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
@@ -55,7 +56,7 @@ import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulS
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { discardParkedGalleryJobs, flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
 import { migrateLocalOnlyProducts, readMigrationHistory } from './lib/localDraftMigration.js'
 import { updateProductDraft } from './lib/githubSaveStorage.js'
 import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
@@ -64,7 +65,6 @@ import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
-import { contactLinks } from './lib/kolSabah'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
 import { OPEN_HUB_ITEM_EVENT } from './lib/hubReminders'
 import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
@@ -339,7 +339,7 @@ function Logo() {
 }
 
 function Sidebar({ page, setPage, open, setOpen, workspaceActive, counts }) {
-  const navigate = (id) => { setPage(id); setOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const navigate = (id) => { setPage(id); setOpen(false); window.scrollTo(0, 0) }
   return (
     <>
       <button className={`mobile-scrim ${open ? 'show' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" />
@@ -377,7 +377,7 @@ const mobileNavigation = [
 function MobileBottomNavigation({ page, setPage }) {
   const navigate = (id) => {
     setPage(id)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
   return (
     <nav className="mobile-bottom-navigation" aria-label="Mobile navigation">
@@ -423,12 +423,25 @@ function GithubSyncControl({ onSetup, toast }) {
       }
     } catch (error) { toast(error.message || 'Sync failed.') }
   }
+  const discardOld = async () => {
+    try {
+      const { discarded } = await discardParkedGalleryJobs()
+      toast(discarded ? 'Old photo edits set aside on this device. Nothing was changed on GitHub.' : 'No old photo edits waiting.')
+    } catch (error) { toast(error.message || 'Could not set aside the old edits.') }
+  }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
-    <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
-      <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
-      <span className="github-sync-label" aria-live="polite">{label}</span>
-    </button>
+    <>
+      <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
+        <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
+        <span className="github-sync-label" aria-live="polite">{label}</span>
+      </button>
+      {status.parked > 0 && !syncing ? (
+        <button type="button" className="github-topbar-sync github-discard-old" data-sync-state="waiting" onClick={discardOld} title="Set aside old photo edits on this device. GitHub is not changed; the edits stay recoverable.">
+          <span className="github-sync-label">Buang edit lama</span>
+        </button>
+      ) : null}
+    </>
   )
 }
 
@@ -1101,6 +1114,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
   const filter = 'All'
   const [draft, setDraft] = useState(null)
   const [view, setView] = useState('campaigns')
+  const [addingKol, setAddingKol] = useState(false)
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
   const imageLock = useRef(false)
@@ -1210,31 +1224,10 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     const campaign = campaigns.find((item) => String(item.id) === String(openCampaignId))
     if (!campaign) return
     setView('campaigns')
+    setAddingKol(false)
     openDraft(campaign)
     onOpenCampaignHandled?.()
   }, [openCampaignId, campaigns, onOpenCampaignHandled])
-  const startKolCampaign = (kol) => openDraft({ ...blankMarketingCampaign(), tool: 'KOL', name: `KOL: ${kol.name}`, tiktok: kol.tiktok || '', instagram: kol.instagram || '', facebook: kol.facebook || '', youtube: kol.youtube || '', phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '' })
-  const editKol = (kol) => {
-    const name = String(kol?.name || '').trim()
-    const existing = campaigns.find((item) => item.tool === 'KOL' && (
-      (kol.id && String(item.id) === String(kol.id)) ||
-      String(item.name || '').trim() === name ||
-      String(item.name || '').trim() === `KOL: ${name}`
-    ))
-    if (existing) openDraft(existing)
-    else openDraft({
-      ...blankMarketingCampaign(),
-      tool: 'KOL',
-      name: `KOL: ${kol.name}`,
-      tiktok: kol.tiktok || '',
-      instagram: kol.instagram || '',
-      facebook: kol.facebook || '',
-      youtube: kol.youtube || '',
-      phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '',
-      imageUrl: kol.image || '',
-      notes: kol.notes || '',
-    })
-  }
   useEffect(() => {
     let cancelled = false
     setLocalCount(loadMarketingCampaigns().length)
@@ -1283,8 +1276,8 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     <div className="page marketing-tools-page">
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
-      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => setView('campaigns')}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => setView('kol-sabah')}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => openDraft(blankMarketingCampaign())}><Icon name="plus"/>Add campaign</button></div>
-      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} onStartCampaign={startKolCampaign} onEdit={editKol}/> : (<>
+      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => { setView('campaigns'); setAddingKol(false) }}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => { setView('kol-sabah'); setDraft(null) }}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => view === 'kol-sabah' ? setAddingKol(true) : openDraft(blankMarketingCampaign())}><Icon name="plus"/>{view === 'kol-sabah' ? 'Add KOL' : 'Add campaign'}</button></div>
+      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : (<>
       <section className="panel mt-list">
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (
@@ -1633,7 +1626,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     setImageError('')
     seenPhotoKeys.current = new Set()
     setShowReferenceForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
   // Form "Edit" button: type the name of a product that already exists and press Edit to load it for editing.
   const loadExistingByName = () => {
@@ -2161,6 +2154,10 @@ function App() {
   const [seedNeeded] = useState(() => (USE_GITHUB_DATA ? { plans: deviceListNeedsSeed('brutti-plans-v2', initialPlans), content: deviceListNeedsSeed('brutti-content-v2', initialContent) } : { plans: false, content: false }))
   // Phone push: send the small reminder snapshot after planner saves/deletes and on app open.
   useEffect(() => { schedulePlannerSync() }, [plans])
+  // Shared Calendar Planner: same tasks on every device (Worker KV, workspace key).
+  const plansRef = useRef(plans)
+  useEffect(() => { plansRef.current = plans; plannerSync(initialPlans).noteLocalChange(plans) }, [plans])
+  useEffect(() => plannerSync(initialPlans).start({ getPlans: () => plansRef.current, applyPlans: (update) => setPlans(update) }), [setPlans])
 
   const toast = useCallback((message) => {
     setToastMessage(message)
@@ -2483,6 +2480,8 @@ function App() {
       }
       // "Older edit needs review" is a display flag, never part of the saved draft.
       delete edited.syncRecoveryNeeded
+      const staleParkedJobId = edited.syncRecoveryJobId
+      delete edited.syncRecoveryJobId
       if (reference.galleryChanged) {
         const cover = reference.imageDataUrl || reference.existingImageUrl || ''
         const remote = reference.extraImageUrls || []
@@ -2503,6 +2502,9 @@ function App() {
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
       if (USE_GITHUB_AUTOSAVE) {
+        // Saving the flagged card replaces the old parked photo edit, even when nothing changed.
+        // The old edit is archived on this device; nothing is written to GitHub for it.
+        if (staleParkedJobId) await discardParkedGalleryJobs({ queueIds: [staleParkedJobId], reason: 'superseded-by-card-save' }).catch(() => {})
         await queueProductChange(queueGithubProductSave, edited)
       } else {
         toast('Saved successfully')
@@ -2559,7 +2561,7 @@ function App() {
       throw error
     }
   }
-  const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo({top:0,behavior:'smooth'}) }
+  const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo(0, 0) }
   const openNewPlan = (date = localDateKey(), idea) => setActivePlan({ id:null, title:idea?.title || '', date:date || localDateKey(), channel:'Facebook', type:idea?.pillar?.includes('Educational') ? 'Educational' : 'Brand Awareness', status:'Idea', product:'General / No Product' })
   const savePlan = async (plan) => {
     let next = plan.id ? plan : {...plan,id:workspaceActive ? crypto.randomUUID() : Date.now()}
@@ -2612,7 +2614,7 @@ function App() {
     toast(visualUrl ? `${product.name} dan visual Product Library sudah disambungkan.` : `${product.name} sudah dipilih untuk draft.`)
   }
   const useAsset = (asset) => { setGenerator((form) => ({...form, driveFileId:asset.id || '', assetName:asset.name || '', driveLink:asset.url || ''})); setPage('studio'); setOutput(''); window.scrollTo({top:0}); toast(`${asset.name} attached to the next content draft.`) }
-  const usePerformanceIdea = (idea) => { const sourceCaption = String(idea.post?.message || '').trim(); const sourceBrief = [`CONTENT DIRECTION: ${idea.direction}`, `OBJECTIVE: ${idea.objective}`, `SOURCE PERFORMANCE: ${idea.source}`, `FORMAT: ${idea.format}`, sourceCaption ? `SOURCE CAPTION (preserve verified facts, improve wording; do not invent details): ${sourceCaption}` : 'SOURCE CAPTION: No caption returned; use only the verified direction above.', 'VOICE LOCK: Brutti Soul — natural Sabah Malay, warm, human, lightly conversational, never generic or over-selling.']; setGenerator((form) => ({ ...form, title: idea.title, type: idea.format.includes('pendidikan') ? 'Educational' : 'Brand Awareness', tone: 'Brutti Sabahan Casual', brief: sourceBrief.join('\n') })); setPage('studio'); setOutput(''); window.scrollTo({ top:0, behavior:'smooth' }); toast('Idea + caption asal dimuatkan ke Content Studio untuk diolah ikut Brutti Soul.'); }
+  const usePerformanceIdea = (idea) => { const sourceCaption = String(idea.post?.message || '').trim(); const sourceBrief = [`CONTENT DIRECTION: ${idea.direction}`, `OBJECTIVE: ${idea.objective}`, `SOURCE PERFORMANCE: ${idea.source}`, `FORMAT: ${idea.format}`, sourceCaption ? `SOURCE CAPTION (preserve verified facts, improve wording; do not invent details): ${sourceCaption}` : 'SOURCE CAPTION: No caption returned; use only the verified direction above.', 'VOICE LOCK: Brutti Soul — natural Sabah Malay, warm, human, lightly conversational, never generic or over-selling.']; setGenerator((form) => ({ ...form, title: idea.title, type: idea.format.includes('pendidikan') ? 'Educational' : 'Brand Awareness', tone: 'Brutti Sabahan Casual', brief: sourceBrief.join('\n') })); setPage('studio'); setOutput(''); window.scrollTo(0, 0); toast('Idea + caption asal dimuatkan ke Content Studio untuk diolah ikut Brutti Soul.'); }
   const syncProducts = async () => { setSyncingProducts(true); try { const result = await syncNotionProducts(); setProductData(result.products?.length ? result.products : productData); toast(`${result.products?.length || 0} verified products synced from Notion.`) } catch (error) { toast(error.message) } finally { setSyncingProducts(false) } }
   const usePrompt = (item) => { setGenerator((form) => ({...form, title:item.title, type:item.type.includes('Facebook') ? 'Brand Awareness' : form.type, brief:item.description})); setPage('studio'); setOutput(''); window.scrollTo({top:0}); toast(`${item.title} prompt loaded into Content Studio.`) }
   const resetWorkspace = () => { setContent(initialContent); setPlans(initialPlans); setProductData(products); toast('Local demo data restored.') }

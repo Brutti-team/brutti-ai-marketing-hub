@@ -755,18 +755,6 @@ html[data-theme='dark'] .settings-list-icon {
   }
 }
 
-/* KOL cards: hover lift + soft shadow on devices with a real mouse (Michelle, 26 Nov 2026). */
-@media (hover: hover) and (pointer: fine) {
-  .kol-directory .kol-card { transition: transform .2s ease, box-shadow .2s ease; }
-  .kol-directory .kol-card:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 10px 24px rgba(0, 0, 0, .28); position: relative; z-index: 1; }
-}
-
-/* Product Library cards: hover lift + soft shadow on devices with a real mouse (Michelle, 26 Nov 2026). */
-@media (hover: hover) and (pointer: fine) {
-  .product-card { transition: transform .2s ease, box-shadow .2s ease; }
-  .product-card:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 10px 24px rgba(0, 0, 0, .28) !important; position: relative; z-index: 1; }
-}
-
 /* Product Library detail modal (Michelle, 26 Nov 2026) */
 .product-modal .modal-head {
   justify-content: center;
@@ -824,7 +812,6 @@ html[data-theme='dark'] .settings-list-icon {
 
 /* Product detail modal: category sits centered under the product name (Michelle, 3 Dec 2026). */
 
-
 /* Pencil edit button on Product, Campaign and KOL cards (right of the action row / title). */
 .card-actions-row {
   display: flex;
@@ -879,4 +866,114 @@ html[data-theme='dark'] .settings-list-icon {
   .product-card .product-card-body .card-actions-row .button.small {
     min-height: 40px;
   }
+}
+
+/* Add KOL form: compact on a phone, campaign form unchanged. No animation. */
+form.kol-add-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.kol-add-modal .modal-head {
+  position: relative;
+  justify-content: center;
+  margin-bottom: 8px;
+  text-align: center;
+}
+.kol-add-modal .modal-head > div { width: 100%; text-align: center; }
+.kol-add-modal .modal-head h2 { margin-top: 0; text-align: center; }
+.kol-add-modal .modal-head .icon-button { position: absolute; right: 0; top: 0; }
+.kol-add-modal .kol-add-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.kol-add-modal .kol-add-body > label,
+.kol-add-modal .kol-add-body > .two-fields,
+.kol-add-modal .kol-add-more > label,
+.kol-add-modal .kol-add-more > .two-fields {
+  margin-top: 8px;
+}
+.kol-add-modal .two-fields {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+}
+.kol-add-modal label {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 4px;
+  text-align: center;
+}
+.kol-add-modal .kol-add-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  width: 100%;
+  min-height: 1.25em;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: center;
+}
+.kol-add-modal .kol-add-label .brutti-platform-icon {
+  width: 1em;
+  height: 1em;
+  min-width: 1em;
+  margin-right: 0;
+  vertical-align: middle;
+  flex: 0 0 auto;
+}
+.kol-add-modal input,
+.kol-add-modal textarea {
+  padding: 8px 10px;
+  text-align: center;
+}
+.kol-add-modal input,
+.kol-add-modal select { min-height: 34px; }
+.kol-add-modal textarea { min-height: 52px; }
+.kol-add-more { margin-top: 8px; }
+.kol-add-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 34px;
+  margin-top: 4px;
+  padding: 0 2px;
+  border-top: 1px solid var(--line, #e3e0d8);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: inherit;
+  text-align: center;
+  list-style: none;
+}
+.kol-add-more > summary::-webkit-details-marker { display: none; }
+.kol-add-more > summary::after { content: "+"; font-weight: 700; }
+.kol-add-more[open] > summary::after { content: "−"; font-weight: 700; }
+.kol-add-modal .modal-actions {
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 10px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line, #e3e0d8);
+  background: var(--paper);
+}
+.kol-add-modal .modal-actions > div:empty { display: none; }
+.kol-add-modal .modal-actions .button { text-align: center; justify-content: center; }
+@media (max-width: 650px) {
+  form.kol-add-modal {
+    max-height: 94vh;
+    padding: 14px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .kol-add-modal .two-fields { grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
 }

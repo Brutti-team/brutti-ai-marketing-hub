@@ -100,6 +100,7 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
       const value = { ...remote, ...draft, id: canonicalId }
       // The review flag is derived from the queue each time; a copy saved in an old draft is stale.
       delete value.syncRecoveryNeeded
+      delete value.syncRecoveryJobId
       if (receipt?.type === 'upsert' && !unacknowledged && !job) {
         const rev = receipt.acknowledgedAt || exportedAt || ''
         value.imageUrl = receipt.galleryReplaced ? rawPhotoUrl(receipt.imageUrl, rev) : (rawPhotoUrl(receipt.imageUrl, rev) || value.imageUrl)
@@ -124,7 +125,7 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
       if (Object.hasOwn(draft, 'price') || recovering) rows.set(canonicalId, {
         ...rows.get(canonicalId),
         ...(Object.hasOwn(draft, 'price') ? { price: draft.price } : {}),
-        ...(recovering ? { syncRecoveryNeeded: true } : {}),
+        ...(recovering ? { syncRecoveryNeeded: true, ...(job?.galleryConflict && job.queueId ? { syncRecoveryJobId: job.queueId } : {}) } : {}),
       })
     } else if (!remote && receipt?.type === 'upsert') {
       // A successful save must stay visible even when the snapshot has not

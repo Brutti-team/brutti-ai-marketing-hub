@@ -1,7 +1,8 @@
 // Cloudflare Worker: trusted write path from the Brutti hub to brutti-hub-data.
 // GitHub token and workspace key stay in Worker secrets, never in the frontend.
 
-import { handlePlannerSync, handlePushConfig, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
+import { handlePlannerSync, handlePushConfig, handlePushMute, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
+import { handlePlannerGet, handlePlannerMerge } from './plannerStore.js'
 
 const ALLOWED_ORIGIN = 'https://brutti-team.github.io'
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -16,7 +17,7 @@ const DROP_LOCAL_KEYS = new Set([
 function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Brutti-Workspace-Key, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -26,7 +27,7 @@ function corsHeaders() {
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders() },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders() },
   })
 }
 
@@ -465,6 +466,45 @@ async function handleImage(env, body) {
   return { ok: true, id, files: uploaded }
 }
 
+// Upsert a KOL Sabah directory record into kol.json. Rate is part of the
+// existing public directory schema (not an internal product price), so it is
+// kept. Only the known KOL fields are written; any other key is ignored.
+const KOL_DIRECTORY_FIELDS = ['name', 'handle', 'niche', 'location', 'tiktok', 'instagram', 'facebook', 'youtube', 'followers', 'businessContact', 'source', 'notes', 'image', 'rate']
+
+async function handleSaveKol(env, body) {
+  const record = body.kol || body
+  const kol = {}
+  for (const field of KOL_DIRECTORY_FIELDS) kol[field] = String(record?.[field] ?? '').trim()
+  if (!kol.name) {
+    const error = new Error('KOL name is required.')
+    error.status = 400
+    throw error
+  }
+  if (/^(data:|blob:)/i.test(kol.image)) kol.image = ''
+  const filePath = env.KOLS_PATH || 'kol.json'
+  await withShaRetry(async () => {
+    const file = await getRepoFile(env, filePath)
+    const data = file.exists ? JSON.parse(file.text) : { count: 0, kols: [] }
+    const kols = Array.isArray(data.kols) ? data.kols : []
+    const key = kol.name.toLowerCase()
+    const index = kols.findIndex((item) => String(item?.name || '').trim().toLowerCase() === key)
+    if (index >= 0) {
+      const previous = kols[index]
+      const next = { ...previous, name: previous.name || kol.name }
+      for (const field of KOL_DIRECTORY_FIELDS) {
+        if (field === 'name') continue
+        if (kol[field] !== '') next[field] = kol[field]
+      }
+      kols[index] = next
+    } else kols.push(kol)
+    data.kols = kols
+    data.count = kols.length
+    data.exportedAt = new Date().toISOString()
+    await putRepoFile(env, filePath, textToBase64(`${JSON.stringify(data, null, 2)}\n`), `hub: kol ${kol.name}`, file.sha)
+  })
+  return { ok: true, name: kol.name }
+}
+
 async function handleSync(env, body) {
   const results = { products: [], deleted: [], photos: [] }
   for (const product of body.products || []) {
@@ -507,6 +547,13 @@ export default {
     const url = new URL(request.url)
     const path = url.pathname.replace(/\/+$/, '') || '/'
     try {
+      // Shared Calendar Planner: GET reads it, PUT (or POST) merges changes item by item.
+      if (path === '/v1/data/planner') {
+        if (!['GET', 'PUT', 'POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405)
+        await authorize(request, env)
+        if (request.method === 'GET') return json(await handlePlannerGet(env))
+        return json(await handlePlannerMerge(env, await request.json().catch(() => ({}))))
+      }
       if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
       await authorize(request, env)
       const body = await request.json().catch(() => ({}))
@@ -519,8 +566,10 @@ export default {
       if (path === '/v1/push/config') return json(await handlePushConfig(env))
       if (path === '/v1/push/subscribe') return json(await handlePushSubscribe(env, body))
       if (path === '/v1/push/unsubscribe') return json(await handlePushUnsubscribe(env, body))
+      if (path === '/v1/push/mute') return json(await handlePushMute(env, body))
       if (path === '/v1/push/test') return json(await handlePushTest(env))
       if (path === '/v1/planner/sync') return json(await handlePlannerSync(env, body))
+      if (path === '/v1/kol') return json(await handleSaveKol(env, body))
       return json({ error: 'Not found.' }, 404)
     } catch (error) {
       const status = error.status && error.status >= 400 ? error.status : 500
