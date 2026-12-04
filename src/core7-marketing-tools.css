@@ -819,8 +819,15 @@ form.kol-add-modal {
   overflow: hidden;
   padding-bottom: 12px;
 }
-.kol-add-modal .modal-head { margin-bottom: 8px; }
-.kol-add-modal .modal-head h2 { margin-top: 0; }
+.kol-add-modal .modal-head {
+  position: relative;
+  justify-content: center;
+  margin-bottom: 8px;
+  text-align: center;
+}
+.kol-add-modal .modal-head > div { width: 100%; text-align: center; }
+.kol-add-modal .modal-head h2 { margin-top: 0; text-align: center; }
+.kol-add-modal .modal-head .icon-button { position: absolute; right: 0; top: 0; }
 .kol-add-modal .kol-add-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -842,15 +849,20 @@ form.kol-add-modal {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  align-items: stretch;
   gap: 4px;
+  text-align: center;
 }
 .kol-add-modal .kol-add-label {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35em;
+  width: 100%;
   min-height: 1.25em;
   line-height: 1.25;
   white-space: nowrap;
+  text-align: center;
 }
 .kol-add-modal .kol-add-label .brutti-platform-icon {
   width: 1em;
@@ -863,6 +875,7 @@ form.kol-add-modal {
 .kol-add-modal input,
 .kol-add-modal textarea {
   padding: 8px 10px;
+  text-align: center;
 }
 .kol-add-modal input,
 .kol-add-modal select { min-height: 34px; }
@@ -871,7 +884,8 @@ form.kol-add-modal {
 .kol-add-more > summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 0.45em;
   min-height: 34px;
   margin-top: 4px;
   padding: 0 2px;
@@ -881,6 +895,7 @@ form.kol-add-modal {
   font-weight: 700;
   letter-spacing: 0.02em;
   color: inherit;
+  text-align: center;
   list-style: none;
 }
 .kol-add-more > summary::-webkit-details-marker { display: none; }
@@ -891,11 +906,14 @@ form.kol-add-modal {
   position: sticky;
   bottom: 0;
   z-index: 1;
+  justify-content: center;
   margin-top: 8px;
   padding: 10px 0 calc(4px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line, #e3e0d8);
   background: var(--paper);
 }
+.kol-add-modal .modal-actions > div:empty { display: none; }
+.kol-add-modal .modal-actions .button { text-align: center; justify-content: center; }
 @media (max-width: 650px) {
   form.kol-add-modal {
     max-height: 94vh;
