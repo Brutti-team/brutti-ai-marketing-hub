@@ -6,6 +6,7 @@ import { blankKol, loadLocalKols, mergeKols, saveLocalKol } from './lib/kolDirec
 import { filterKols, isHiddenKol, normalizeKol, sampleKolSabah } from './lib/kolSabah'
 import { PreferWebpImg } from './lib/PreferWebpImg.jsx'
 import { SearchField } from './SearchField.jsx'
+import { CardEditButton } from './CardEditButton.jsx'
 
 const PLATFORM_FIELDS = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']]
 
@@ -23,9 +24,13 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
   const [draft, setDraft] = useState(null)
+  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (adding) setDraft(blankKol())
+    if (adding) {
+      setEditing(false)
+      setDraft(blankKol())
+    }
   }, [adding])
   useEffect(() => {
     if (!workspaceActive && !USE_GITHUB_DATA) return undefined
@@ -39,7 +44,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
       .catch(() => { /* Apps Script action not deployed yet: keep bundled sample data. */ })
     return () => { cancelled = true }
   }, [workspaceActive])
-  const closeDraft = () => { setDraft(null); onCloseAdd?.() }
+  const closeDraft = () => { setDraft(null); setEditing(false); onCloseAdd?.() }
   const update = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }))
   const save = async (event) => {
     event.preventDefault()
@@ -76,7 +81,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
               <article key={`${kol.name}-${index}`} className="kol-card">
                 <header><strong>{kol.name}</strong></header>
                 <div className="kol-photo">{kol.image ? <PreferWebpImg src={kol.image} alt={kol.name} loading="lazy"/> : <span>{(kol.name.match(/[A-Za-z0-9]+/g) || ['?']).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>}</div>
-                <footer><button type="button" className="button secondary small" onClick={() => setSelected(kol)}>Details</button></footer>
+                <footer className="card-actions-row"><button type="button" className="button secondary small" onClick={() => setSelected(kol)}>Details</button><CardEditButton label={`Edit ${kol.name}`} onClick={() => { setEditing(true); setDraft({ ...blankKol(), ...kol }) }} /></footer>
               </article>
             )
           })}
@@ -96,8 +101,8 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
       ) : null}
       {draft ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDraft()}>
-          <form className="modal plan-modal kol-modal kol-add-modal" onSubmit={save} aria-label="Add KOL">
-            <div className="modal-head"><div><h2>Add KOL</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={closeDraft}>✕</button></div>
+          <form className="modal plan-modal kol-modal kol-add-modal" onSubmit={save} aria-label={editing ? "Edit KOL" : "Add KOL"}>
+            <div className="modal-head"><div><h2>{editing ? "Edit KOL" : "Add KOL"}</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={closeDraft}>✕</button></div>
             <div className="kol-add-body">
               <KolField label="KOL name"><input required value={draft.name} onChange={update('name')} placeholder="e.g. Name or @handle"/></KolField>
               <div className="two-fields"><KolField label="Handle"><input value={draft.handle} onChange={update('handle')} placeholder="e.g. @name"/></KolField><KolField label="Niche"><input value={draft.niche} onChange={update('niche')}/></KolField></div>
