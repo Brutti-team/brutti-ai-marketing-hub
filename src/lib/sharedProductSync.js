@@ -98,6 +98,8 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
     const overlay = !recovering && (!authoritative || job?.type === 'upsert' || unacknowledged || awaiting)
     if (overlay && job?.type !== 'delete') {
       const value = { ...remote, ...draft, id: canonicalId }
+      // The review flag is derived from the queue each time; a copy saved in an old draft is stale.
+      delete value.syncRecoveryNeeded
       if (receipt?.type === 'upsert' && !unacknowledged && !job) {
         const rev = receipt.acknowledgedAt || exportedAt || ''
         value.imageUrl = receipt.galleryReplaced ? rawPhotoUrl(receipt.imageUrl, rev) : (rawPhotoUrl(receipt.imageUrl, rev) || value.imageUrl)

@@ -10,7 +10,7 @@ import {
   selectLocalDraftsToMigrate,
   stripPriceFields,
 } from '../src/lib/localDraftMigration.js'
-import { galleryConflictMessage, findCatalogRow, pendingGalleryConflictError, shouldDropStaleGalleryJob } from '../src/lib/galleryConflict.js'
+import { galleryConflictMessage, findCatalogRow, isSupersededByReceipt, pendingGalleryConflictError, shouldDropStaleGalleryJob } from '../src/lib/galleryConflict.js'
 
 const shared = [
   { id: 'BR-001', name: 'Panel', imageUrl: 'images/products/BR-001.jpg' },
@@ -216,5 +216,11 @@ assert.equal(shouldDropStaleGalleryJob({
 }, catalogRow), false)
 assert.equal(shouldDropStaleGalleryJob({ id: 'BR-039', gallery: { cover: 'images/products/old.jpg', extras: [] } }, null), false)
 assert.equal(findCatalogRow([catalogRow], { id: 'reference-1', name: 'Tomodon' }).id, 'BR-039')
+
+const parkedRef = { type: 'upsert', id: 'reference-1', product: { id: 'reference-1', name: 'Custom Kiosk with Led light' }, queuedAt: 100, galleryConflict: true }
+assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 200 }]), true)
+assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 50 }]), false)
+assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-001', id: 'BR-001', name: 'Panel', type: 'upsert', acknowledgedAt: 200 }]), false)
+assert.equal(isSupersededByReceipt(parkedRef, [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'delete', acknowledgedAt: 200 }]), false)
 
 console.log('PASS: local draft migration selects unique drafts, strips price, skips catalog duplicates, and retries failures.')

@@ -43,6 +43,21 @@ export function shouldDropStaleGalleryJob(job, catalogRow) {
   return sameGallery(jobDesiredGallery(job), catalogRow)
 }
 
+// A parked photo edit is obsolete once the same product (same id or same
+// spelling-insensitive name) was saved successfully after that edit was queued.
+export function isSupersededByReceipt(job, receipts = []) {
+  if (!job || job.type === 'delete' || job.type === 'kol') return false
+  const localId = String(job.product?.id || job.id || '')
+  const name = nameKey(job.product?.name || job.name || '')
+  const queuedAt = Number(job.queuedAt) || 0
+  return (receipts || []).some((receipt) => {
+    if (!receipt || receipt.type !== 'upsert') return false
+    if (!(Number(receipt.acknowledgedAt) > queuedAt)) return false
+    if (localId && (String(receipt.localId) === localId || String(receipt.id) === localId)) return true
+    return Boolean(name) && nameKey(receipt.name) === name
+  })
+}
+
 export function conflictedJobNames(jobs = []) {
   return [...new Set((jobs || [])
     .filter((job) => job?.galleryConflict || job)
