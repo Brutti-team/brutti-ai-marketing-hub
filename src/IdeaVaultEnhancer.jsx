@@ -98,7 +98,7 @@ function ensureStyle() {
     .idea-vault-folder{margin-top:16px;border:1px solid var(--border,rgba(120,120,120,.2));border-radius:12px;background:rgba(127,127,127,.035)}
     .idea-vault-folder summary{display:flex;align-items:center;gap:9px;cursor:pointer;padding:13px 14px;font-weight:800;list-style:none}
     .idea-vault-folder summary::-webkit-details-marker{display:none}
-    .idea-vault-folder summary::before{content:'▸';font-size:.9rem;transition:transform .16s ease}
+    .idea-vault-folder summary::before{content:'▸';font-size:.9rem}
     .idea-vault-folder[open] summary::before{transform:rotate(90deg)}
     .idea-vault-folder-content{padding:0 14px 14px}
     .idea-vault-head h2{margin:4px 0 5px;font-size:1.15rem}.idea-vault-head p{margin:0;max-width:720px;opacity:.72}
@@ -111,7 +111,7 @@ function ensureStyle() {
     .idea-vault-count{font-size:.82rem;opacity:.66}.idea-vault-list{display:grid;gap:10px}
     .idea-vault-card{border:1px solid var(--border,rgba(120,120,120,.2));border-radius:14px;padding:0;background:rgba(127,127,127,.035)}
     .idea-vault-card-top{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;cursor:pointer;list-style:none;padding:14px}
-    .idea-vault-card-top::-webkit-details-marker{display:none}.idea-vault-card-top::before{content:'▸';margin-top:2px;transition:transform .16s ease}.idea-vault-card[open] .idea-vault-card-top::before{transform:rotate(90deg)}
+    .idea-vault-card-top::-webkit-details-marker{display:none}.idea-vault-card-top::before{content:'▸';margin-top:2px}.idea-vault-card[open] .idea-vault-card-top::before{transform:rotate(90deg)}
     .idea-vault-card h3{margin:0;font-size:1rem}.idea-vault-card p{margin:0 14px 8px;white-space:pre-wrap;opacity:.8}
     .idea-vault-meta{display:flex;gap:7px;flex-wrap:wrap;font-size:.75rem;opacity:.7}.idea-vault-pill{padding:3px 7px;border-radius:999px;background:rgba(127,127,127,.11)}
     .idea-vault-card-actions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 14px 14px}.idea-vault-empty{padding:18px;text-align:center;border:1px dashed var(--border,rgba(120,120,120,.25));border-radius:12px;opacity:.7}
@@ -146,7 +146,7 @@ async function useIdeaInStudio(idea) {
   if (productExists) setReactValue(productSelect, idea.product)
 
   setReactValue(findLabelControl(page, 'Verified facts / direction', 'textarea'), idea.notes)
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  window.scrollTo(0, 0)
 }
 
 function createField(labelText, control, wide = false) {
@@ -287,7 +287,7 @@ function mountVault(page) {
     const focusId = window.sessionStorage.getItem(FOCUS_KEY)
     if (focusId) {
       window.sessionStorage.removeItem(FOCUS_KEY)
-      window.setTimeout(() => list.querySelector(`[data-idea-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+      window.setTimeout(() => list.querySelector(`[data-idea-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center' }), 60)
     }
   }
 

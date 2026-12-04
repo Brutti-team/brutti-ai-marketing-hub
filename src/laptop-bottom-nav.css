@@ -12,7 +12,6 @@
   .sidebar {
     width: 278px;
     transform: translateX(-103%);
-    transition: transform .22s ease;
     padding-bottom: max(20px, env(safe-area-inset-bottom));
   }
   .sidebar.open { transform: translateX(0); }
