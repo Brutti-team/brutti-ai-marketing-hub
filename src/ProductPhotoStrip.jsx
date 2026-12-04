@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ProductImageGallery from './ProductImageGallery'
 import { gallerySourcesForProduct, useGalleryUrls } from './lib/productGallery'
 import { MAX_GALLERY_IMAGES } from './lib/productImageStore'
 import {
   asFileInputEvent,
   dataTransferHasFiles,
+  fileSignature,
   filesFromClipboard,
   filesFromDataTransfer,
   isLeavingDropTarget,
   isTypingTarget,
+  uniqueAcceptedFiles,
 } from './lib/imagePickerFiles'
 
 const DROP_HINT = 'Drag, paste (Ctrl+V) or choose a photo'
@@ -37,12 +39,33 @@ export default function ProductPhotoStrip({
   const count = (primarySrc ? 1 : 0) + sharedSources.length + extras.length
   const atMax = count >= MAX_GALLERY_IMAGES
   const rootRef = useRef(null)
+  const inputRef = useRef(null)
+  const addingRef = useRef(false)
+  const ignoreChangeUntilRef = useRef(0)
+  const signaturesRef = useRef(new Set())
   const [dragOver, setDragOver] = useState(false)
+  const [info, setInfo] = useState('')
 
-  const deliverFiles = (files) => {
-    if (disabled || busy || !onAddFiles || !files.length) return
-    onAddFiles(asFileInputEvent(files))
-  }
+  useEffect(() => {
+    if (count === 0) signaturesRef.current = new Set()
+  }, [count])
+
+  useEffect(() => {
+    if (!busy) addingRef.current = false
+  }, [busy])
+
+  const deliverFiles = useCallback((files) => {
+    if (disabled || busy || addingRef.current || !onAddFiles) return
+    const { files: unique, skipped } = uniqueAcceptedFiles(files, accept, signaturesRef.current)
+    if (!unique.length) {
+      if (skipped) setInfo(skipped === 1 ? 'Photo already added.' : 'Those photos are already added.')
+      return
+    }
+    unique.forEach((file) => signaturesRef.current.add(fileSignature(file)))
+    addingRef.current = true
+    setInfo(skipped ? (skipped === 1 ? 'Skipped a photo that was already added.' : `Skipped ${skipped} photos that were already added.`) : '')
+    onAddFiles(asFileInputEvent(unique))
+  }, [accept, busy, disabled, onAddFiles])
 
   const onDragEnter = (event) => {
     if (disabled || busy || !dataTransferHasFiles(event.dataTransfer)) return
@@ -54,6 +77,7 @@ export default function ProductPhotoStrip({
     if (disabled || busy) return
     if (!dataTransferHasFiles(event.dataTransfer) && !dragOver) return
     event.preventDefault()
+    event.stopPropagation()
     event.dataTransfer.dropEffect = 'copy'
   }
 
@@ -68,8 +92,24 @@ export default function ProductPhotoStrip({
     event.preventDefault()
     event.stopPropagation()
     setDragOver(false)
+    ignoreChangeUntilRef.current = Date.now() + 800
+    if (inputRef.current) inputRef.current.value = ''
     if (disabled || busy) return
-    deliverFiles(filesFromDataTransfer(event.dataTransfer, accept))
+    deliverFiles(filesFromDataTransfer(event.dataTransfer, accept, signaturesRef.current))
+  }
+
+  const onFileChange = (event) => {
+    const files = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (Date.now() < ignoreChangeUntilRef.current) return
+    deliverFiles(files)
+  }
+
+  const openPicker = (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (disabled || busy) return
+    inputRef.current?.click()
   }
 
   useEffect(() => {
@@ -88,10 +128,10 @@ export default function ProductPhotoStrip({
     const onPaste = (event) => {
       if (disabled || busy || !onAddFiles) return
       if (isTypingTarget(event.target)) return
-      const files = filesFromClipboard(event.clipboardData, accept)
+      const files = filesFromClipboard(event.clipboardData, accept, signaturesRef.current)
       if (!files.length) return
       event.preventDefault()
-      onAddFiles(asFileInputEvent(files))
+      deliverFiles(files)
     }
     document.addEventListener('dragover', onDocDragOver)
     document.addEventListener('drop', onDocDrop)
@@ -103,7 +143,7 @@ export default function ProductPhotoStrip({
       document.removeEventListener('paste', onPaste)
       window.removeEventListener('dragend', resetDrag)
     }
-  }, [accept, busy, disabled, onAddFiles])
+  }, [accept, busy, deliverFiles, disabled, onAddFiles])
 
   return (
     <div
@@ -128,12 +168,21 @@ export default function ProductPhotoStrip({
           </div>
         ))}
         {!atMax ? (
-          <label className="photo-strip-add">
+          <button type="button" className="photo-strip-add" disabled={disabled || busy} onClick={openPicker} aria-label={count ? 'Add photos' : 'Add photo'}>
             <span>+</span>
             {count ? 'Add photos' : 'Add photo'}
-            <input className="photo-strip-file" type="file" accept={accept} multiple disabled={disabled || busy} onChange={onAddFiles} />
-          </label>
+          </button>
         ) : null}
+        <input
+          ref={inputRef}
+          className="photo-strip-file"
+          type="file"
+          accept={accept}
+          multiple
+          disabled={disabled || busy}
+          tabIndex={-1}
+          onChange={onFileChange}
+        />
       </div>
       <p className="photo-strip-hint">
         {busy ? 'Shrinking image…' : (
@@ -144,6 +193,7 @@ export default function ProductPhotoStrip({
           </>
         )}
       </p>
+      {info ? <p className="photo-strip-info">{info}</p> : null}
       {error ? <p className="photo-strip-error">{error}</p> : null}
     </div>
   )
