@@ -48,13 +48,22 @@ export function stripPriceFields(product) {
   return out
 }
 
-export function prepareLocalDraftForUpload(draft, { now = Date.now(), revision } = {}) {
+export function catalogGallery(row) {
+  return { cover: row?.imageUrl || '', extras: [...(row?.extraImageUrls || [])] }
+}
+
+export function prepareLocalDraftForUpload(draft, { now = Date.now(), revision, catalogRow } = {}) {
   const syncDraftRevision = draft?.syncDraftRevision || revision || (globalThis.crypto?.randomUUID?.() || `migrate-${now}`)
+  // New local drafts use an empty base. If this save may attach to an existing
+  // catalog row, the base must be that row's gallery, never the draft's own photos.
+  const syncBaseGallery = catalogRow
+    ? catalogGallery(catalogRow)
+    : { cover: '', extras: [] }
   return {
     ...draft,
     syncDraftRevision,
     syncProtected: true,
-    syncBaseGallery: draft?.syncBaseGallery || { cover: draft?.imageUrl || '', extras: draft?.extraImageUrls || [] },
+    syncBaseGallery,
   }
 }
 
@@ -141,6 +150,13 @@ export function selectLocalDraftsToMigrate({
   return { migrate, skip }
 }
 
+export function recordSkippedMigrationDuplicate(storage, id, { at = Date.now() } = {}) {
+  if (!id) return readMigrationHistory(storage)
+  const nextHistory = recordMigration(readMigrationHistory(storage), id, 'skipped-duplicate', { at })
+  if (storage) writeMigrationHistory(storage, nextHistory)
+  return nextHistory
+}
+
 export async function migrateLocalOnlyProducts({
   configured,
   products = [],
@@ -154,10 +170,20 @@ export async function migrateLocalOnlyProducts({
   canonicalName = nameKey,
   queueSave,
   rememberDraft,
+  loadShared,
 } = {}) {
   if (!configured) return { attempted: 0, queued: 0, skipped: 0, failed: 0, skippedReasons: {} }
+  let sharedRows = shared || []
+  if (loadShared) {
+    try {
+      const fresh = await loadShared()
+      if (Array.isArray(fresh) && fresh.length) sharedRows = fresh
+    } catch {
+      // Keep the snapshot already in memory if a live refresh fails.
+    }
+  }
   let nextHistory = { ...(history || (storage ? readMigrationHistory(storage) : {})) }
-  const selected = selectLocalDraftsToMigrate({ products, shared, pending, receipts, history: nextHistory, now, retryAfter, canonicalName })
+  const selected = selectLocalDraftsToMigrate({ products, shared: sharedRows, pending, receipts, history: nextHistory, now, retryAfter, canonicalName })
   for (const item of selected.skip) {
     if (item.reason === 'skipped-duplicate' || item.reason === 'uploaded') {
       nextHistory = recordMigration(nextHistory, item.product.id, item.reason, { at: now })
@@ -165,8 +191,15 @@ export async function migrateLocalOnlyProducts({
   }
   let queued = 0
   let failed = 0
+  let skipped = selected.skip.length
   for (const product of selected.migrate) {
-    const prepared = prepareLocalDraftForUpload(product, { now })
+    const match = findCatalogDuplicate(product, sharedRows, { canonicalName })
+    if (match) {
+      nextHistory = recordMigration(nextHistory, product.id, 'skipped-duplicate', { at: now })
+      skipped += 1
+      continue
+    }
+    const prepared = prepareLocalDraftForUpload(product, { now, catalogRow: null })
     try {
       if (rememberDraft) await rememberDraft(prepared)
       if (!queueSave) throw new Error('GitHub save path is missing.')
@@ -182,11 +215,12 @@ export async function migrateLocalOnlyProducts({
   if (storage) writeMigrationHistory(storage, nextHistory)
   const skippedReasons = {}
   for (const item of selected.skip) skippedReasons[item.reason] = (skippedReasons[item.reason] || 0) + 1
+  if (skipped > selected.skip.length) skippedReasons['skipped-duplicate'] = (skippedReasons['skipped-duplicate'] || 0) + (skipped - selected.skip.length)
   return {
     attempted: selected.migrate.length,
     queued,
     failed,
-    skipped: selected.skip.length,
+    skipped,
     skippedReasons,
     history: nextHistory,
   }

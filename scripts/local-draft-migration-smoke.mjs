@@ -6,9 +6,11 @@ import {
   photoKeys,
   prepareLocalDraftForUpload,
   recordMigration,
+  recordSkippedMigrationDuplicate,
   selectLocalDraftsToMigrate,
   stripPriceFields,
 } from '../src/lib/localDraftMigration.js'
+import { galleryConflictMessage, findCatalogRow, pendingGalleryConflictError, shouldDropStaleGalleryJob } from '../src/lib/galleryConflict.js'
 
 const shared = [
   { id: 'BR-001', name: 'Panel', imageUrl: 'images/products/BR-001.jpg' },
@@ -162,5 +164,57 @@ assert.equal(alreadyShared.skip[0].reason, 'uploaded')
 
 const history = recordMigration({}, 'reference-legacy', 'uploaded', { at: now })
 assert.equal(history['reference-legacy'].status, 'uploaded')
+
+
+const withPhotos = prepareLocalDraftForUpload({ id: 'reference-x', name: 'Unique', imageUrl: 'images/draft.jpg', extraImageUrls: ['images/draft-2.jpg'] })
+assert.deepEqual(withPhotos.syncBaseGallery, { cover: '', extras: [] })
+const againstCatalog = prepareLocalDraftForUpload(
+  { id: 'reference-x', name: 'Panel', imageUrl: 'images/draft.jpg', extraImageUrls: ['images/draft-2.jpg'] },
+  { catalogRow: { id: 'BR-001', name: 'Panel', imageUrl: 'images/products/BR-001.jpg', extraImageUrls: ['images/products/BR-001-2.jpg'] } },
+)
+assert.deepEqual(againstCatalog.syncBaseGallery, { cover: 'images/products/BR-001.jpg', extras: ['images/products/BR-001-2.jpg'] })
+assert.notEqual(againstCatalog.syncBaseGallery.cover, 'images/draft.jpg')
+
+const staleStorage = {
+  data: {},
+  getItem(key) { return this.data[key] || null },
+  setItem(key, value) { this.data[key] = value },
+}
+const lateShared = []
+const refreshed = await migrateLocalOnlyProducts({
+  configured: true,
+  products: [{ id: 'reference-camp', name: 'Camping Table', localOnly: true, imageUrl: 'images/draft-camp.jpg', price: 'RM 10' }],
+  shared,
+  storage: staleStorage,
+  now: now + 120_000,
+  loadShared: async () => [...shared, { id: 'BR-278', name: 'Camping Table', imageUrl: 'images/products/BR-278.jpg' }],
+  queueSave: async (product) => { lateShared.push(product); return { queued: true } },
+})
+assert.equal(refreshed.queued, 0)
+assert.equal(refreshed.skipped, 1)
+assert.equal(lateShared.length, 0)
+assert.equal(JSON.parse(staleStorage.data['brutti-local-draft-migration-v1'])['reference-camp'].status, 'skipped-duplicate')
+
+const marked = recordSkippedMigrationDuplicate(staleStorage, 'reference-dup', { at: now })
+assert.equal(marked['reference-dup'].status, 'skipped-duplicate')
+
+assert.match(galleryConflictMessage([{ product: { name: 'Tomodon' } }]), /on Tomodon/)
+assert.match(galleryConflictMessage([{ name: 'Slim Kiosk' }, { name: 'Tomodon' }]), /on Slim Kiosk, Tomodon/)
+assert.equal(galleryConflictMessage([]), 'A gallery changed. Open the latest product and save again to resolve the old photo edit.')
+assert.match(pendingGalleryConflictError([{ product: { name: 'Tomodon' }, galleryConflict: true }]).message, /1 pending\. A gallery changed on Tomodon/)
+
+const catalogRow = { id: 'BR-039', name: 'Tomodon', imageUrl: 'images/products/BR-039.jpg', extraImageUrls: ['images/products/BR-039-2.jpg'] }
+assert.equal(shouldDropStaleGalleryJob({
+  id: 'BR-039',
+  name: 'Tomodon',
+  gallery: { cover: 'https://brutti-team.github.io/brutti-hub-data/images/products/BR-039.jpg', extras: ['images/products/BR-039-2.jpg'] },
+}, catalogRow), true)
+assert.equal(shouldDropStaleGalleryJob({
+  id: 'BR-039',
+  name: 'Tomodon',
+  gallery: { cover: 'images/products/old.jpg', extras: [] },
+}, catalogRow), false)
+assert.equal(shouldDropStaleGalleryJob({ id: 'BR-039', gallery: { cover: 'images/products/old.jpg', extras: [] } }, null), false)
+assert.equal(findCatalogRow([catalogRow], { id: 'reference-1', name: 'Tomodon' }).id, 'BR-039')
 
 console.log('PASS: local draft migration selects unique drafts, strips price, skips catalog duplicates, and retries failures.')

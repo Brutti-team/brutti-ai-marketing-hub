@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, QUEUE_KEY } from '../src/lib/githubAutosave.js'
+import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, QUEUE_KEY } from '../src/lib/githubAutosave.js'
 import worker from '../worker/github-save/src/index.js'
 import { createIndexedDBFixture } from './github-idb-fixture.mjs'
 import { updateGithubQueue, updateProductDraft } from '../src/lib/githubSaveStorage.js'
@@ -184,12 +184,15 @@ assert.deepEqual(readProduct().extraImageUrls, [])
 await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'stale-gallery', galleryChanged:true, syncBaseGallery:{cover:coverPath,extras:[]}, imageUrl:coverPath, extraImageUrls:[extraPath] }, { flush:false })
 await queueGithubProductSave({ id:'BR-132',name:'Independent product',syncProtected:true,syncDraftRevision:'independent' }, { flush:false })
 const partial = await flushGithubSaveQueue()
-assert.equal(partial.ok,false)
+assert.equal(partial.ok,true)
+assert.equal(partial.needsReview,true)
 assert.equal(partial.flushed,1)
 assert.equal(partial.remaining,1)
+assert.match(partial.error.message, /A gallery changed on Panel/)
 assert.equal(readProduct().imageUrl,'')
 assert.equal((await updateGithubQueue())[0].galleryConflict,true)
 assert.equal((await flushGithubSaveQueue()).remaining,1)
+assert.notEqual(getGithubSyncStatus().phase, 'error')
 // A newly reviewed edit replaces the stale queue item safely.
 await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'reviewed', galleryChanged:true, syncBaseGallery:{cover:'',extras:[]}, imageUrl:'', extraImageUrls:[], imageDataUrl:dataUrl }, { flush:false })
 assert.equal((await flushGithubSaveQueue()).flushed,1)
@@ -228,3 +231,99 @@ globalThis.fetch = async (_url, options) => {
 assert.equal((await reloaded.flushGithubSaveQueue()).flushed, 1)
 assert.equal((await updateGithubQueue()).length, 0)
 console.log('PASS: legacy migration, quota failure safety, private drafts, binary photo queue and reload.')
+
+
+quotaFull = false
+const catalogProducts = [
+  { id: 'BR-039', name: 'Tomodon', imageUrl: 'images/products/BR-039.jpg', extraImageUrls: ['images/products/BR-039-2.jpg'] },
+  { id: 'BR-101', name: 'Slim Kiosk', imageUrl: 'images/products/BR-101.jpg', extraImageUrls: [] },
+]
+function conflictResponse() {
+  return new Response(JSON.stringify({ error: 'Gallery changed since this edit.', code: 'GALLERY_CONFLICT' }), { status: 409 })
+}
+function stubFetch({ catalog = catalogProducts, worker } = {}) {
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes('products.json')) return new Response(JSON.stringify({ products: catalog }), { status: 200 })
+    if (worker) return worker(url, options)
+    return conflictResponse()
+  }
+}
+
+await updateGithubQueue(() => [])
+stubFetch({ catalog: catalogProducts })
+await queueGithubProductSave({
+  id: 'BR-039',
+  name: 'Tomodon',
+  imageUrl: 'images/products/BR-039.jpg',
+  extraImageUrls: ['images/products/BR-039-2.jpg'],
+  syncProtected: true,
+  syncBaseGallery: { cover: 'images/products/old.jpg', extras: [] },
+  galleryChanged: true,
+  price: 'private',
+}, { flush: false })
+let conflictResult = await flushGithubSaveQueue()
+assert.equal(conflictResult.ok, true)
+assert.equal(conflictResult.needsReview, undefined)
+assert.equal(conflictResult.flushed ?? 0, 0)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal(getGithubSyncStatus().phase !== 'error', true)
+
+await updateGithubQueue(() => [])
+stubFetch({
+  catalog: [{ id: 'BR-101', name: 'Slim Kiosk', imageUrl: 'images/products/BR-101-new.jpg', extraImageUrls: [] }],
+})
+await queueGithubProductSave({
+  id: 'BR-101',
+  name: 'Slim Kiosk',
+  imageUrl: 'images/products/BR-101-old.jpg',
+  extraImageUrls: [],
+  syncProtected: true,
+  syncBaseGallery: { cover: 'images/products/BR-101.jpg', extras: [] },
+  galleryChanged: true,
+}, { flush: false })
+conflictResult = await flushGithubSaveQueue()
+assert.equal(conflictResult.ok, true)
+assert.equal(conflictResult.needsReview, true)
+assert.equal(githubSaveQueueLength(), 1)
+assert.match(conflictResult.error.message, /1 pending\. A gallery changed on Slim Kiosk/)
+assert.equal(getGithubSyncStatus().phase, 'saved')
+assert.notEqual(getGithubSyncStatus().phase, 'error')
+const toasts = []
+notifyGithubSaveResult((message) => toasts.push(message), conflictResult)
+assert.match(toasts[0], /A gallery changed on Slim Kiosk/)
+const parked = await updateGithubQueue()
+assert.equal(parked[0].galleryConflict, true)
+assert.equal(parked[0].protectedUpdate, true)
+
+// Retry drops the parked user edit once the catalog already has those photos.
+stubFetch({
+  catalog: [{ id: 'BR-101', name: 'Slim Kiosk', imageUrl: 'images/products/BR-101-old.jpg', extraImageUrls: [] }],
+})
+conflictResult = await flushGithubSaveQueue()
+assert.equal(conflictResult.ok, true)
+assert.equal(conflictResult.needsReview, undefined)
+assert.equal(githubSaveQueueLength(), 0)
+assert.notEqual(getGithubSyncStatus().phase, 'error')
+
+// A migration duplicate 409 is dropped even when the photos still differ.
+await updateGithubQueue(() => [])
+storage.delete('brutti-local-draft-migration-v1')
+stubFetch({
+  catalog: [{ id: 'BR-090', name: 'Custom Kiosk with Frame', imageUrl: 'images/products/BR-090.jpg', extraImageUrls: [] }],
+})
+await queueGithubProductSave({
+  id: 'reference-frame',
+  name: 'Custom Kiosk with Frame',
+  imageUrl: 'images/products/draft-frame.jpg',
+  extraImageUrls: [],
+  syncProtected: true,
+  syncBaseGallery: { cover: '', extras: [] },
+  galleryChanged: true,
+}, { flush: false, migration: true })
+conflictResult = await flushGithubSaveQueue()
+assert.equal(conflictResult.ok, true)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal(JSON.parse(storage.get('brutti-local-draft-migration-v1') || '{}')['reference-frame'].status, 'skipped-duplicate')
+assert.notEqual(getGithubSyncStatus().phase, 'error')
+
+console.log('PASS: gallery conflicts name the product, drop stale or migration jobs, and keep real photo edits for review.')

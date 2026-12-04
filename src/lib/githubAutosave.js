@@ -3,6 +3,8 @@
 import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
+import { fetchFreshCatalogProducts, findCatalogRow, galleryConflictMessage, pendingGalleryConflictError, shouldDropStaleGalleryJob } from './galleryConflict.js'
+import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
 
 export { USE_GITHUB_AUTOSAVE }
 
@@ -238,7 +240,8 @@ export function flushGithubSaveQueue() {
       const result = typeof navigator !== 'undefined' && navigator.locks
         ? await navigator.locks.request('brutti-github-save-drain', drainGithubSaveQueue)
         : await drainGithubSaveQueue()
-      if (result.ok && result.flushed) publishSync('saved', '', Date.now())
+      if (result.ok && result.flushed && !result.needsReview) publishSync('saved', '', Date.now())
+      else if (result.ok && result.needsReview) publishSync(result.flushed || syncState.lastSaved ? 'saved' : 'idle', '', result.flushed ? Date.now() : syncState.lastSaved)
       else if (!result.ok) publishSync('error', result.error?.message || 'Sync failed.')
       else publishSync(syncState.lastSaved ? 'saved' : 'idle')
       return result
@@ -250,12 +253,78 @@ export function flushGithubSaveQueue() {
   return flushing
 }
 
+function jobLocalId(job) {
+  return String(job?.product?.id || job?.id || '')
+}
+
+function recordDroppedMigrationJob(job) {
+  const id = jobLocalId(job)
+  if (!id || typeof window === 'undefined') return
+  try { recordSkippedMigrationDuplicate(window.localStorage, id) } catch { /* history is best-effort */ }
+}
+
+async function loadCatalogForConflict() {
+  try {
+    return await fetchFreshCatalogProducts()
+  } catch {
+    return null
+  }
+}
+
+async function dropQueueJobs(queue, dropIds) {
+  if (!dropIds.size) return queue
+  const dropped = queue.filter((job) => dropIds.has(job.queueId))
+  const next = await readQueue((current) => current.filter((item) => !dropIds.has(item.queueId)))
+  for (const job of dropped) {
+    if (job.migration) recordDroppedMigrationJob(job)
+  }
+  try { window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT)) } catch { /* no browser event */ }
+  return next
+}
+
+// Retry must actually resolve parked conflicts: drop them when the catalog
+// already has the desired photos, drop migration duplicates, and leave a real
+// user photo edit queued for "Older edit needs review".
+async function resolveParkedGalleryJobs(queue) {
+  const parked = queue.filter((job) => job.galleryConflict)
+  if (!parked.length) return queue
+  const catalog = await loadCatalogForConflict()
+  const dropIds = new Set()
+  for (const job of parked) {
+    if (job.migration) {
+      dropIds.add(job.queueId)
+      continue
+    }
+    if (catalog && shouldDropStaleGalleryJob(job, findCatalogRow(catalog, job))) dropIds.add(job.queueId)
+  }
+  return dropQueueJobs(queue, dropIds)
+}
+
+async function resolveFreshGalleryConflict(job) {
+  if (job.migration) return 'drop-migration'
+  const catalog = await loadCatalogForConflict()
+  if (catalog && shouldDropStaleGalleryJob(job, findCatalogRow(catalog, job))) return 'drop-stale'
+  return 'review'
+}
+
+function reviewResult(queue, flushed) {
+  const reviewJobs = queue.filter((job) => job.galleryConflict)
+  return {
+    ok: true,
+    remaining: queue.length,
+    flushed,
+    needsReview: true,
+    reviewJobs,
+    error: pendingGalleryConflictError(reviewJobs, { flushed }),
+  }
+}
+
 async function drainGithubSaveQueue() {
   let flushed = 0
   const attempted = new Set()
   const failures = []
   try {
-    let queue = await readQueue()
+    let queue = await resolveParkedGalleryJobs(await readQueue())
     while (queue.length) {
       const job = queue.find(item => !attempted.has(item.queueId) && !item.galleryConflict)
       if (!job) break
@@ -263,7 +332,7 @@ async function drainGithubSaveQueue() {
       try {
         const photos = await unpackQueuePhotos(job.photos || [])
         let result
-        const localId = String(job.product?.id || job.id || '')
+        const localId = jobLocalId(job)
         const previousReceipt = job.type === 'kol' ? null : (await updateProductDraft(PRODUCT_RECEIPTS_KEY, [])).find(row => row.localId === localId)
         const targetId = previousReceipt?.id || localId
         if (job.type === 'delete') {
@@ -295,30 +364,36 @@ async function drainGithubSaveQueue() {
         flushed += 1
       } catch (error) {
         failures.push({ name: job.product?.name || job.name || job.id || 'Edit', error })
-        // An obsolete gallery must be reopened before retry. Keep its draft and
-        // binary data intact; an explicit new Save replaces the old queue item.
-        if (error.galleryConflict) queue = await readQueue(current => current.map(item => item.queueId === job.queueId ? { ...item, galleryConflict: true } : item))
-        else queue = await readQueue()
+        if (error.galleryConflict) {
+          const resolution = await resolveFreshGalleryConflict(job)
+          if (resolution === 'drop-migration' || resolution === 'drop-stale') {
+            queue = await dropQueueJobs(queue, new Set([job.queueId]))
+          } else {
+            queue = await readQueue(current => current.map(item => item.queueId === job.queueId ? { ...item, galleryConflict: true } : item))
+          }
+        } else {
+          queue = await readQueue()
+        }
         if (error.stopQueue || (typeof navigator !== 'undefined' && navigator.onLine === false)) break
       }
     }
-    if (queue.length) {
-      const conflict = queue.some(job => job.galleryConflict)
-      const message = conflict
-        ? 'A gallery changed. Open the latest product and save again to resolve the old photo edit.'
-        : (failures[0]?.error?.message || 'Changes remain queued.')
-      const error = failures.length === 1 && !conflict && !flushed
+    const reviewJobs = queue.filter((job) => job.galleryConflict)
+    const blocked = queue.filter((job) => !job.galleryConflict)
+    if (blocked.length) {
+      const message = failures[0]?.error?.message || 'Changes remain queued.'
+      const error = failures.length === 1 && !flushed
         ? failures[0].error
         : new Error(`${flushed ? flushed + ' synced. ' : ''}${queue.length} pending. ${message}`)
       return { ok: false, remaining: queue.length, error, flushed }
     }
+    if (reviewJobs.length) return reviewResult(queue, flushed)
     return { ok: true, remaining: 0, flushed }
   } catch (error) {
     return { ok: false, remaining: githubSaveQueueLength(), error, flushed }
   }
 }
 
-export function queueGithubProductSave(product, { flush = true } = {}) {
+export function queueGithubProductSave(product, { flush = true, migration = false } = {}) {
   const job = { type: 'upsert', product: stripSensitiveFields(product), id: product?.id, draftRevision: product?.syncDraftRevision || '' }
   if (product?.syncProtected) {
     job.protectedUpdate = true
@@ -328,6 +403,7 @@ export function queueGithubProductSave(product, { flush = true } = {}) {
   if (product?.galleryChanged) {
     job.gallery = { cover: String(product.imageUrl || ''), extras: [...(product.extraImageUrls || [])] }
   }
+  if (migration || product?.localDraftMigration) job.migration = true
   return scheduleEnqueue(entityKey(job), async () => enqueue({ ...job, photos: job.protectedUpdate && !job.gallery ? [] : await collectProductPhotos(product) }), flush)
 }
 
@@ -384,6 +460,10 @@ export function notifyGithubSaveResult(toast, result, { waitingText, savedText, 
   if (!toast) return result
   if (result?.skipped) {
     if (result.remaining) toast(result.offline ? 'Saved on this device — waiting for internet' : 'Waiting to sync — set up GitHub save')
+    return result
+  }
+  if (result?.needsReview) {
+    toast(result.error?.message || galleryConflictMessage(result.reviewJobs || []))
     return result
   }
   if (result?.ok) toast(savedText || 'Saved to GitHub')
