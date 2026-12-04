@@ -555,6 +555,8 @@ export const TEMPLATES = [
   ['Last sync: {1}', 'Penyelarasan terakhir: {1}', 'Sync terakhir: {1}'],
   ['{1} reactions', '{1} reaksi'],
   ['Hello, {1}.', 'Helo, {1}.'],
+  ['+{1} more', '+{1} lagi'],
+  ['Show {1} more notes', 'Tunjuk {1} nota lagi'],
 ]
 
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
