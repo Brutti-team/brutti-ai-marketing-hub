@@ -296,8 +296,13 @@ async function savePhotos(env, kind, id, photos = [], versioned = false) {
   return urls
 }
 
+const UNSAFE_GALLERY_URL = /^(data:|blob:|javascript:)/i
+
 function normalizeGalleryUrl(url) {
-  return String(url || '').trim().replace(/^https:\/\/brutti-team\.github\.io\/brutti-hub-data\//, '')
+  const value = String(url || '').trim()
+  if (UNSAFE_GALLERY_URL.test(value)) return value
+  // Pages and raw links point at the same repo file; store the plain path without ?rev=/?v=.
+  return value.replace(/^https:\/\/(?:brutti-team\.github\.io\/brutti-hub-data|raw\.githubusercontent\.com\/Brutti-team\/brutti-hub-data\/main)\//i, '').replace(/^(images\/[^?#]*)[?#].*$/, '$1')
 }
 
 function galleryState(row = {}) {
@@ -319,11 +324,12 @@ function exactGallery(body) {
   if (!gallery || typeof gallery.cover !== 'string' || !Array.isArray(gallery.extras) || gallery.extras.length > 5 || gallery.extras.some(url => typeof url !== 'string')) {
     throw Object.assign(new Error('A complete product gallery is required.'), { status: 400 })
   }
+  // Keep existing public links only. Binary uploads are carried in photos, so a
+  // leftover data:/blob:/javascript: entry is dropped instead of failing the save.
+  const safe = (url) => !UNSAFE_GALLERY_URL.test(url)
   const cover = normalizeGalleryUrl(gallery.cover)
-  const extras = gallery.extras.map(normalizeGalleryUrl).filter(Boolean)
-  // Keep existing public links only. Binary uploads are carried in photos.
-  if ([cover, ...extras].some(url => /^(data:|blob:|javascript:)/i.test(url))) throw Object.assign(new Error('Invalid gallery URL.'), { status: 400 })
-  return { cover, extras }
+  const extras = gallery.extras.map(normalizeGalleryUrl).filter(Boolean).filter(safe)
+  return { cover: safe(cover) ? cover : '', extras }
 }
 
 function applyExactGallery(row, gallery, uploads = []) {
