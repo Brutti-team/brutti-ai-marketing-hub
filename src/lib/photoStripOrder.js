@@ -40,8 +40,11 @@ function coverIsDataUrl(value) {
  * remaining local blobs stay in extraImageIds (the existing save path).
  */
 export function planGalleryReorder(items, current = {}) {
-  const imageDataUrl = String(current.imageDataUrl || '')
-  const existingImageUrl = String(current.existingImageUrl || current.imageUrl || '')
+  // A cover that was kept on this device after an earlier save sits in
+  // existingImageUrl as a data: link. It is still a local photo, never a public URL.
+  const rawExisting = String(current.existingImageUrl || current.imageUrl || '')
+  const imageDataUrl = String(current.imageDataUrl || '') || (coverIsDataUrl(rawExisting) ? rawExisting : '')
+  const existingImageUrl = coverIsDataUrl(rawExisting) ? '' : rawExisting
   const currentName = current.imageName || ''
   const extras = Array.isArray(current.extraImageIds) ? current.extraImageIds : []
   const extraById = new Map(extras.map((entry) => [entry.id, entry]))
@@ -68,7 +71,7 @@ export function planGalleryReorder(items, current = {}) {
 
   if (isPrimaryId(first?.id)) {
     if (coverIsData) imageDataUrlOut = imageDataUrl
-    else existingImageUrlOut = existingImageUrl || first.src || ''
+    else existingImageUrlOut = existingImageUrl || (coverIsDataUrl(first.src) ? '' : first.src || '')
   } else if (isRemoteId(first?.id)) {
     existingImageUrlOut = first.src || ''
     imageNameOut = first.name || ''
@@ -85,7 +88,7 @@ export function planGalleryReorder(items, current = {}) {
     if (!item) return
     if (isPrimaryId(item.id)) {
       if (coverIsData && imageDataUrl) extraImageIds.push({ id: DEMOTE_COVER_ID, name: currentName })
-      else if (existingImageUrl || item.src) extraImageUrls.push(existingImageUrl || item.src)
+      else if (existingImageUrl || (item.src && !coverIsDataUrl(item.src))) extraImageUrls.push(existingImageUrl || item.src)
       return
     }
     if (isRemoteId(item.id)) {

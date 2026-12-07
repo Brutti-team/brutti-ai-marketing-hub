@@ -3,6 +3,7 @@
 import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
+import { prepareGalleryPayload } from './galleryPayload.js'
 import { fetchFreshCatalogProducts, findCatalogRow, isAutoArchivedGalleryJob, isOrphanedParkedJob, isSupersededByReceipt, jobHasPhotoPayload, rebaseGalleryJob, shouldDropStaleGalleryJob, shouldRebaseGalleryJob } from './galleryConflict.js'
 import { productIsDeleteLocked } from './sharedProductSync.js'
 import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
@@ -493,12 +494,15 @@ async function drainGithubSaveQueuePass() {
               : (job.baseDraftRevision && previousReceipt?.draftRevision === job.baseDraftRevision
                 ? { cover: previousReceipt.imageUrl || '', extras: previousReceipt.extraImageUrls || [] }
                 : job.baseGallery)
+            // Leftover data:/blob: entries (and old ?rev= links) are cleaned here, so a stuck edit heals on this sync.
+            const prepared = prepareGalleryPayload({ gallery: job.gallery || null, baseGallery, photos })
             result = await postToWorker('/v1/product/update', {
-              product, photos, editId: job.queueId, ...(job.gallery ? { gallery: job.gallery, baseGallery } : {}),
+              product, photos: prepared.photos, editId: job.queueId, ...(job.gallery ? { gallery: prepared.gallery, baseGallery: prepared.baseGallery } : {}),
             })
             if (result.protectedUpdate !== true || (job.gallery && result.galleryReplaced !== true)) throw new Error('Product update was not acknowledged. The change is still queued.')
           } else if (job.gallery) {
-            result = await postToWorker('/v1/product/gallery', { product, photos, gallery: job.gallery })
+            const prepared = prepareGalleryPayload({ gallery: job.gallery, photos })
+            result = await postToWorker('/v1/product/gallery', { product, photos: prepared.photos, gallery: prepared.gallery })
             if (result.galleryReplaced !== true) throw new Error('Gallery update was not acknowledged. The change is still queued.')
           } else result = await postToWorker('/v1/product', { product, photos })
         }
