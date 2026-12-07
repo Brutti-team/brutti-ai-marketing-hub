@@ -406,6 +406,8 @@ html[data-theme='dark'] .search-clear:hover { color: #fff; background: rgba(255,
 .product-toolbar { margin-bottom: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
 .product-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; }
 .product-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); box-shadow: 0 2px 9px rgba(20,42,32,.03); }
+/* Skip layout and paint of cards far off screen (the library lists ~190 at once). */
+.product-grid > .product-card { content-visibility: auto; contain-intrinsic-size: auto 300px; }
 .product-visual { height: 180px; position: relative; display: grid; place-items: center; overflow: hidden; background: linear-gradient(145deg,#e2ddd3,#c9c0b2); }
 .visual-1 { background: linear-gradient(145deg,#d6ddd6,#acb9ad); }
 .visual-2 { background: linear-gradient(145deg,#eadfd6,#cdb39f); }
