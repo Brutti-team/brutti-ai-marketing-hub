@@ -200,7 +200,7 @@ assert.equal(marked['reference-dup'].status, 'skipped-duplicate')
 
 assert.match(galleryConflictMessage([{ product: { name: 'Tomodon' } }]), /on Tomodon/)
 assert.match(galleryConflictMessage([{ name: 'Slim Kiosk' }, { name: 'Tomodon' }]), /on Slim Kiosk, Tomodon/)
-assert.equal(galleryConflictMessage([]), 'A gallery changed. Open the latest product and save again to resolve the old photo edit.')
+assert.equal(galleryConflictMessage([]), 'A gallery changed. The old photo edit was set aside on this device.')
 assert.match(pendingGalleryConflictError([{ product: { name: 'Tomodon' }, galleryConflict: true }]).message, /1 pending\. A gallery changed on Tomodon/)
 
 const catalogRow = { id: 'BR-039', name: 'Tomodon', imageUrl: 'images/products/BR-039.jpg', extraImageUrls: ['images/products/BR-039-2.jpg'] }
