@@ -415,7 +415,8 @@ function GithubSyncControl({ onSetup, toast }) {
     try {
       const result = await sendAllEditsToGithub()
       const current = getGithubSyncStatus()
-      if (result.needsReview) toast(result.error?.message || current.error || 'Open the latest product and save again.')
+      if (result.archivedParked && !result.flushed) toast('Old photo edit set aside on this device.')
+      else if (result.needsReview) toast(result.error?.message || current.error || 'Old photo edit set aside on this device.')
       else if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
       else {
         window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
@@ -423,25 +424,12 @@ function GithubSyncControl({ onSetup, toast }) {
       }
     } catch (error) { toast(error.message || 'Sync failed.') }
   }
-  const discardOld = async () => {
-    try {
-      const { discarded } = await discardParkedGalleryJobs()
-      toast(discarded ? 'Old photo edits set aside on this device. Nothing was changed on GitHub.' : 'No old photo edits waiting.')
-    } catch (error) { toast(error.message || 'Could not set aside the old edits.') }
-  }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
-    <>
-      <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
-        <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
-        <span className="github-sync-label" aria-live="polite">{label}</span>
-      </button>
-      {status.parked > 0 && !syncing ? (
-        <button type="button" className="github-topbar-sync github-discard-old" data-sync-state="waiting" onClick={discardOld} title="Set aside old photo edits on this device. GitHub is not changed; the edits stay recoverable.">
-          <span className="github-sync-label">Buang edit lama</span>
-        </button>
-      ) : null}
-    </>
+    <button type="button" className="github-topbar-sync" data-sync-state={visualState} disabled={syncing} onClick={syncNow} title={detail} aria-label={`GitHub sync: ${label}. ${detail}`}>
+      <span className="github-sync-symbol"><Icon name={saved ? 'check' : 'sync'} size={16}/></span>
+      <span className="github-sync-label" aria-live="polite">{label}</span>
+    </button>
   )
 }
 

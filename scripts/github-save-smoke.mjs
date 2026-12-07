@@ -180,20 +180,20 @@ assert.equal(readProduct().dimensions, '')
 assert.equal(readProduct().notes, '')
 assert.equal(readProduct().imageUrl, '')
 assert.deepEqual(readProduct().extraImageUrls, [])
-// A stale pending photo change is held for review, but other saves go through.
+// A stale pending photo change is archived locally, but other saves go through.
 await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'stale-gallery', galleryChanged:true, syncBaseGallery:{cover:coverPath,extras:[]}, imageUrl:coverPath, extraImageUrls:[extraPath] }, { flush:false })
 await queueGithubProductSave({ id:'BR-132',name:'Independent product',syncProtected:true,syncDraftRevision:'independent' }, { flush:false })
 const partial = await flushGithubSaveQueue()
 assert.equal(partial.ok,true)
-assert.equal(partial.needsReview,true)
+assert.equal(partial.needsReview,undefined)
 assert.equal(partial.flushed,1)
-assert.equal(partial.remaining,1)
-assert.match(partial.error.message, /A gallery changed on Panel/)
+assert.equal(partial.remaining,0)
+assert.ok(partial.archivedParked >= 1)
 assert.equal(readProduct().imageUrl,'')
-assert.equal((await updateGithubQueue())[0].galleryConflict,true)
-assert.equal((await flushGithubSaveQueue()).remaining,1)
+assert.equal(githubSaveQueueLength(),0)
 assert.notEqual(getGithubSyncStatus().phase, 'error')
-// A newly reviewed edit replaces the stale queue item safely.
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'auto-archived-gallery-conflict')
+// A later intended edit can still be saved after the old conflict was set aside.
 await queueGithubProductSave({ ...protectedBase, syncDraftRevision:'reviewed', galleryChanged:true, syncBaseGallery:{cover:'',extras:[]}, imageUrl:'', extraImageUrls:[], imageDataUrl:dataUrl }, { flush:false })
 assert.equal((await flushGithubSaveQueue()).flushed,1)
 assert.ok(readProduct().imageUrl)
@@ -283,19 +283,22 @@ await queueGithubProductSave({
 }, { flush: false })
 conflictResult = await flushGithubSaveQueue()
 assert.equal(conflictResult.ok, true)
-assert.equal(conflictResult.needsReview, true)
-assert.equal(githubSaveQueueLength(), 1)
-assert.match(conflictResult.error.message, /1 pending\. A gallery changed on Slim Kiosk/)
-assert.equal(getGithubSyncStatus().phase, 'saved')
+assert.equal(conflictResult.needsReview, undefined)
+assert.equal(githubSaveQueueLength(), 0)
+assert.ok(conflictResult.archivedParked >= 1)
+assert.equal(getGithubSyncStatus().parked, 0)
 assert.notEqual(getGithubSyncStatus().phase, 'error')
 const toasts = []
 notifyGithubSaveResult((message) => toasts.push(message), conflictResult)
-assert.match(toasts[0], /A gallery changed on Slim Kiosk/)
-const parked = await updateGithubQueue()
-assert.equal(parked[0].galleryConflict, true)
-assert.equal(parked[0].protectedUpdate, true)
+assert.equal(toasts[0], 'Old photo edit set aside on this device.')
+assert.doesNotMatch(toasts[0], /Open the latest product|save again/)
+const archivedSlim = await updateProductDraft(DROPPED_JOBS_KEY, [])
+assert.equal(archivedSlim.at(-1).reason, 'auto-archived-gallery-conflict')
+assert.equal(archivedSlim.at(-1).job.product.name, 'Slim Kiosk')
+assert.equal(archivedSlim.at(-1).job.protectedUpdate, true)
 
-// Retry drops the parked user edit once the catalog already has those photos.
+// If the catalog already has those photos, a retry still drops the job as stale
+// (or finds nothing left after the auto-archive above).
 stubFetch({
   catalog: [{ id: 'BR-101', name: 'Slim Kiosk', imageUrl: 'images/products/BR-101-old.jpg', extraImageUrls: [] }],
 })
@@ -326,7 +329,7 @@ assert.equal(githubSaveQueueLength(), 0)
 assert.equal(JSON.parse(storage.get('brutti-local-draft-migration-v1') || '{}')['reference-frame'].status, 'skipped-duplicate')
 assert.notEqual(getGithubSyncStatus().phase, 'error')
 
-console.log('PASS: gallery conflicts name the product, drop stale or migration jobs, and keep real photo edits for review.')
+console.log('PASS: gallery conflicts auto-archive parked photo edits, drop stale or migration jobs, and never overwrite GitHub.')
 
 
 // A parked photo edit stored under an older local id must clear once the same
@@ -342,10 +345,25 @@ const staleJob = {
 await updateGithubQueue(() => [staleJob])
 // Older receipt (before the stale edit) must not drop it.
 await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 500 }])
+// An older receipt must not classify this as superseded, but the parked job
+// is still auto-archived so Pending cannot stay stuck. GitHub is not written.
+const workerWrites = []
+const catalogFetch = globalThis.fetch
+globalThis.fetch = async (url, options) => {
+  if (String(url).includes('products.json')) return catalogFetch(url, options)
+  workerWrites.push(String(url))
+  return catalogFetch(url, options)
+}
 let kept = await flushGithubSaveQueue()
-assert.equal(kept.needsReview, true)
-assert.equal(githubSaveQueueLength(), 1)
-// A newer successful save of the same product supersedes it, with a recoverable archive.
+assert.equal(kept.needsReview, undefined)
+assert.equal(githubSaveQueueLength(), 0)
+assert.ok(kept.archivedParked >= 1)
+assert.equal(workerWrites.length, 0)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'auto-archived-gallery-conflict')
+globalThis.fetch = catalogFetch
+// A newer successful save of the same product still supersedes a parked job,
+// with a recoverable archive, when the job is still in the queue at flush time.
+await updateGithubQueue(() => [staleJob])
 await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'BR-285', id: 'BR-285', name: 'Custom Kiosk with LED light', type: 'upsert', acknowledgedAt: 5000 }])
 const cleared = await flushGithubSaveQueue()
 assert.equal(cleared.ok, true)
@@ -360,8 +378,10 @@ await updateGithubQueue(() => [staleJob])
 await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'BR-001', id: 'BR-001', name: 'Other Panel', type: 'upsert', acknowledgedAt: 5000 }])
 stubFetch({ catalog: [{ id: 'BR-285', name: 'Custom Kiosk with LED light', imageUrl: 'images/products/BR-285-new.jpg', extraImageUrls: [] }] })
 kept = await flushGithubSaveQueue()
-assert.equal(kept.needsReview, true)
-assert.equal(githubSaveQueueLength(), 1)
+assert.equal(kept.needsReview, undefined)
+assert.equal(githubSaveQueueLength(), 0)
+assert.ok(kept.archivedParked >= 1)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'auto-archived-gallery-conflict')
 await updateGithubQueue(() => [])
 console.log('PASS: a stuck photo edit under an old local id clears after a newer save of the same product, and is archived.')
 
@@ -379,11 +399,14 @@ let orphanResult = await flushGithubSaveQueue()
 assert.equal(orphanResult.needsReview, undefined)
 assert.equal(githubSaveQueueLength(), 0)
 assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'product-renamed-or-removed')
-// If the catalog is unavailable, nothing is guessed: the job stays.
+// If the catalog is unavailable, orphan/stale guesses are skipped, but the
+// parked conflict is still auto-archived so Pending cannot stay stuck.
 stubFetch({ catalog: null })
 await updateGithubQueue(() => [renamedJob])
 orphanResult = await flushGithubSaveQueue()
-assert.equal(githubSaveQueueLength(), 1)
+assert.equal(githubSaveQueueLength(), 0)
+assert.ok(orphanResult.archivedParked >= 1)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'auto-archived-gallery-conflict')
 // A receipt that maps the old local id to the renamed row supersedes it, even though the name differs.
 await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [
   { localId: 'reference-222', id: 'BR-127', name: 'Ice Cream Kiosk', type: 'upsert', acknowledgedAt: 500 },
@@ -392,8 +415,21 @@ await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [
 stubFetch({ catalog: [{ id: 'BR-127', name: 'Ice Cream Frame', imageUrl: 'images/products/BR-127-a.jpg', extraImageUrls: [] }] })
 orphanResult = await flushGithubSaveQueue()
 assert.equal(githubSaveQueueLength(), 0)
-// One tap discards parked jobs only, never a waiting normal job, and never calls GitHub.
+// Auto-archive (and the leftover discard helper) drops parked jobs only,
+// never a waiting normal job, and never calls GitHub for the parked edit.
 const normalJob = { type: 'upsert', id: 'BR-001', product: { id: 'BR-001', name: 'Panel' }, photos: [], queuedAt: 1, queueId: 'normal-job' }
+const writeCalls = []
+stubFetch({
+  catalog: [
+    { id: 'reference-222', name: 'Ice Cream Kiosk', imageUrl: 'images/products/ice-new.jpg', extraImageUrls: [] },
+    { id: 'BR-001', name: 'Panel', imageUrl: '', extraImageUrls: [] },
+  ],
+  worker: async (url) => {
+    writeCalls.push(String(url))
+    return new Response(JSON.stringify({ ok: true, id: 'BR-001', protectedUpdate: true }), { status: 200 })
+  },
+})
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [])
 await updateGithubQueue(() => [renamedJob, normalJob])
 assert.deepEqual(await discardParkedGalleryJobs({ queueIds: ['nope'] }), { discarded: 0 })
 assert.deepEqual(await discardParkedGalleryJobs(), { discarded: 1 })
@@ -401,5 +437,15 @@ assert.equal(githubSaveQueueLength(), 1)
 assert.equal((await updateGithubQueue()).at(0).queueId, 'normal-job')
 assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'discarded-by-user')
 assert.equal(getGithubSyncStatus().parked, 0)
+// Flushing a parked job beside a valid job archives the parked one automatically
+// and still sends the valid save.
+await updateGithubQueue(() => [renamedJob, normalJob])
+const mixed = await flushGithubSaveQueue()
+assert.equal(mixed.ok, true)
+assert.ok(mixed.archivedParked >= 1)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal(writeCalls.some((url) => url.includes('/v1/product')), true)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'auto-archived-gallery-conflict')
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).job.queueId, 'renamed-ref-job')
 await updateGithubQueue(() => [])
-console.log('PASS: renamed or removed products self-clear parked jobs, and one tap sets old edits aside without touching GitHub.')
+console.log('PASS: renamed or removed products self-clear parked jobs, and parked conflicts auto-archive without touching GitHub.')

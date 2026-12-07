@@ -91,12 +91,12 @@ export function conflictedJobNames(jobs = []) {
 export function galleryConflictMessage(jobs = []) {
   const names = conflictedJobNames(Array.isArray(jobs) ? jobs : [jobs])
   if (names.length === 1) {
-    return `A gallery changed on ${names[0]}. Open the latest product and save again to resolve the old photo edit.`
+    return `A gallery changed on ${names[0]}. The old photo edit was set aside on this device.`
   }
   if (names.length > 1) {
-    return `A gallery changed on ${names.join(', ')}. Open the latest product and save again to resolve the old photo edit.`
+    return `A gallery changed on ${names.join(', ')}. The old photo edits were set aside on this device.`
   }
-  return 'A gallery changed. Open the latest product and save again to resolve the old photo edit.'
+  return 'A gallery changed. The old photo edit was set aside on this device.'
 }
 
 export function pendingGalleryConflictError(jobs = [], { flushed = 0 } = {}) {
