@@ -3,7 +3,7 @@
 import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
-import { fetchFreshCatalogProducts, findCatalogRow, isOrphanedParkedJob, isSupersededByReceipt, shouldDropStaleGalleryJob } from './galleryConflict.js'
+import { fetchFreshCatalogProducts, findCatalogRow, isAutoArchivedGalleryJob, isOrphanedParkedJob, isSupersededByReceipt, jobHasPhotoPayload, rebaseGalleryJob, shouldDropStaleGalleryJob, shouldRebaseGalleryJob } from './galleryConflict.js'
 import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
 
 export { USE_GITHUB_AUTOSAVE }
@@ -235,11 +235,12 @@ export function flushGithubSaveQueue() {
     try {
       const queue = await readQueue()
       if (!isGithubAutosaveActive()) return { ok: false, remaining: queue.length, skipped: true }
-      if (!queue.length) return { ok: true, remaining: 0, empty: true }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         publishSync('waiting')
         return { ok: false, remaining: queue.length, skipped: true, offline: true }
       }
+      // An empty queue still drains so #309 auto-archived photo saves can be
+      // restored and retried once. If nothing is restorable, drain returns empty.
       publishSync('syncing')
       // The Web Locks API prevents two open Hub tabs from draining the same jobs.
       const result = typeof navigator !== 'undefined' && navigator.locks
@@ -299,9 +300,11 @@ async function dropQueueJobs(queue, dropIds, reason = 'stale-gallery') {
 // Retry must actually resolve parked conflicts: drop them when a newer save of
 // the same product already reached GitHub, when the catalog already has the
 // desired photos, when they are migration duplicates, or when the product was
-// renamed or removed. Any parked gallery-conflict job still left is archived
-// locally (brutti-github-dropped-jobs-v1) so Pending cannot stay stuck. The
-// live GitHub gallery is never overwritten. Valid (non-conflict) jobs stay queued.
+// renamed or removed. URL-only leftovers that still disagree with GitHub are
+// archived locally so Pending cannot stay stuck. Jobs with unsaved photo
+// bytes (or photos for a still-empty GitHub gallery) are rebased onto the
+// latest gallery and retried. The live GitHub gallery is never overwritten
+// by a stale URL-only edit. Valid (non-conflict) jobs stay queued.
 async function resolveParkedGalleryJobs(queue) {
   const parked = queue.filter((job) => job.galleryConflict)
   if (!parked.length) return queue
@@ -320,8 +323,64 @@ async function resolveParkedGalleryJobs(queue) {
   let next = await dropQueueJobs(queue, superseded, 'superseded-by-newer-save')
   next = await dropQueueJobs(next, orphaned, 'product-renamed-or-removed')
   next = await dropQueueJobs(next, dropIds)
-  const leftover = new Set(next.filter((job) => job.galleryConflict).map((job) => job.queueId))
-  return dropQueueJobs(next, leftover, 'auto-archived-gallery-conflict')
+  const leftover = next.filter((job) => job.galleryConflict)
+  const archiveIds = new Set()
+  const rebaseIds = new Set()
+  for (const job of leftover) {
+    const row = catalog ? findCatalogRow(catalog, job) : null
+    if (shouldRebaseGalleryJob(job, row, { catalogAvailable: Boolean(catalog) })) rebaseIds.add(job.queueId)
+    else if (!jobHasPhotoPayload(job)) archiveIds.add(job.queueId)
+  }
+  next = await dropQueueJobs(next, archiveIds, 'auto-archived-gallery-conflict')
+  if (!rebaseIds.size) return next
+  return readQueue((current) => current.map((item) => {
+    if (!rebaseIds.has(item.queueId)) return item
+    return rebaseGalleryJob(item, catalog ? findCatalogRow(catalog, item) : null)
+  }))
+}
+
+// One-time restore of photo saves that PR #309 auto-archived on load. Only
+// unsaved photo bytes, or photos for a still-empty GitHub gallery, come back.
+// URL-only stale conflicts stay in brutti-github-dropped-jobs-v1.
+async function restoreArchivedUnsavedGalleryJobs(queue) {
+  const dropped = await updateProductDraft(DROPPED_JOBS_KEY, []).catch(() => [])
+  const candidates = (dropped || []).filter(isAutoArchivedGalleryJob)
+  if (!candidates.length) return { queue, restored: 0 }
+  const catalog = await loadCatalogForConflict()
+  if (!catalog) return { queue, restored: 0 }
+  const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, []).catch(() => [])
+  const seen = new Set((queue || []).map((job) => entityKey(job)))
+  const restore = []
+  const keep = []
+  for (const row of dropped) {
+    const job = row?.job
+    if (!isAutoArchivedGalleryJob(row)) {
+      keep.push(row)
+      continue
+    }
+    const catalogRow = findCatalogRow(catalog, job)
+    if (isSupersededByReceipt(job, receipts, catalogRow) || isOrphanedParkedJob(job, catalog, receipts) || shouldDropStaleGalleryJob(job, catalogRow)) {
+      keep.push(row)
+      continue
+    }
+    if (!shouldRebaseGalleryJob(job, catalogRow, { catalogAvailable: true })) {
+      keep.push(row)
+      continue
+    }
+    if (seen.has(entityKey(job))) {
+      keep.push(row)
+      continue
+    }
+    seen.add(entityKey(job))
+    restore.push(rebaseGalleryJob({ ...job, galleryConflict: false }, catalogRow))
+  }
+  if (!restore.length) return { queue, restored: 0 }
+  await updateProductDraft(DROPPED_JOBS_KEY, [], () => keep)
+  const next = await readQueue((current) => {
+    const have = new Set(current.map((job) => entityKey(job)))
+    return [...current, ...restore.filter((job) => !have.has(entityKey(job)))]
+  })
+  return { queue: next, restored: restore.length }
 }
 
 // One tap from the user: set aside old parked photo edits without writing to
@@ -341,7 +400,9 @@ export async function discardParkedGalleryJobs({ queueIds = null, reason = 'disc
 async function resolveFreshGalleryConflict(job) {
   if (job.migration) return 'drop-migration'
   const catalog = await loadCatalogForConflict()
-  if (catalog && shouldDropStaleGalleryJob(job, findCatalogRow(catalog, job))) return 'drop-stale'
+  const row = catalog ? findCatalogRow(catalog, job) : null
+  if (catalog && shouldDropStaleGalleryJob(job, row)) return 'drop-stale'
+  if (shouldRebaseGalleryJob(job, row, { catalogAvailable: Boolean(catalog) })) return 'rebase'
   return 'review'
 }
 
@@ -350,7 +411,9 @@ async function drainGithubSaveQueue() {
   const attempted = new Set()
   const failures = []
   try {
-    const started = await readQueue()
+    const startedQueue = await readQueue()
+    const { queue: started, restored } = await restoreArchivedUnsavedGalleryJobs(startedQueue)
+    if (!started.length) return { ok: true, remaining: 0, flushed: 0, empty: true, restored }
     const initialParked = started.filter((job) => job.galleryConflict).length
     let queue = await resolveParkedGalleryJobs(started)
     while (queue.length) {
@@ -370,9 +433,13 @@ async function drainGithubSaveQueue() {
         } else {
           const product = { ...stripSensitiveFields(job.product || {}), id: targetId }
           if (job.protectedUpdate) {
-            const baseGallery = job.baseDraftRevision && previousReceipt?.draftRevision === job.baseDraftRevision
-              ? { cover: previousReceipt.imageUrl || '', extras: previousReceipt.extraImageUrls || [] }
-              : job.baseGallery
+            // After a rebase, always use the fresh catalog gallery as the base.
+            // A matching receipt revision would otherwise reuse a stale baseline and 409 again.
+            const baseGallery = job.rebaseCount
+              ? job.baseGallery
+              : (job.baseDraftRevision && previousReceipt?.draftRevision === job.baseDraftRevision
+                ? { cover: previousReceipt.imageUrl || '', extras: previousReceipt.extraImageUrls || [] }
+                : job.baseGallery)
             result = await postToWorker('/v1/product/update', {
               product, photos, editId: job.queueId, ...(job.gallery ? { gallery: job.gallery, baseGallery } : {}),
             })
@@ -396,6 +463,11 @@ async function drainGithubSaveQueue() {
           const resolution = await resolveFreshGalleryConflict(job)
           if (resolution === 'drop-migration' || resolution === 'drop-stale') {
             queue = await dropQueueJobs(queue, new Set([job.queueId]))
+          } else if (resolution === 'rebase') {
+            const catalog = await loadCatalogForConflict()
+            const row = catalog ? findCatalogRow(catalog, job) : null
+            queue = await readQueue((current) => current.map((item) => item.queueId === job.queueId ? rebaseGalleryJob(item, row) : item))
+            attempted.delete(job.queueId)
           } else {
             queue = await readQueue(current => current.map(item => item.queueId === job.queueId ? { ...item, galleryConflict: true } : item))
           }
@@ -406,7 +478,7 @@ async function drainGithubSaveQueue() {
       }
     }
     // A save that just succeeded may have superseded an older parked edit.
-    // Any remaining parked gallery conflicts are archived locally, not retried.
+    // Unsaved photo jobs are rebased onto the latest gallery; URL-only leftovers are archived.
     const parkedBefore = queue.filter((job) => job.galleryConflict).length
     queue = await resolveParkedGalleryJobs(queue)
     const archivedParked = initialParked + parkedBefore
@@ -417,9 +489,12 @@ async function drainGithubSaveQueue() {
       const error = stillFailed.length === 1 && !flushed
         ? stillFailed[0].error
         : new Error(`${flushed ? flushed + ' synced. ' : ''}${queue.length} pending. ${message}`)
-      return { ok: false, remaining: queue.length, error, flushed, archivedParked }
+      return { ok: false, remaining: queue.length, error, flushed, archivedParked, restored }
     }
-    return { ok: true, remaining: 0, flushed, archivedParked }
+    if (queue.length) {
+      return { ok: false, remaining: queue.length, flushed, archivedParked, restored, error: new Error('Photo save is still queued. It will retry on the next sync.') }
+    }
+    return { ok: true, remaining: 0, flushed, archivedParked, restored }
   } catch (error) {
     return { ok: false, remaining: githubSaveQueueLength(), error, flushed }
   }
