@@ -2,7 +2,7 @@
 // Cloudflare Worker (phone push). Pure functions only: no window, no storage.
 // Michelle (4 Dec 2026): remind at each task's own time; a task with no time
 // reminds at 08:00 that day; no evening-before reminder. Timezone Asia/Kuching.
-import { parsePlanObjective } from './plannerNote.js'
+import { parsePlanObjective, normalizePlanItemType } from './plannerNote.js'
 
 export const DEFAULT_REMINDER_TIME = '08:00'
 export const REMINDER_TZ = 'Asia/Kuching'
@@ -11,7 +11,6 @@ export const MAX_SNAPSHOT_PLANS = 500
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 const HM = /^([01]\d|2[0-3]):([0-5]\d)$/
-const KINDS = ['Event', 'Posting', 'Task']
 
 const cleanText = (value, max) => Array.from(String(value ?? ''), (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? ' ' : ch)).join('').trim().slice(0, max)
 
@@ -22,8 +21,8 @@ export function snapshotPlan(plan) {
   if (!title) return null
   const parsed = parsePlanObjective(plan.objective)
   const time = HM.test(String(plan.time || '')) ? plan.time : (HM.test(parsed.time) ? parsed.time : '')
-  const kindRaw = KINDS.includes(plan.noteKind) ? plan.noteKind : parsed.kind
-  return { id: cleanText(plan.id, 80), title, date: plan.date, time, kind: KINDS.includes(kindRaw) ? kindRaw : '' }
+  const kind = normalizePlanItemType(plan.noteKind) || normalizePlanItemType(parsed.kind) || normalizePlanItemType(plan.status) || ''
+  return { id: cleanText(plan.id, 80), title, date: plan.date, time, kind }
 }
 
 export function buildPlannerSnapshot(plans, { tz = REMINDER_TZ, tzOffsetMinutes = REMINDER_TZ_OFFSET_MINUTES } = {}) {

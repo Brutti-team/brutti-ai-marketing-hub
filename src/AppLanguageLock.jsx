@@ -407,6 +407,8 @@ const PAIRS = [
   ['Event', 'Acara'],
   ['Posting', 'Posting'],
   ['Task', 'Tugas'],
+  ['Content', 'Kandungan'],
+  ['Reminder', 'Peringatan'],
   ['Choose type', 'Pilih jenis'],
   ['Notes', 'Nota'],
   ['More options', 'Lebih banyak pilihan'],

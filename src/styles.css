@@ -186,6 +186,14 @@ h1, h2, h3,
 .status-pill.scheduled { color: #5b6389; background: #eef0f8; border-color: #dfe2f0; }
 .status-pill.blocked, .status-pill.rejected, .status-pill.not-connected { color: #96504a; background: #f9ecea; border-color: #ecd3d0; }
 .status-pill.ai-generated, .status-pill.reference-count, .status-pill.verified-name { color: #666f48; background: #f1f3e8; border-color: #e2e6d2; }
+.status-pill.task { color: #8a5a16; background: #fbf3ea; border-color: #eed9bb; }
+.status-pill.content { color: #7a2e86; background: #fdf0ff; border-color: #efd0f4; }
+.status-pill.event { color: #1f6b3d; background: #ecfdf3; border-color: #c9ecd6; }
+.status-pill.reminder { color: #2b5aa0; background: #eef4ff; border-color: #cfdcf8; }
+html[data-theme='dark'] .status-pill.task { color: #f3d2a0; background: #3a2c1a; border-color: #5a4330; }
+html[data-theme='dark'] .status-pill.content { color: #f0c4f6; background: #3a203e; border-color: #5a3460; }
+html[data-theme='dark'] .status-pill.event { color: #b6ebc6; background: #1c3a28; border-color: #2e5a3e; }
+html[data-theme='dark'] .status-pill.reminder { color: #c5d8fb; background: #1d2b46; border-color: #334872; }
 .focus-panel { display: flex; flex-direction: column; }
 .recommendation-list { margin-top: 13px; }
 .recommendation-list button { border: 0; background: transparent; cursor: pointer; }

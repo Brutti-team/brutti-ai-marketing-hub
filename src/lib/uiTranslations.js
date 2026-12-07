@@ -445,6 +445,7 @@ export const EXTRA_PAIRS = [
   ['Event', 'Acara'],
   ['Posting', 'Posting'],
   ['Task', 'Tugas'],
+  ['Reminder', 'Peringatan'],
   ['Choose type', 'Pilih jenis'],
   ['Showing', 'Memaparkan', 'Ditunjukkan'],
   ['Load more', 'Muat lagi', 'Muat lagi'],
