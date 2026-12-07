@@ -4,6 +4,7 @@ import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 import { fetchFreshCatalogProducts, findCatalogRow, isAutoArchivedGalleryJob, isOrphanedParkedJob, isSupersededByReceipt, jobHasPhotoPayload, rebaseGalleryJob, shouldDropStaleGalleryJob, shouldRebaseGalleryJob } from './galleryConflict.js'
+import { productIsDeleteLocked } from './sharedProductSync.js'
 import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
 
 export { USE_GITHUB_AUTOSAVE }
@@ -193,12 +194,14 @@ function scheduleEnqueue(key, task, flush) {
   }, (error) => queueError(error, key))
 }
 
-async function postToWorker(path, body) {
+async function postToWorker(path, body, { retries = 2 } = {}) {
   const { url, key } = readGithubSaveSettings()
   if (!url || !key) throw new Error('GitHub save is not set up yet.')
+  const photoCount = body.photos?.length || 0
+  let lastError
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
   const controller = new AbortController()
   // One product request can upload several photos before the Worker responds.
-  const photoCount = body.photos?.length || 0
   const timer = window.setTimeout(() => controller.abort(), 12000 + photoCount * 30000)
   let response
   try {
@@ -212,10 +215,23 @@ async function postToWorker(path, body) {
       signal: controller.signal,
     })
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error('GitHub save timed out.')
-    throw Object.assign(new Error('Cannot reach the GitHub Worker. Check the URL, internet connection and Worker deployment.'), { stopQueue: true })
-  } finally {
     window.clearTimeout(timer)
+    if (error.name === 'AbortError') lastError = new Error('GitHub save timed out.')
+    else lastError = Object.assign(new Error('Cannot reach the GitHub Worker. Check the URL, internet connection and Worker deployment.'), { stopQueue: true, retryable: true })
+    if (lastError.retryable && attempt < retries) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400 * (attempt + 1)))
+      continue
+    }
+    throw lastError
+  }
+  window.clearTimeout(timer)
+  if (response.status === 429 || response.status === 503 || response.status === 502) {
+    lastError = Object.assign(new Error('GitHub save is busy. Retrying…'), { stopQueue: true, retryable: true, status: response.status })
+    if (attempt < retries) {
+      await new Promise((resolve) => window.setTimeout(resolve, 600 * (attempt + 1)))
+      continue
+    }
+    throw lastError
   }
   const payload = await response.json().catch(() => ({}))
   if (response.status === 404 && path === '/v1/product/update') throw Object.assign(new Error('Changes are safely queued. Deploy the latest Cloudflare Worker to continue syncing.'), { stopQueue: true })
@@ -225,6 +241,8 @@ async function postToWorker(path, body) {
   if (!response.ok) throw Object.assign(new Error(payload.error || `GitHub save failed (${response.status}).`), { galleryConflict: payload.code === 'GALLERY_CONFLICT', stopQueue: response.status === 429 || response.status === 503 })
   if (payload.ok !== true) throw new Error('GitHub Worker returned an invalid response.')
   return payload
+  }
+  throw lastError || new Error('GitHub save failed.')
 }
 
 let flushing = null
@@ -359,6 +377,11 @@ async function restoreArchivedUnsavedGalleryJobs(queue) {
       continue
     }
     const catalogRow = findCatalogRow(catalog, job)
+    const hiddenRow = catalogRow && (catalogRow.hidden || catalogRow.status === 'Hidden')
+    if (hiddenRow || productIsDeleteLocked({ id: job.product?.id || job.id, name: job.product?.name || job.name, receipts, pending: queue })) {
+      keep.push(row)
+      continue
+    }
     if (isSupersededByReceipt(job, receipts, catalogRow) || isOrphanedParkedJob(job, catalog, receipts) || shouldDropStaleGalleryJob(job, catalogRow)) {
       keep.push(row)
       continue
@@ -413,9 +436,24 @@ async function drainGithubSaveQueue() {
   try {
     const startedQueue = await readQueue()
     const { queue: started, restored } = await restoreArchivedUnsavedGalleryJobs(startedQueue)
-    if (!started.length) return { ok: true, remaining: 0, flushed: 0, empty: true, restored }
-    const initialParked = started.filter((job) => job.galleryConflict).length
-    let queue = await resolveParkedGalleryJobs(started)
+    const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, []).catch(() => [])
+    const catalog = await loadCatalogForConflict()
+    const deleteWins = []
+    for (const job of started) {
+      if (job.type === 'delete' || job.type === 'kol') continue
+      const row = catalog ? findCatalogRow(catalog, job) : null
+      const hiddenRow = row && (row.hidden || row.status === 'Hidden')
+      if (hiddenRow || productIsDeleteLocked({ id: job.product?.id || job.id, name: job.product?.name || job.name, receipts, pending: started })) {
+        deleteWins.push(job)
+      }
+    }
+    let afterDeletes = started
+    if (deleteWins.length) {
+      afterDeletes = await dropQueueJobs(started, new Set(deleteWins.map((job) => job.queueId)), 'superseded-by-delete')
+    }
+    if (!afterDeletes.length) return { ok: true, remaining: 0, flushed: 0, empty: !deleteWins.length, restored, archivedParked: deleteWins.length }
+    const initialParked = afterDeletes.filter((job) => job.galleryConflict).length
+    let queue = await resolveParkedGalleryJobs(afterDeletes)
     while (queue.length) {
       const job = queue.find(item => !attempted.has(item.queueId) && !item.galleryConflict)
       if (!job) break
@@ -582,15 +620,7 @@ export function notifyGithubSaveResult(toast, result, { waitingText, savedText, 
     if (result.remaining) toast(result.offline ? 'Saved on this device — waiting for internet' : 'Waiting to sync — set up GitHub save')
     return result
   }
-  if (result?.archivedParked && !result.flushed) {
-    toast('Old photo edit set aside on this device.')
-    return result
-  }
-  if (result?.needsReview) {
-    toast(result.error?.message || 'Old photo edit set aside on this device.')
-    return result
-  }
-  if (result?.ok) toast(savedText || 'Saved to GitHub')
+  if (result?.ok) toast(savedText || (result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.'))
   else if (result?.error) toast(failText || waitingText || result.error.message || 'Saved on this device, waiting for GitHub')
   return result
 }

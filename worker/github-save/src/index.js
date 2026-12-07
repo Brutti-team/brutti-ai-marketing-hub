@@ -373,12 +373,22 @@ async function handleSaveProduct(env, body, replaceGallery = false, protectedUpd
     // New products need an ID reservation. Existing products can publish their
     // fields and photo links together once all the uploads have succeeded.
     if (photos.length) return { products: rows, id, row: rows[index], created: false }
-    let row = publicProductRow({ ...incoming, id, hidden: false }, rows[index])
+    const wasHidden = Boolean(rows[index].hidden || rows[index].status === 'Hidden')
+    let row = publicProductRow({ ...incoming, id, hidden: wasHidden }, rows[index])
     if (gallery) row = applyExactGallery(row, gallery)
     if (protectedUpdate && gallery) row.lastGalleryEdit = editId
-    delete row.hidden
+    if (wasHidden) {
+      row.hidden = true
+      row.status = 'Hidden'
+    } else {
+      delete row.hidden
+    }
     rows[index] = { ...rows[index], ...row }
     rows[index] = stripSensitiveFields(rows[index])
+    if (wasHidden) {
+      rows[index].hidden = true
+      rows[index].status = 'Hidden'
+    }
     return { products: rows, id, row: rows[index], created: false }
   }, `hub: save product ${incoming.name}`)
 
@@ -391,7 +401,8 @@ async function handleSaveProduct(env, body, replaceGallery = false, protectedUpd
       if (index < 0) throw new Error('Product no longer exists. Its photos could not be attached.')
       if (protectedUpdate && gallery) assertGalleryBase(rows[index], base, null, editId)
       if (!protectedUpdate && (rows[index].galleryCleared || rows[index].lastGalleryEdit)) throw Object.assign(new Error('This gallery has changed. Reopen the product.'), { status: 409, code: 'GALLERY_CONFLICT' })
-      let updated = publicProductRow({ ...incoming, id: saved.id, hidden: false }, rows[index])
+      const wasHidden = Boolean(rows[index].hidden || rows[index].status === 'Hidden')
+      let updated = publicProductRow({ ...incoming, id: saved.id, hidden: wasHidden }, rows[index])
       const extras = [...(updated.extraImageUrls || [])]
       for (const item of uploaded) {
         if (item.slot <= 1) updated.imageUrl = item.path
@@ -404,7 +415,12 @@ async function handleSaveProduct(env, body, replaceGallery = false, protectedUpd
       if (gallery) updated = applyExactGallery(updated, gallery, uploaded)
       if (protectedUpdate && gallery) updated.lastGalleryEdit = editId
       rows[index] = stripSensitiveFields({ ...rows[index], ...updated })
-      delete rows[index].hidden
+      if (wasHidden) {
+        rows[index].hidden = true
+        rows[index].status = 'Hidden'
+      } else {
+        delete rows[index].hidden
+      }
       return { products: rows, row: rows[index] }
     }, `hub: attach photos ${saved.id}`)
     row = attached.row

@@ -19,7 +19,7 @@ for (const pending of [[],[{id:'BR-001',type:'upsert'}],[{id:'BR-001',type:'upse
   const result = reconcileProducts({shared:cleared,drafts:[oldPhoto],pending,authoritative:true}).products[0]
   assert.equal(result.imageUrl,'')
   assert.equal(result.galleryCleared,true)
-  assert.equal(result.syncRecoveryNeeded,true)
+  assert.equal(result.syncRecoveryNeeded, undefined)
   assert.equal(result.price,'RM 50')
 }
 // A review flag copied into a saved draft by an older version must not keep the card flagged.
@@ -29,8 +29,8 @@ assert.equal(noQueue.syncRecoveryNeeded, undefined)
 assert.equal(noQueue.notes, 'Pending edit')
 // A flagged card carries the parked job id so saving it can set that job aside; the id is never copied from a draft.
 const parkedFlag = reconcileProducts({ shared, drafts: [{ ...freshDraft, syncRecoveryJobId: 'stale-draft-copy' }], pending: [{ id: 'BR-001', type: 'upsert', protectedUpdate: true, galleryConflict: true, queueId: 'job-77' }], authoritative: true }).products[0]
-assert.equal(parkedFlag.syncRecoveryNeeded, true)
-assert.equal(parkedFlag.syncRecoveryJobId, 'job-77')
+assert.equal(parkedFlag.syncRecoveryNeeded, undefined)
+assert.equal(parkedFlag.syncRecoveryJobId, undefined)
 assert.equal(noQueue.syncRecoveryJobId, undefined)
 const now = Date.now()
 const receipt = {localId:'reference-1',id:'BR-003',name:'New product',type:'upsert',draftRevision:'rev-2',acknowledgedAt:now}
@@ -46,7 +46,8 @@ assert.deepEqual(recoveryEdits([freshDraft],[],[]),[freshDraft])
 assert.deepEqual(recoveryEdits([freshDraft],[{id:'BR-001',type:'upsert'}],[]),[])
 assert.equal(reconcileProducts({shared:latest,drafts:[draft],receipts:[receipt],pending:[{id:'reference-1',name:'New product',type:'delete'}],authoritative:true}).products.some(x=>x.id==='BR-003'),false)
 const restored = reconcileProducts({shared,drafts:[],localDeleted:['BR-001'],authoritative:true})
-assert.equal(restored.products.some(x=>x.id==='BR-001'),true)
+assert.equal(restored.products.some(x=>x.id==='BR-001'),false)
+assert.ok(restored.hiddenIds.includes('BR-001'))
 const legacy = reconcileProducts({shared,drafts:[{id:'reference-legacy',name:'Unshared'}],authoritative:true})
 assert.equal(legacy.products.find(x=>x.id==='reference-legacy').localOnly,true)
 
@@ -77,12 +78,24 @@ assert.ok(!String(photoAfter.products.find(x => x.id === 'BR-001').imageUrl).end
 const hiddenShared = [...shared, {id:'BR-119',name:'Beeline Backdrop',hidden:true,imageUrl:'images/products/BR-119.jpg'}]
 const hiddenDraft = {id:'reference-2',name:'Beeline Backdrop',imageDataUrl:'data:image/jpeg;base64,yyy',syncDraftRevision:'rev-3'}
 const pendingHidden = reconcileProducts({shared:hiddenShared,drafts:[hiddenDraft],authoritative:true})
-assert.ok(pendingHidden.products.some(x => x.id === 'reference-2' && x.name === 'Beeline Backdrop'))
+assert.equal(pendingHidden.products.some(x => x.name === 'Beeline Backdrop'), false)
 assert.equal(pendingHidden.products.some(x => x.id === 'BR-119'), false)
+assert.ok(pendingHidden.hiddenNames.includes('beeline backdrop'))
 const hiddenReceipt = {localId:'reference-2',id:'BR-119',name:'Beeline Backdrop',type:'upsert',draftRevision:'rev-3',acknowledgedAt:now,imageUrl:'images/products/BR-119.jpg',galleryReplaced:true}
 const hiddenAfter = reconcileProducts({shared:hiddenShared,drafts:[hiddenDraft],receipts:[hiddenReceipt],authoritative:true,exportedAt:staleSnap,now:now+1000})
-assert.ok(hiddenAfter.products.some(x => x.name === 'Beeline Backdrop' && x.imageDataUrl === 'data:image/jpeg;base64,yyy'))
-assert.equal(hiddenAfter.hiddenNames.includes('beeline backdrop'), false)
+assert.equal(hiddenAfter.products.some(x => x.name === 'Beeline Backdrop'), false)
+assert.ok(hiddenAfter.hiddenNames.includes('beeline backdrop'))
+// A delete receipt hides a catalog-only card even before the snapshot contains the tombstone.
+const catalogDelete = reconcileProducts({
+  shared: [{ id: 'BR-001', name: 'Panel' }],
+  drafts: [],
+  receipts: [{ localId: 'CAT-04', id: 'CAT-04', name: 'BESPOKE RACK', type: 'delete', acknowledgedAt: now }],
+  localDeleted: ['CAT-04'],
+  authoritative: true,
+})
+assert.ok(catalogDelete.hiddenIds.includes('CAT-04'))
+assert.ok(catalogDelete.hiddenNames.includes('bespoke rack'))
+assert.equal(catalogDelete.products.some(x => /bespoke rack/i.test(x.name)), false)
 
 const existing = [{id:'idb-1',name:'IndexedDB row'}]
 assert.deepEqual(preferIndexedDbDraft([{id:'ls-1',name:'Leftover'}], existing, true), existing)

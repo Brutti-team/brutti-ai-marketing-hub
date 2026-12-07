@@ -415,14 +415,12 @@ function GithubSyncControl({ onSetup, toast }) {
     try {
       const result = await sendAllEditsToGithub()
       const current = getGithubSyncStatus()
-      if (result.archivedParked && !result.flushed) toast('Old photo edit set aside on this device.')
-      else if (result.needsReview) toast(result.error?.message || current.error || 'Old photo edit set aside on this device.')
-      else if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
+      if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed. It will retry automatically.')
       else {
         window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
         toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
       }
-    } catch (error) { toast(error.message || 'Sync failed.') }
+    } catch (error) { toast(error.message || 'Sync failed. It will retry automatically.') }
   }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
@@ -1542,9 +1540,11 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     const extra = catalogProductRecords.filter((catalog) => !list.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, rows) => rows.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)
     const hiddenByName = (name = '') => {
       const raw = normalizeProductName(name)
-      if (hiddenNames.has(raw)) return true
       const canon = canonicalProductKey(name)
-      return canon !== raw && hiddenNames.has(canon)
+      // Hide exact names, and hide longer catalog aliases of a hidden short
+      // name (BESPOKE RACK also hides "BESPOKE RACK – Open Concept Modular Closet").
+      // A hidden long alias must not hide the short library row it aliases to.
+      return hiddenNames.has(raw) || (canon !== raw && hiddenNames.has(canon))
     }
     return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenByName(product.name))
   }, [productData, hiddenProductIds, hiddenNames])
