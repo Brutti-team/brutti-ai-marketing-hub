@@ -108,3 +108,20 @@ for (const url of [row.imageUrl, ...row.extraImageUrls]) assert.ok(!/^(data:|blo
 assert.ok([row.imageUrl, ...row.extraImageUrls].some((url) => url.startsWith('images/products/BR-901-2-')), 'the new photo is attached')
 assert.equal(row.price, undefined, 'price is never stored')
 console.log('PASS: Worker accepts the stuck payload, stores only clean repo paths, and matches a raw/?rev= base.')
+
+// 4. BD-79b: a parked photo job that used its rebase is retried later instead of dead-ending.
+const { shouldRebaseGalleryJob, rebaseGalleryJob } = await import('../src/lib/galleryConflict.js')
+const catalogRow = { id: 'BR-901', name: 'Gallery Probe Rack', imageUrl: 'images/products/BR-901-1.jpg', extraImageUrls: [] }
+const parkedJob = { type: 'upsert', product: { id: 'BR-901', name: 'Gallery Probe Rack' }, galleryConflict: true, rebaseCount: 1, lastRebaseAt: Date.now() - 60000, gallery: { cover: 'images/products/BR-901-1.jpg', extras: [] }, photos: [{ slot: 2, dataUrl: DATA }] }
+assert.equal(shouldRebaseGalleryJob(parkedJob, catalogRow), false, 'default: one rebase only')
+assert.equal(shouldRebaseGalleryJob(parkedJob, catalogRow, { retryAfterMs: 45000 }), true, 'retry once the wait has passed')
+assert.equal(shouldRebaseGalleryJob({ ...parkedJob, lastRebaseAt: Date.now() - 5000 }, catalogRow, { retryAfterMs: 45000 }), false, 'but not in a tight loop')
+assert.equal(shouldRebaseGalleryJob({ ...parkedJob, photos: [] }, catalogRow, { retryAfterMs: 45000 }), false, 'URL-only leftovers are still not re-applied')
+assert.equal(shouldRebaseGalleryJob(parkedJob, catalogRow, { retryAfterMs: 45000, catalogAvailable: false }), false, 'no catalog, no rebase')
+const again = rebaseGalleryJob(parkedJob, catalogRow)
+assert.equal(again.galleryConflict, false)
+assert.equal(again.rebaseCount, 2)
+assert.ok(again.lastRebaseAt > parkedJob.lastRebaseAt)
+assert.deepEqual(again.baseGallery, { cover: 'images/products/BR-901-1.jpg', extras: [] })
+assert.equal(again.photos.length, 1, 'the unsaved photo bytes stay with the job')
+console.log('PASS: parked photo jobs are retried with a wait, keep their photos, and never loop tightly.')

@@ -4,7 +4,7 @@ import { getGalleryImage, normalizeExtraImageIds } from './productImageStore.js'
 import { LEGACY_QUEUE_KEY, packQueuePhotos, unpackQueuePhotos, updateGithubQueue, updateProductDraft } from './githubSaveStorage.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 import { prepareGalleryPayload } from './galleryPayload.js'
-import { fetchFreshCatalogProducts, findCatalogRow, isAutoArchivedGalleryJob, isOrphanedParkedJob, isSupersededByReceipt, jobHasPhotoPayload, rebaseGalleryJob, shouldDropStaleGalleryJob, shouldRebaseGalleryJob } from './galleryConflict.js'
+import { conflictedJobNames, fetchFreshCatalogProducts, findCatalogRow, isAutoArchivedGalleryJob, isOrphanedParkedJob, isSupersededByReceipt, jobHasPhotoPayload, rebaseGalleryJob, shouldDropStaleGalleryJob, shouldRebaseGalleryJob } from './galleryConflict.js'
 import { productIsDeleteLocked } from './sharedProductSync.js'
 import { recordSkippedMigrationDuplicate } from './localDraftMigration.js'
 
@@ -332,7 +332,9 @@ async function dropQueueJobs(queue, dropIds, reason = 'stale-gallery') {
 // bytes (or photos for a still-empty GitHub gallery) are rebased onto the
 // latest gallery and retried. The live GitHub gallery is never overwritten
 // by a stale URL-only edit. Valid (non-conflict) jobs stay queued.
-async function resolveParkedGalleryJobs(queue) {
+const PARKED_RETRY_MS = Number(globalThis.__bruttiParkedRetryMs) || 45000
+
+async function resolveParkedGalleryJobs(queue, { retryParkedPhotos = false } = {}) {
   const parked = queue.filter((job) => job.galleryConflict)
   if (!parked.length) return queue
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, []).catch(() => [])
@@ -355,7 +357,7 @@ async function resolveParkedGalleryJobs(queue) {
   const rebaseIds = new Set()
   for (const job of leftover) {
     const row = catalog ? findCatalogRow(catalog, job) : null
-    if (shouldRebaseGalleryJob(job, row, { catalogAvailable: Boolean(catalog) })) rebaseIds.add(job.queueId)
+    if (shouldRebaseGalleryJob(job, row, { catalogAvailable: Boolean(catalog), retryAfterMs: retryParkedPhotos ? PARKED_RETRY_MS : 0 })) rebaseIds.add(job.queueId)
     else if (!jobHasPhotoPayload(job)) archiveIds.add(job.queueId)
   }
   next = await dropQueueJobs(next, archiveIds, 'auto-archived-gallery-conflict')
@@ -469,7 +471,8 @@ async function drainGithubSaveQueuePass() {
     }
     if (!afterDeletes.length) return { ok: true, remaining: 0, flushed: 0, empty: !deleteWins.length, restored, archivedParked: deleteWins.length }
     const initialParked = afterDeletes.filter((job) => job.galleryConflict).length
-    let queue = await resolveParkedGalleryJobs(afterDeletes)
+    // Start of every sync: a parked photo edit that is still unsaved gets another rebase, so it never dead-ends.
+    let queue = await resolveParkedGalleryJobs(afterDeletes, { retryParkedPhotos: true })
     while (queue.length) {
       const job = queue.find(item => !attempted.has(item.queueId) && !item.galleryConflict)
       if (!job) break
@@ -549,7 +552,11 @@ async function drainGithubSaveQueuePass() {
       return { ok: false, remaining: queue.length, error, flushed, archivedParked, restored }
     }
     if (queue.length) {
-      return { ok: false, remaining: queue.length, flushed, archivedParked, restored, error: new Error('Photo save is still queued. It will retry on the next sync.') }
+      // Only parked photo edits are left. Say which product, and that anything else saved fine.
+      const names = conflictedJobNames(queue)
+      const who = names.length ? ` for ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}` : ''
+      const lead = flushed ? `${flushed} saved to GitHub. ` : ''
+      return { ok: false, remaining: queue.length, flushed, archivedParked, restored, parkedNames: names, error: new Error(`${lead}Photo save${who} is still queued. It will retry on the next sync.`) }
     }
     return { ok: true, remaining: 0, flushed, archivedParked, restored }
   } catch (error) {

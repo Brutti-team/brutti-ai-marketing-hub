@@ -59,10 +59,16 @@ export function catalogGalleryIsEmpty(catalogRow) {
 // when GitHub still has no photos and the edit wants to add some. URL-only
 // edits that disagree with an existing GitHub gallery stay archived/stale so
 // an older parked change cannot overwrite a newer save.
-export function shouldRebaseGalleryJob(job, catalogRow, { catalogAvailable = true, maxRebases = 1 } = {}) {
+// A job that already used its rebase is not abandoned: when `retryAfterMs` is given,
+// a parked photo job (it still holds unsaved photo bytes) gets one more rebase
+// onto the latest gallery once that long has passed since the last attempt.
+export function shouldRebaseGalleryJob(job, catalogRow, { catalogAvailable = true, maxRebases = 1, retryAfterMs = 0, now = Date.now() } = {}) {
   if (!job || job.type === 'delete' || job.type === 'kol') return false
   if (!catalogAvailable) return false
-  if ((Number(job.rebaseCount) || 0) >= maxRebases) return false
+  if ((Number(job.rebaseCount) || 0) >= maxRebases) {
+    const lastAttempt = Number(job.lastRebaseAt) || 0
+    if (!(retryAfterMs > 0) || !jobHasPhotoPayload(job) || now - lastAttempt < retryAfterMs) return false
+  }
   if (catalogRow && shouldDropStaleGalleryJob(job, catalogRow)) return false
   const desired = jobDesiredGallery(job)
   const hasDesired = Boolean(desired.cover || desired.extras.length)
@@ -88,6 +94,7 @@ export function rebaseGalleryJob(job, catalogRow) {
     galleryConflict: false,
     protectedUpdate: true,
     rebaseCount: (Number(job.rebaseCount) || 0) + 1,
+    lastRebaseAt: Date.now(),
     baseGallery: { cover: current.cover, extras: [...current.extras] },
     gallery,
   }
