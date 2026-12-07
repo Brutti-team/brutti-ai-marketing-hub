@@ -103,3 +103,21 @@ html[data-theme='dark'] .assist-steps b {
   background: #A8E6CF;
   color: #0B0B0B;
 }
+
+/* BD-72b: force dark ink on mint-filled primary controls, including the
+   Marketing Tools "Add campaign" / "Add KOL" button whose light-mode rule
+   was `color: #fff !important` (white-on-mint, ~1.41:1). */
+html:not([data-theme='dark']) .marketing-tools-page .tab-bar.mt-view > .mt-add-campaign,
+html[data-theme='dark'] .marketing-tools-page .tab-bar.mt-view > .mt-add-campaign,
+.marketing-tools-page .tab-bar.mt-view > .mt-add-campaign,
+.mt-add-campaign,
+.mt-add-campaign:hover,
+.mt-add-campaign:focus,
+.mt-add-campaign svg,
+.button.primary,
+.button.primary:hover,
+.button.primary:focus,
+.button.primary:disabled,
+.button.primary svg {
+  color: #0B0B0B !important;
+}
