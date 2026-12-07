@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
 import { buildPlannerSnapshot, dueReminders, reminderDueAt, reminderBody, snapshotPlan } from '../src/lib/reminderSchedule.js'
+import { parsePlanObjective, buildPlanObjective, normalizePlanItemType, withPlanItemType, DEFAULT_PLAN_ITEM_TYPE } from '../src/lib/plannerNote.js'
 import { b64urlToBytes, bytesToB64url, deriveContentKeys, encryptPayload, vapidAuthorization, validSubscription } from '../worker/github-save/src/webpush.js'
 import { runReminderCron } from '../worker/github-save/src/reminders.js'
 import worker from '../worker/github-save/src/index.js'
@@ -29,11 +30,27 @@ assert.equal(reminderBody(untimed), 'Hari ini · Calendar Planner')
 
 // Snapshot: time from "@HH:MM" objective, no note text leaves the device.
 const snap = snapshotPlan({ id: 7, title: 'Posting  KAANAGAN', date: '2026-12-06', objective: '@09:15 #Posting secret note\n[ ] item', noteKind: 'Posting', price: 100 })
-assert.deepEqual(snap, { id: '7', title: 'Posting  KAANAGAN', date: '2026-12-06', time: '09:15', kind: 'Posting' })
+assert.deepEqual(snap, { id: '7', title: 'Posting  KAANAGAN', date: '2026-12-06', time: '09:15', kind: 'Content' }, 'legacy Posting maps to Content')
 assert.equal(snapshotPlan({ id: 1, title: 'x', date: 'bad' }), null)
+assert.equal(snapshotPlan({ id: 8, title: 'Brief', date: '2026-12-06', status: 'Idea' }).kind, 'Content', 'legacy Status Idea maps to Content')
+assert.equal(snapshotPlan({ id: 9, title: 'Call', date: '2026-12-06', noteKind: 'Reminder', objective: '@08:00 #Reminder ring vendor' }).kind, 'Reminder')
 const built = buildPlannerSnapshot([{ id: 1, title: 'a', date: '2026-12-06' }], { tz: 'Asia/Kuching', tzOffsetMinutes: 480 })
 assert.equal(built.plans[0].time, '')
 assert.ok(!JSON.stringify(built).includes('secret'))
+
+assert.equal(normalizePlanItemType('Idea'), 'Content')
+assert.equal(normalizePlanItemType('Posting'), 'Content')
+assert.equal(normalizePlanItemType('Task'), 'Task')
+assert.equal(parsePlanObjective('@09:15 #Posting secret note\n[ ] item').kind, 'Posting')
+assert.equal(parsePlanObjective('@09:15 #Posting secret note\n[ ] item').note, 'secret note')
+assert.equal(buildPlanObjective({ time: '09:15', kind: 'Posting', note: 'secret note', items: [{ text: 'item', done: false }] }), '@09:15 #Content secret note\n[ ] item')
+assert.equal(buildPlanObjective({ time: '08:00', kind: 'Reminder', note: 'ring vendor' }), '@08:00 #Reminder ring vendor')
+const migrated = withPlanItemType({ id: 'z', title: 'Old', status: 'Draft', objective: 'just a note' })
+assert.equal(migrated.status, 'Content')
+assert.equal(migrated.noteKind, 'Content')
+assert.equal(migrated.objective, '#Content just a note')
+assert.equal(DEFAULT_PLAN_ITEM_TYPE, 'Task')
+
 
 // 2. Web Push crypto: decrypt what the Worker encrypts, as a browser would.
 const ua = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
