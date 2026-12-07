@@ -2,6 +2,26 @@
    used by Add product / Tambah produk (#A8E6CF). Text and icons on mint
    stay #0B0B0B for contrast. Semantic colours are left alone. */
 
+/* Dark mode's global `small { color: #9A9A9A }` was painting nav labels
+   gray on mint (~2:1) and on the white active pill (~2.8:1). Force ink
+   on every nav label and icon so wording does not sink in either mode. */
+.mobile-bottom-navigation,
+.mobile-bottom-navigation button,
+.mobile-bottom-navigation button svg,
+.mobile-bottom-navigation button small,
+.mobile-bottom-navigation button.active,
+.mobile-bottom-navigation button.active svg,
+.mobile-bottom-navigation button.active small,
+html[data-theme='dark'] .mobile-bottom-navigation,
+html[data-theme='dark'] .mobile-bottom-navigation button,
+html[data-theme='dark'] .mobile-bottom-navigation button svg,
+html[data-theme='dark'] .mobile-bottom-navigation button small,
+html[data-theme='dark'] .mobile-bottom-navigation button.active,
+html[data-theme='dark'] .mobile-bottom-navigation button.active svg,
+html[data-theme='dark'] .mobile-bottom-navigation button.active small {
+  color: #0B0B0B;
+}
+
 .notif-switch.is-on {
   background: #A8E6CF;
   border-color: #7FD1B0;

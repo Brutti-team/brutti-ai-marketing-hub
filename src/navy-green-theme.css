@@ -221,7 +221,7 @@ html[data-theme='dark'] .mobile-bottom-navigation {
 }
 
 html[data-theme='dark'] .mobile-bottom-navigation button {
-  color: rgba(11, 11, 11, 0.68);
+  color: #0B0B0B;
 }
 
 html[data-theme='dark'] .mobile-bottom-navigation button.active {
