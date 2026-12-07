@@ -408,7 +408,13 @@ export const CAPTION_GOALS = [
   { id: 'customer', label: 'Projek atau maklum balas pelanggan' },
   { id: 'behind', label: 'Di sebalik tabir' },
   { id: 'tips', label: 'Tip' },
+  { id: 'event', label: 'Acara' },
+  { id: 'hiring', label: 'Jawatan kosong' },
+  { id: 'custom', label: 'Lain-lain (custom)' },
 ]
+
+// The older 3-variation phrase banks only know these five goals.
+const LEGACY_GOALS = ['highlight', 'promo', 'customer', 'behind', 'tips']
 
 export const VARIATION_COUNT = 3
 
@@ -639,7 +645,7 @@ function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highligh
   const record = product || {}
   const name = captionDisplayName(readField(record.name || record.productName) || readField(topic))
   const index = ((Number(variation) || 0) % VARIATION_COUNT + VARIATION_COUNT) % VARIATION_COUNT
-  const selectedGoal = CAPTION_GOALS.some((item) => item.id === goal) ? goal : 'highlight'
+  const selectedGoal = LEGACY_GOALS.includes(goal) ? goal : 'highlight'
 
   if (!name) {
     return {

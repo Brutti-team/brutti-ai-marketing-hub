@@ -2,12 +2,17 @@
 // Gemini is not used here. Captions follow casual Sabah BM (mau, sudah, ndak, nda)
 // and never dah / nak / tak / mahu. The word mija is kept as a Brutti term.
 
-import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
+import { bruttiCaptionStyle } from './bruttiCaptionStyle.js'
 import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGenerator.js'
 import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
+import { TOPIC_ONLY_GOALS, buildTopicCaptionOnce, hasSabahVoice, lineKey } from './bmPostTypeCaptions.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
+// The template lines of the last few captions, so a new click does not reuse the same hook, middle or close.
+export const RECENT_LINES_KEY = 'brutti-caption-recent-lines-v1'
 const RECENT_LIMIT = 10
+const RECENT_LINES_LIMIT = 40
+export const STYLE_BANK_GOALS = ['highlight', 'promo', 'customer', 'behind', 'tips', 'event', 'hiring', 'custom']
 const EMOJI = (bruttiCaptionStyle.emoji?.common || ['✨', '😍', '🤭', '😆']).slice(0, 6)
 
 function clean(value = '') {
@@ -46,6 +51,26 @@ export function rememberCaption(value, store) {
   const storage = store || (typeof window !== 'undefined' ? window.localStorage : null)
   if (storage?.setItem) {
     try { storage.setItem(RECENT_CAPTIONS_KEY, JSON.stringify(next)) } catch { /* quota — skip remember, do not wipe */ }
+  }
+  return next
+}
+
+export function readRecentLines(store) {
+  const storage = store || (typeof window !== 'undefined' ? window.localStorage : null)
+  if (!storage?.getItem) return []
+  try {
+    const value = JSON.parse(storage.getItem(RECENT_LINES_KEY) || '[]')
+    return Array.isArray(value) ? value.map(String).filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+export function rememberLines(lines, store) {
+  const next = [...lines, ...readRecentLines(store)].slice(0, RECENT_LINES_LIMIT)
+  const storage = store || (typeof window !== 'undefined' ? window.localStorage : null)
+  if (storage?.setItem) {
+    try { storage.setItem(RECENT_LINES_KEY, JSON.stringify(next)) } catch { /* quota: skip */ }
   }
   return next
 }
@@ -187,7 +212,6 @@ const EXTRA_HOOKS = {
     'Piece ni memang power.',
     'Cantiknya hasil ni 😍',
     'Kalau tinguk sekali nampak biasa ja kan',
-    'Do you still remember this piece? 🤭',
     'Time for a reveal!',
     'Nampak simple ja, tapi ada kerja.',
     'Kamu sudah nampak piece ni?',
@@ -295,11 +319,21 @@ const TIKTOK_LINES = {
 
 let rotateNonce = 0
 
+// Each post type only uses its own hooks. The all-posts mix is gone: it put dated or seasonal lines
+// ("Oktober mula dengan cuaca...", "Part 6: Journey Brutti 2022") on unrelated posts.
+const DATED_OPENER = /\b(?:oktober|november|disember|januari|part\s*\d|20[12]\d|mystery situation|office|review dulu)\b/i
+
 function hooksFor(goal) {
-  const styleOpeners = styleHookOpeners()
   const typed = bruttiCaptionStyle.byType?.[goal]?.openers || []
   const extra = EXTRA_HOOKS[goal] || EXTRA_HOOKS.highlight
-  return [...new Set([...extra, ...typed, ...styleOpeners])].map((item) => clean(item)).filter(Boolean)
+  const seen = new Set()
+  return [...extra, ...typed].map((item) => clean(item)).filter((item) => {
+    // "Behind the scene." and "Behind the scene. ✨" are one hook, not two.
+    const key = item.toLowerCase().replace(/[^a-z0-9à-ÿ]+/gi, ' ').trim()
+    if (!item || !key || seen.has(key) || DATED_OPENER.test(item)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 function joinLines(lines) {
@@ -326,7 +360,8 @@ function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0
   const nameLine = pick(rng, NAME_LINES[kind] || NAME_LINES.general)(name, rng() < 0.65 ? emoji(rng) : '')
   const categoryLine = pick(rng, CATEGORY_LINES[kind] || CATEGORY_LINES.general)
   const mid = pick(rng, GOAL_MID[goal] || GOAL_MID.highlight)
-  const close = pick(rng, CLOSES)
+  // The close rotates with the hook offset, so a regenerate changes the close as well as the opening.
+  const close = CLOSES[(((hookOffset * 3 + Math.floor(rng() * 2)) % CLOSES.length) + CLOSES.length) % CLOSES.length]
   const noteText = noteLine(note)
   const colourText = colourLine(colour)
 
@@ -351,7 +386,14 @@ function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0
     ? joinLines([tiktokBody, noteText])
     : joinLines([tiktokHook, tiktokBody])
 
-  return { facebook: withDetails, instagram: withDetails, tiktok, hook, kind }
+  const templateLines = [...body.filter((item) => item !== noteText && item !== colourText), tiktokHook].map((item) => lineKey(item))
+  return { facebook: withDetails, instagram: withDetails, tiktok, hook, kind, templateLines }
+}
+
+// How many template lines of this caption were already used in the last few captions.
+function repeatScore(built, recentLines) {
+  if (!recentLines.size) return 0
+  return (built.templateLines || []).reduce((sum, key) => sum + (recentLines.has(key) ? 1 : 0), 0)
 }
 
 export function generateStyleBankCaptions({
@@ -366,8 +408,13 @@ export function generateStyleBankCaptions({
   seed,
 } = {}) {
   const record = product || {}
-  const name = captionDisplayName(readField(record.name || record.productName) || readField(topic))
-  const selectedGoal = ['highlight', 'promo', 'customer', 'behind', 'tips'].includes(goal) ? goal : 'highlight'
+  const selectedGoal = STYLE_BANK_GOALS.includes(goal) ? goal : 'highlight'
+  const productName = readField(record.name || record.productName)
+  const topicText = readField(topic)
+  // Event, Hiring and Custom are always about the topic. Other types use the product when there is one.
+  const topicOnly = TOPIC_ONLY_GOALS.includes(selectedGoal)
+  const topicMode = topicOnly ? Boolean(topicText || productName) : (!productName && Boolean(topicText))
+  const name = captionDisplayName(topicMode ? (topicText || productName) : (productName || topicText))
   const index = ((Number(variation) || 0) % 24 + 24) % 24
 
   if (!name) {
@@ -382,17 +429,27 @@ export function generateStyleBankCaptions({
     }
   }
 
-  const kind = pieceKind(name, readField(record.category))
-  const colour = readField(record.colour || record.color)
-  const details = productDetails(record, { includePrice: false })
-  const mergedNote = stripPriceAndLabels([readField(note), readField(record.notes)].filter(Boolean).join('. '))
   const avoided = new Set((recent || readRecentCaptions(store)).map(fingerprint))
-  const kindSalt = [...kind].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+  const recentList = readRecentLines(store)
+  const recentLines = new Set(recentList)
   const base = Number.isFinite(seed) ? seed : (Date.now() + (nextNonce() * 997) + index * 17)
 
-  let chosen = null
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const built = buildOnce({
+  let kind = 'general'
+  let colour = ''
+  let details = { text: '', used: [], playbookReady: false }
+  let mergedNote = ''
+  let build
+  if (topicMode) {
+    // The topic path writes the topic and the typed key points only.
+    kind = selectedGoal === 'highlight' || selectedGoal === 'promo' ? 'custom' : selectedGoal
+    build = (attempt) => buildTopicCaptionOnce({ topic: name, goal: kind, note }, base + attempt * 131, recentList)
+  } else {
+    kind = pieceKind(name, readField(record.category))
+    colour = readField(record.colour || record.color)
+    details = productDetails(record, { includePrice: false })
+    mergedNote = stripPriceAndLabels([readField(note), readField(record.notes)].filter(Boolean).join('. '))
+    const kindSalt = [...kind].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+    build = (attempt) => buildOnce({
       name,
       kind,
       goal: selectedGoal,
@@ -401,20 +458,36 @@ export function generateStyleBankCaptions({
       detailsText: details.text,
       hookOffset: index + attempt + kindSalt,
     }, base + attempt * 131)
-    const mark = fingerprint(`${built.facebook}\n${built.tiktok}`)
-    if (!avoided.has(mark) && !avoided.has(fingerprint(built.facebook))) {
-      chosen = { ...built, mark }
-      break
-    }
-    if (!chosen) chosen = { ...built, mark }
   }
 
-  if (remember && chosen?.mark) rememberCaption(chosen.mark, store)
+  // Try up to 24 builds. Take the first one that is new and shares no template line with the last captions.
+  // If none is fully new, take the one that repeats the fewest lines. A topic caption must also sound Sabahan.
+  let chosen = null
+  let chosenScore = Infinity
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const built = build(attempt)
+    const mark = fingerprint(`${built.facebook}\n${built.tiktok}`)
+    const duplicate = avoided.has(mark) || avoided.has(fingerprint(built.facebook))
+    const voiceMiss = topicMode && (!hasSabahVoice(built.facebook) || !hasSabahVoice(built.tiktok))
+    const score = repeatScore(built, recentLines) + (duplicate ? 50 : 0) + (voiceMiss ? 100 : 0)
+    if (score < chosenScore) {
+      chosen = { ...built, mark }
+      chosenScore = score
+    }
+    if (score === 0) break
+  }
 
-  const usedFacts = [...details.used]
-  if (colour) usedFacts.push('colour')
-  if (mergedNote) usedFacts.push('notes')
-  if (readField(record.category)) usedFacts.push('category')
+  if (remember && chosen?.mark) {
+    rememberCaption(chosen.mark, store)
+    rememberLines(chosen.templateLines || [], store)
+  }
+
+  const usedFacts = topicMode ? [...chosen.usedFacts] : [...details.used]
+  if (!topicMode) {
+    if (colour) usedFacts.push('colour')
+    if (mergedNote) usedFacts.push('notes')
+    if (readField(record.category)) usedFacts.push('category')
+  }
 
   return {
     facebook: sanitizePlaybookCaption(chosen.facebook),
@@ -426,6 +499,8 @@ export function generateStyleBankCaptions({
     styleVersion: bruttiCaptionStyle.meta?.version,
     playbookVersion: bruttiFbCaptionPlaybook.version,
     playbookReady: details.playbookReady === true,
+    postType: selectedGoal,
+    mode: topicMode ? 'topic' : 'product',
   }
 }
 
