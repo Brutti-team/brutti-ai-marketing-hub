@@ -216,21 +216,21 @@ html[data-theme='dark'] a {
 }
 
 html[data-theme='dark'] .mobile-bottom-navigation {
-  background: #111111;
-  border-color: #222222;
+  background: #A8E6CF;
+  border-color: #7FD1B0;
 }
 
 html[data-theme='dark'] .mobile-bottom-navigation button {
-  color: #9A9A9A;
+  color: #0B0B0B;
 }
 
 html[data-theme='dark'] .mobile-bottom-navigation button.active {
-  color: #FFFFFF;
-  background: rgba(168, 230, 207, 0.16);
+  color: #0B0B0B;
+  background: #fff;
 }
 
 html[data-theme='dark'] .mobile-bottom-navigation button.active svg {
-  color: #A8E6CF;
+  color: #0B0B0B;
 }
 
 html[data-theme='dark'] .mobile-logo .logo-lockup strong {
