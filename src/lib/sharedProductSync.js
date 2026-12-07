@@ -50,9 +50,33 @@ function upsertAwaitingSnapshot(receipt, remote, stamp) {
 }
 
 function deleteAwaitingSnapshot(receipt, remote, stamp) {
+  void stamp
   if (!receipt || receipt.type !== 'delete') return false
-  if (!remote || hidden(remote)) return false
-  return snapshotStaleFor(receipt, stamp)
+  // A successful hide must stay hidden even before the snapshot contains the
+  // tombstone (for example a catalog-only card like CAT-04 / BESPOKE RACK).
+  if (!remote) return true
+  if (hidden(remote)) return false
+  return true
+}
+
+function refsSameProduct(id, name, otherId, otherName) {
+  if (id && otherId && String(id) === String(otherId)) return true
+  if (name && otherName && nameKey(name) === nameKey(otherName)) return true
+  return false
+}
+
+export function productIsDeleteLocked({ id, name, receipts = [], pending = [], localDeleted = [] } = {}) {
+  const local = new Set((localDeleted || []).map((value) => String(value)))
+  if (id && local.has(String(id))) return true
+  for (const job of pending || []) {
+    if (job?.type !== 'delete') continue
+    if (refsSameProduct(id, name, job.product?.id || job.id, job.product?.name || job.name)) return true
+  }
+  for (const receipt of receipts || []) {
+    if (receipt?.type !== 'delete') continue
+    if (refsSameProduct(id, name, receipt.id, receipt.name) || refsSameProduct(id, name, receipt.localId, receipt.name)) return true
+  }
+  return false
 }
 
 export function reconcileProducts({ shared = [], drafts = [], pending = [], receipts = [], localDeleted = [], authoritative = false, exportedAt = null }) {
@@ -60,25 +84,51 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
   const rows = new Map(source.filter(row => !hidden(row)).map(row => [idOf(row), { ...row }]))
   const hiddenIds = new Set(source.filter(hidden).map(idOf))
   const hiddenNames = new Set(source.filter(hidden).map(row => nameKey(row.name)).filter(Boolean))
+  const lockedHiddenIds = new Set(hiddenIds)
+  const lockedHiddenNames = new Set(hiddenNames)
   const byId = new Map(source.map(row => [idOf(row), row]))
   const byName = new Map(source.map(row => [nameKey(row.name), row]))
   const receiptByLocal = new Map(receipts.map(row => [String(row.localId), row]))
   const jobById = new Map(pending.map(row => [idOf(row), row]))
   const stamp = Date.parse(exportedAt || '')
-  const resolveId = (id, name) => {
-    const receipt = receiptByLocal.get(id)
+  const lockHidden = (id, name) => {
+    if (id) {
+      hiddenIds.add(String(id))
+      lockedHiddenIds.add(String(id))
+    }
+    if (name && nameKey(name)) {
+      hiddenNames.add(nameKey(name))
+      lockedHiddenNames.add(nameKey(name))
+    }
+  }
+  // Apply deletes first so a later restore or unacknowledged draft cannot
+  // reveal a product the user already removed.
+  for (const id of localDeleted || []) lockHidden(String(id), '')
+  for (const job of pending) {
+    if (job.type === 'delete') lockHidden(String(resolveIdEarly(job.product?.id || job.id, job.product?.name || job.name)), job.product?.name || job.name)
+  }
+  for (const receipt of receipts) {
+    if (deleteAwaitingSnapshot(receipt, byId.get(String(receipt.id)) || byId.get(String(receipt.localId)), stamp)) {
+      lockHidden(String(receipt.id || ''), receipt.name)
+      lockHidden(String(receipt.localId || ''), receipt.name)
+    }
+  }
+  function resolveIdEarly(id, name) {
+    const receipt = receiptByLocal.get(String(id || ''))
     if (receipt?.id) return receipt.id
-    if (byId.has(id)) return id
-    // Never silently map a new local (reference-*) row onto a hidden catalog
-    // product that happens to share the same name.
+    if (byId.has(String(id || ''))) return String(id)
     if (!isCanonical(id)) {
       const named = byName.get(nameKey(name))
-      if (named && !hidden(named)) return named.id
+      if (named && !hidden(named) && !lockedHiddenIds.has(idOf(named))) return named.id
     }
-    return id
+    return String(id || '')
   }
+  const resolveId = resolveIdEarly
   const draftIds = new Set(drafts.filter(Boolean).map(idOf))
+  const isLocked = (id, name) => lockedHiddenIds.has(String(id || '')) || (name && lockedHiddenNames.has(nameKey(name)))
   const reveal = (id, name) => {
+    // Deletes and GitHub hides win. Never resurrect a removed product.
+    if (isLocked(id, name)) return
     hiddenIds.delete(id)
     if (name) hiddenNames.delete(nameKey(name))
   }
@@ -120,48 +170,55 @@ export function reconcileProducts({ shared = [], drafts = [], pending = [], rece
       rows.set(canonicalId, value)
       if (canonicalId !== id) rows.delete(id)
       if (job?.type === 'upsert' || unacknowledged || awaiting) reveal(canonicalId, draft.name)
-    } else if (remote && !hidden(remote)) {
+    } else if (remote && !hidden(remote) && !isLocked(canonicalId, draft.name)) {
       // Price is deliberately private; do not copy stale shared fields.
-      if (Object.hasOwn(draft, 'price') || recovering) rows.set(canonicalId, {
+      // Do not flag cards for manual review — the save queue rebases and retries itself.
+      if (Object.hasOwn(draft, 'price')) rows.set(canonicalId, {
         ...rows.get(canonicalId),
-        ...(Object.hasOwn(draft, 'price') ? { price: draft.price } : {}),
-        ...(recovering ? { syncRecoveryNeeded: true, ...(job?.galleryConflict && job.queueId ? { syncRecoveryJobId: job.queueId } : {}) } : {}),
+        price: draft.price,
       })
     } else if (!remote && receipt?.type === 'upsert') {
       // A successful save must stay visible even when the snapshot has not
-      // caught up yet, including after the old 120s window.
-      const rev = receipt.acknowledgedAt || exportedAt || ''
-      rows.set(canonicalId, {
-        ...draft,
-        id: canonicalId,
-        imageUrl: receipt.galleryReplaced ? rawPhotoUrl(receipt.imageUrl, rev) : (rawPhotoUrl(receipt.imageUrl, rev) || draft.imageUrl || ''),
-        extraImageUrls: (receipt.extraImageUrls || []).map(url => rawPhotoUrl(url, rev)),
-        isReference: false,
-        localOnly: !isCanonical(canonicalId),
-      })
-      if (canonicalId !== id) rows.delete(id)
-      reveal(canonicalId, draft.name)
+      // caught up yet, including after the old 120s window — unless the user
+      // already deleted this product.
+      if (isLocked(canonicalId, draft.name) || hidden(byId.get(canonicalId))) {
+        // keep hidden
+      } else {
+        const rev = receipt.acknowledgedAt || exportedAt || ''
+        rows.set(canonicalId, {
+          ...draft,
+          id: canonicalId,
+          imageUrl: receipt.galleryReplaced ? rawPhotoUrl(receipt.imageUrl, rev) : (rawPhotoUrl(receipt.imageUrl, rev) || draft.imageUrl || ''),
+          extraImageUrls: (receipt.extraImageUrls || []).map(url => rawPhotoUrl(url, rev)),
+          isReference: false,
+          localOnly: !isCanonical(canonicalId),
+        })
+        if (canonicalId !== id) rows.delete(id)
+        reveal(canonicalId, draft.name)
+      }
     } else if (!remote && !receipt && !isCanonical(id)) {
       // Ambiguous pre-upgrade local-only records are preserved, never uploaded
       // automatically and never used to replace an existing shared product.
-      rows.set(id, { ...draft, localOnly: true })
+      // A draft that only restates a hidden/deleted product must stay gone.
+      if (!isLocked(id, draft.name) && !hidden(byName.get(nameKey(draft.name)))) {
+        rows.set(id, { ...draft, localOnly: true })
+      }
     }
   }
   for (const job of pending) {
     if (job.type !== 'delete') continue
-    const id = String(resolveId(idOf(job), job.name))
-    hiddenIds.add(id)
-    if (job.name) hiddenNames.add(nameKey(job.name))
+    const id = String(resolveId(idOf(job), job.name || job.product?.name))
+    lockHidden(id, job.name || job.product?.name)
   }
   for (const receipt of receipts) {
-    if (deleteAwaitingSnapshot(receipt, byId.get(String(receipt.id)), stamp) && !jobById.has(String(receipt.localId))) {
-      hiddenIds.add(String(receipt.id))
-      if (receipt.name) hiddenNames.add(nameKey(receipt.name))
+    if (deleteAwaitingSnapshot(receipt, byId.get(String(receipt.id)), stamp)) {
+      lockHidden(String(receipt.id || ''), receipt.name)
+      lockHidden(String(receipt.localId || ''), receipt.name)
     }
   }
-  if (!authoritative) for (const id of localDeleted) hiddenIds.add(String(id))
+  for (const id of localDeleted || []) lockHidden(String(id), '')
   return {
-    products: [...rows.values()].filter(row => !hiddenIds.has(idOf(row)) && !hiddenNames.has(nameKey(row.name))),
+    products: [...rows.values()].filter(row => !hiddenIds.has(idOf(row)) && !hiddenNames.has(nameKey(row.name)) && !isLocked(idOf(row), row.name)),
     hiddenIds: [...hiddenIds],
     hiddenNames: [...hiddenNames],
   }

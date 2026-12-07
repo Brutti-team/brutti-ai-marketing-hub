@@ -290,8 +290,8 @@ assert.equal(getGithubSyncStatus().parked, 0)
 assert.notEqual(getGithubSyncStatus().phase, 'error')
 const toasts = []
 notifyGithubSaveResult((message) => toasts.push(message), conflictResult)
-assert.equal(toasts[0], 'Old photo edit set aside on this device.')
-assert.doesNotMatch(toasts[0], /Open the latest product|save again/)
+assert.equal(toasts[0], 'GitHub connected. No edits waiting.')
+assert.doesNotMatch(toasts[0], /Open the latest product|save again|set aside/)
 const archivedSlim = await updateProductDraft(DROPPED_JOBS_KEY, [])
 assert.equal(archivedSlim.at(-1).reason, 'auto-archived-gallery-conflict')
 assert.equal(archivedSlim.at(-1).job.product.name, 'Slim Kiosk')
@@ -554,3 +554,95 @@ assert.equal(keptPayload.ok, false)
 assert.equal(keptPayload.remaining, 1)
 await updateGithubQueue(() => [])
 console.log('PASS: unsaved photo bytes stay queued when the catalog is unavailable.')
+
+// Deletes win: a later restore of an auto-archived photo must not resurrect a hidden product.
+await updateGithubQueue(() => [])
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [{ localId: 'CAT-04', id: 'CAT-04', name: 'BESPOKE RACK', type: 'delete', acknowledgedAt: Date.now() }])
+await updateProductDraft(DROPPED_JOBS_KEY, [], () => [{
+  archivedAt: 1,
+  reason: 'auto-archived-gallery-conflict',
+  job: {
+    type: 'upsert', id: 'CAT-04', product: { id: 'CAT-04', name: 'BESPOKE RACK' },
+    protectedUpdate: true, gallery: { cover: '', extras: [] }, photos: [{ slot: 1, dataUrl }],
+    galleryConflict: true, queuedAt: 1, queueId: 'resurrect-bespoke',
+  },
+}])
+let resurrected = false
+stubFetch({
+  catalog: [{ id: 'CAT-04', name: 'BESPOKE RACK', hidden: true, status: 'Hidden' }],
+  worker: async () => {
+    resurrected = true
+    return new Response(JSON.stringify({ ok: true, id: 'CAT-04', protectedUpdate: true, galleryReplaced: true }), { status: 200 })
+  },
+})
+const noResurrect = await flushGithubSaveQueue()
+assert.equal(resurrected, false)
+assert.equal(noResurrect.ok, true)
+assert.equal(githubSaveQueueLength(), 0)
+console.log('PASS: deleted products are not restored or written back to GitHub.')
+
+// Worker hides stay hidden when an older photo edit is retried.
+const hideEnv = { GITHUB_OWNER: 'test', GITHUB_REPO: 'data', GITHUB_TOKEN: 'fixture', WORKSPACE_KEY: 'test-key' }
+const hideFiles = new Map()
+function setHideFile(path, bytes) {
+  const sha = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+  hideFiles.set(path, { sha, encoding: 'base64', content: bytes.toString('base64') })
+}
+setHideFile('products.json', Buffer.from(JSON.stringify({ count: 1, products: [{ id: 'CAT-04', name: 'BESPOKE RACK', hidden: true, status: 'Hidden' }] })))
+writeGithubSaveSettings({ url: 'https://worker.example', key: 'test-key' })
+globalThis.fetch = async (url, options = {}) => {
+  const target = new URL(url)
+  if (target.origin === 'https://worker.example') return worker.fetch(new Request(url, options), hideEnv)
+  if (String(url).includes('products.json') && target.origin !== 'https://api.github.com') {
+    return new Response(JSON.stringify({ products: [{ id: 'CAT-04', name: 'BESPOKE RACK', hidden: true, status: 'Hidden' }] }), { status: 200 })
+  }
+  const resource = target.pathname.replace('/repos/test/data/', '')
+  if (resource.startsWith('git/blobs/')) return Response.json(hideFiles.get('products.json'))
+  const path = resource.slice('contents/'.length)
+  const current = hideFiles.get(path)
+  if (options.method !== 'PUT') {
+    if (!current) return Response.json({ message: 'Not found' }, { status: 404 })
+    if (path === 'products.json') return Response.json({ sha: current.sha, encoding: 'none', content: '' })
+    return Response.json(current)
+  }
+  const put = JSON.parse(options.body)
+  setHideFile(path, Buffer.from(put.content, 'base64'))
+  return Response.json({ content: { path } })
+}
+await updateGithubQueue(() => [])
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [])
+await queueGithubProductSave({
+  id: 'CAT-04', name: 'BESPOKE RACK', imageUrl: '', extraImageUrls: [], imageDataUrl: dataUrl,
+  syncProtected: true, syncBaseGallery: { cover: '', extras: [] }, galleryChanged: true,
+}, { flush: false })
+assert.equal((await flushGithubSaveQueue()).ok, true)
+const hiddenRow = JSON.parse(Buffer.from(hideFiles.get('products.json').content, 'base64').toString()).products[0]
+assert.equal(hiddenRow.hidden, true)
+assert.equal(hiddenRow.status, 'Hidden')
+console.log('PASS: Worker photo saves do not un-hide a deleted product.')
+
+// Retry sync recovers from a transient Worker 503 by itself.
+await updateGithubQueue(() => [])
+let busyTries = 0
+writeGithubSaveSettings({ url: 'https://worker.example', key: 'test-key' })
+globalThis.fetch = async (url) => {
+  if (String(url).includes('products.json') && !String(url).includes('worker.example')) {
+    return new Response(JSON.stringify({ products: [{ id: 'BR-001', name: 'Panel', imageUrl: '', extraImageUrls: [] }] }), { status: 200 })
+  }
+  if (String(url).includes('/v1/product')) {
+    busyTries += 1
+    if (busyTries < 3) return new Response(JSON.stringify({ error: 'busy' }), { status: 503 })
+    return new Response(JSON.stringify({ ok: true, id: 'BR-001', protectedUpdate: true, galleryReplaced: true, imageUrl: 'images/products/BR-001.jpg', extraImageUrls: [] }), { status: 200 })
+  }
+  return new Response(JSON.stringify({ ok: true }), { status: 200 })
+}
+await queueGithubProductSave({
+  id: 'BR-001', name: 'Panel', imageUrl: '', extraImageUrls: [], imageDataUrl: dataUrl,
+  syncProtected: true, syncBaseGallery: { cover: '', extras: [] }, galleryChanged: true,
+}, { flush: false })
+const retried = await flushGithubSaveQueue()
+assert.equal(retried.ok, true)
+assert.equal(retried.flushed, 1)
+assert.ok(busyTries >= 3)
+assert.equal(githubSaveQueueLength(), 0)
+console.log('PASS: Retry sync recovers from a transient 503 by itself.')
