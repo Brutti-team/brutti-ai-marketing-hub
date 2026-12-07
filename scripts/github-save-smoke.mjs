@@ -399,8 +399,9 @@ let orphanResult = await flushGithubSaveQueue()
 assert.equal(orphanResult.needsReview, undefined)
 assert.equal(githubSaveQueueLength(), 0)
 assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'product-renamed-or-removed')
-// If the catalog is unavailable, orphan/stale guesses are skipped, but the
-// parked conflict is still auto-archived so Pending cannot stay stuck.
+// If the catalog is unavailable, orphan/stale guesses are skipped. A URL-only
+// parked conflict is still archived so Pending cannot stay stuck; unsaved photo
+// bytes stay queued.
 stubFetch({ catalog: null })
 await updateGithubQueue(() => [renamedJob])
 orphanResult = await flushGithubSaveQueue()
@@ -437,8 +438,8 @@ assert.equal(githubSaveQueueLength(), 1)
 assert.equal((await updateGithubQueue()).at(0).queueId, 'normal-job')
 assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'discarded-by-user')
 assert.equal(getGithubSyncStatus().parked, 0)
-// Flushing a parked job beside a valid job archives the parked one automatically
-// and still sends the valid save.
+// Flushing a URL-only parked job beside a valid job archives the parked one
+// automatically and still sends the valid save.
 await updateGithubQueue(() => [renamedJob, normalJob])
 const mixed = await flushGithubSaveQueue()
 assert.equal(mixed.ok, true)
@@ -449,3 +450,107 @@ assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).reason, 'au
 assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).job.queueId, 'renamed-ref-job')
 await updateGithubQueue(() => [])
 console.log('PASS: renamed or removed products self-clear parked jobs, and parked conflicts auto-archive without touching GitHub.')
+
+// A 409 on a save that still has photo bytes must rebase onto the latest
+// GitHub gallery and retry, not auto-archive the upload.
+await updateGithubQueue(() => [])
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [])
+await updateProductDraft(DROPPED_JOBS_KEY, [], () => [])
+const rebaseCalls = []
+stubFetch({
+  catalog: [{ id: 'BR-260', name: 'Bungadau', imageUrl: '', extraImageUrls: [] }],
+  worker: async (_url, options) => {
+    rebaseCalls.push(JSON.parse(options.body))
+    if (rebaseCalls.length === 1) return conflictResponse()
+    return new Response(JSON.stringify({ ok: true, id: 'BR-260', protectedUpdate: true, galleryReplaced: true, imageUrl: 'images/products/BR-260-new.jpg', extraImageUrls: [] }), { status: 200 })
+  },
+})
+await queueGithubProductSave({
+  id: 'BR-260',
+  name: 'Bungadau',
+  imageUrl: '',
+  extraImageUrls: [],
+  imageDataUrl: dataUrl,
+  syncProtected: true,
+  syncBaseGallery: { cover: 'images/products/old.jpg', extras: [] },
+  galleryChanged: true,
+}, { flush: false })
+const rebaseResult = await flushGithubSaveQueue()
+assert.equal(rebaseResult.ok, true)
+assert.equal(rebaseResult.flushed, 1)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal(rebaseCalls.length, 2)
+assert.deepEqual(rebaseCalls[1].baseGallery, { cover: '', extras: [] })
+assert.equal(rebaseCalls[1].photos.length, 1)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).some((row) => row.job?.product?.name === 'Bungadau'), false)
+console.log('PASS: a conflicting photo upload rebases onto the latest gallery and saves.')
+
+// Jobs that #309 auto-archived are restored once when they still have unsaved
+// photo bytes (or the GitHub gallery is still empty), then retried.
+await updateGithubQueue(() => [])
+await updateProductDraft(PRODUCT_RECEIPTS_KEY, [], () => [])
+const droppedPhotoJob = {
+  type: 'upsert', id: 'BR-253', product: { id: 'BR-253', name: 'Custom Shoe Rack Cabinet' },
+  protectedUpdate: true, baseGallery: { cover: 'images/products/stale.jpg', extras: [] },
+  gallery: { cover: '', extras: [] }, photos: [{ slot: 1, dataUrl }],
+  galleryConflict: true, queuedAt: 1000, queueId: 'dropped-photo-job',
+}
+await updateProductDraft(DROPPED_JOBS_KEY, [], () => [{ archivedAt: 1, reason: 'auto-archived-gallery-conflict', job: droppedPhotoJob }])
+const restoreCalls = []
+stubFetch({
+  catalog: [{ id: 'BR-253', name: 'Custom Shoe Rack Cabinet', imageUrl: '', extraImageUrls: [] }],
+  worker: async (_url, options) => {
+    restoreCalls.push(JSON.parse(options.body))
+    return new Response(JSON.stringify({ ok: true, id: 'BR-253', protectedUpdate: true, galleryReplaced: true, imageUrl: 'images/products/BR-253.jpg', extraImageUrls: [] }), { status: 200 })
+  },
+})
+const restoreResult = await flushGithubSaveQueue()
+assert.equal(restoreResult.ok, true)
+assert.equal(restoreResult.restored, 1)
+assert.equal(restoreResult.flushed, 1)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal(restoreCalls.length, 1)
+assert.deepEqual(restoreCalls[0].baseGallery, { cover: '', extras: [] })
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).some((row) => row.job?.queueId === 'dropped-photo-job'), false)
+console.log('PASS: auto-archived unsaved photo jobs restore once and retry.')
+
+// URL-only stale archives stay in local recovery storage and are not retried.
+await updateGithubQueue(() => [])
+await updateProductDraft(DROPPED_JOBS_KEY, [], () => [{
+  archivedAt: 1,
+  reason: 'auto-archived-gallery-conflict',
+  job: {
+    type: 'upsert', id: 'BR-101', product: { id: 'BR-101', name: 'Slim Kiosk', imageUrl: 'images/products/BR-101-old.jpg' },
+    gallery: { cover: 'images/products/BR-101-old.jpg', extras: [] }, photos: [], galleryConflict: true, queuedAt: 1, queueId: 'stale-url-job',
+  },
+}])
+let wroteStale = false
+stubFetch({
+  catalog: [{ id: 'BR-101', name: 'Slim Kiosk', imageUrl: 'images/products/BR-101-new.jpg', extraImageUrls: [] }],
+  worker: async () => {
+    wroteStale = true
+    return new Response(JSON.stringify({ ok: true }), { status: 200 })
+  },
+})
+const skippedRestore = await flushGithubSaveQueue()
+assert.equal(skippedRestore.restored || 0, 0)
+assert.equal(githubSaveQueueLength(), 0)
+assert.equal(wroteStale, false)
+assert.equal((await updateProductDraft(DROPPED_JOBS_KEY, [])).at(-1).job.queueId, 'stale-url-job')
+console.log('PASS: URL-only stale archives are not restored or written to GitHub.')
+
+// Unsaved photo bytes stay queued when the catalog cannot be loaded.
+await updateGithubQueue(() => [{
+  type: 'upsert', id: 'BR-260', product: { id: 'BR-260', name: 'Bungadau' },
+  protectedUpdate: true, gallery: { cover: '', extras: [] }, photos: [{ slot: 1, dataUrl }],
+  galleryConflict: true, queuedAt: 1, queueId: 'keep-payload',
+}])
+stubFetch({ catalog: null })
+const keptPayload = await flushGithubSaveQueue()
+assert.equal(githubSaveQueueLength(), 1)
+assert.equal((await updateGithubQueue()).at(0).queueId, 'keep-payload')
+assert.equal((await updateGithubQueue()).at(0).galleryConflict, true)
+assert.equal(keptPayload.ok, false)
+assert.equal(keptPayload.remaining, 1)
+await updateGithubQueue(() => [])
+console.log('PASS: unsaved photo bytes stay queued when the catalog is unavailable.')

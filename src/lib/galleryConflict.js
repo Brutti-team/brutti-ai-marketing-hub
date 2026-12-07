@@ -40,7 +40,61 @@ export function findCatalogRow(shared = [], job = {}) {
 // A real user edit whose photos still differ stays queued for review.
 export function shouldDropStaleGalleryJob(job, catalogRow) {
   if (!job || !catalogRow) return false
+  // New photo bytes are not represented in the URL gallery yet, so this is not stale.
+  if (jobHasPhotoPayload(job)) return false
   return sameGallery(jobDesiredGallery(job), catalogRow)
+}
+
+export function jobHasPhotoPayload(job) {
+  return (job?.photos || []).some((photo) => photo && (photo.dataUrl || photo.dataURL || photo.blob || photo.bytes))
+}
+
+export function catalogGalleryIsEmpty(catalogRow) {
+  if (!catalogRow) return true
+  const state = galleryState(catalogRow)
+  return !state.cover && !state.extras.length
+}
+
+// Rebase (and retry) only when this device still has unsaved photo bytes, or
+// when GitHub still has no photos and the edit wants to add some. URL-only
+// edits that disagree with an existing GitHub gallery stay archived/stale so
+// an older parked change cannot overwrite a newer save.
+export function shouldRebaseGalleryJob(job, catalogRow, { catalogAvailable = true, maxRebases = 1 } = {}) {
+  if (!job || job.type === 'delete' || job.type === 'kol') return false
+  if (!catalogAvailable) return false
+  if ((Number(job.rebaseCount) || 0) >= maxRebases) return false
+  if (catalogRow && shouldDropStaleGalleryJob(job, catalogRow)) return false
+  const desired = jobDesiredGallery(job)
+  const hasDesired = Boolean(desired.cover || desired.extras.length)
+  const hasPayload = jobHasPhotoPayload(job)
+  if (!hasDesired && !hasPayload) return false
+  const jobId = String(job.product?.id || job.id || '')
+  const sameId = !jobId || !catalogRow?.id || String(catalogRow.id) === jobId
+  // A name-only catalog match can be a different product (for example two
+  // "Panel" rows). Never apply a URL-only gallery onto that row.
+  if (!sameId) return false
+  if (hasPayload) return true
+  return Boolean(catalogRow) && catalogGalleryIsEmpty(catalogRow)
+}
+
+export function rebaseGalleryJob(job, catalogRow) {
+  const current = galleryState(catalogRow || {})
+  const desired = jobDesiredGallery(job)
+  const gallery = job?.gallery && typeof job.gallery.cover === 'string' && Array.isArray(job.gallery.extras)
+    ? { cover: job.gallery.cover, extras: [...job.gallery.extras] }
+    : { cover: desired.cover, extras: [...desired.extras] }
+  return {
+    ...job,
+    galleryConflict: false,
+    protectedUpdate: true,
+    rebaseCount: (Number(job.rebaseCount) || 0) + 1,
+    baseGallery: { cover: current.cover, extras: [...current.extras] },
+    gallery,
+  }
+}
+
+export function isAutoArchivedGalleryJob(row) {
+  return Boolean(row?.job) && row.reason === 'auto-archived-gallery-conflict'
 }
 
 // Every id that points at the same product as this job: its own local id, the
