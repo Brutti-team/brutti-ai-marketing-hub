@@ -37,6 +37,7 @@ import './hub-date-picker.css'
 import './app-error-recovery.css'
 import './product-gallery.css'
 import './studio-planner-viewport.css'
+import './mint-accent-unify.css'
 
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
 const loadAnalyticsCopy = () => import('./AnalyticsCopyPolish.jsx')

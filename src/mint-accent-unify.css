@@ -1,0 +1,85 @@
+/* BD-72: unify leftover accent/button chrome to the existing mint token
+   used by Add product / Tambah produk (#A8E6CF). Text and icons on mint
+   stay #0B0B0B for contrast. Semantic colours are left alone. */
+
+.notif-switch.is-on {
+  background: #A8E6CF;
+  border-color: #7FD1B0;
+}
+
+.notif-switch.is-on i {
+  background: #0B0B0B;
+}
+
+.notif-option input[type='checkbox'],
+.asset-upgrade-toggle input {
+  accent-color: #A8E6CF;
+}
+
+.notif-switch:focus-visible,
+.notif-chevron:focus-visible,
+.notif-option input:focus-visible {
+  outline-color: #7FD1B0;
+}
+
+html[data-theme='dark'] .notif-switch.is-on {
+  background: #A8E6CF;
+  border-color: #7FD1B0;
+}
+
+html[data-theme='dark'] .notif-switch.is-on i {
+  background: #0B0B0B;
+}
+
+.asset-upgrade-use {
+  background: #A8E6CF;
+  color: #0B0B0B;
+}
+
+.asset-upgrade-use:hover {
+  background: #B8F0DC;
+  color: #0B0B0B;
+}
+
+.mmd-seg button.active {
+  background: #A8E6CF;
+  color: #0B0B0B;
+}
+
+.core7-drive-icon {
+  background: #A8E6CF;
+  color: #0B0B0B;
+}
+
+.pcal-cell.is-today .pcal-num {
+  background: #A8E6CF;
+  color: #0B0B0B;
+}
+
+html[data-theme='dark'] .pcal-cell.is-today .pcal-num {
+  background: #A8E6CF;
+  color: #0B0B0B;
+}
+
+html[data-theme='dark'] .idea-vault-actions .button.primary,
+html[data-theme='dark'] .generator-form .button.primary.wide {
+  background: #A8E6CF !important;
+  border-color: #7FD1B0 !important;
+  color: #0B0B0B !important;
+}
+
+html[data-theme='dark'] .idea-vault-actions .button.primary:hover,
+html[data-theme='dark'] .generator-form .button.primary.wide:hover {
+  background: #B8F0DC !important;
+  color: #0B0B0B !important;
+}
+
+html[data-theme='dark'] .assist-steps b {
+  background: #A8E6CF !important;
+  color: #0B0B0B !important;
+}
+
+.free-assist-section-head > span {
+  background: #A8E6CF;
+  color: #0B0B0B;
+}
