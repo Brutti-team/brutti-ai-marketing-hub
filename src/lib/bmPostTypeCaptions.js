@@ -68,7 +68,7 @@ const BANKS = {
     ],
     mids: [
       'Kalau kamu rasa ngam, cerita ja sikit pasal diri kamu.',
-      'Tag atau share pada kawan yang mungkin berminat.',
+      'Kalau bukan kamu, mungkin kawan kamu yang ngam.',
       'Cerita ja apa yang kamu minat dan boleh buat.',
       'Tidak perlu malu, cerita ja kat kami.',
     ],
