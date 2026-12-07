@@ -48,6 +48,9 @@ export default function ProductImageGallery({
   const onPointerCancel = () => { startX.current = null }
 
   if (!current) return null
+  // The library renders ~190 cards at once: load photos only near the viewport and decode off the main thread.
+  // The big editor preview (plainImg) is always on screen, so it stays eager.
+  const lazyImg = plainImg ? {} : { loading: 'lazy', decoding: 'async' }
 
   return (
     <div
@@ -59,9 +62,9 @@ export default function ProductImageGallery({
       onPointerLeave={onPointerCancel}
     >
       {plainImg || current.src.startsWith('blob:') || current.src.startsWith('data:') ? (
-        <img className={imgClassName} src={current.src} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} draggable="false" />
+        <img className={imgClassName} src={current.src} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} draggable="false" {...lazyImg} />
       ) : (
-        <PreferWebpImg className={imgClassName} src={current.src} product={product} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} referrerPolicy={referrerPolicy} onError={onImageError} draggable="false" />
+        <PreferWebpImg className={imgClassName} src={current.src} product={product} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} referrerPolicy={referrerPolicy} onError={onImageError} draggable="false" {...lazyImg} />
       )}
       {showArrows && slides.length > 1 ? (
         <>

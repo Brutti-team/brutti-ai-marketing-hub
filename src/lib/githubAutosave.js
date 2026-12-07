@@ -287,12 +287,20 @@ function recordDroppedMigrationJob(job) {
   try { recordSkippedMigrationDuplicate(window.localStorage, id) } catch { /* history is best-effort */ }
 }
 
-async function loadCatalogForConflict() {
-  try {
-    return await fetchFreshCatalogProducts()
-  } catch {
-    return null
+// One queue pass can look at the catalog once per queued photo job (each failed or parked job
+// re-checks it). products.json is ~140 KB and fetched uncached, so ten jobs meant ten downloads
+// within seconds and the hub felt frozen. Within a single pass they now share one download.
+// The copy is dropped when the pass starts and ends, so every new pass reads a fresh catalog,
+// and a failed download is never kept.
+let catalogLoad = null
+function resetCatalogForConflict() { catalogLoad = null }
+function loadCatalogForConflict() {
+  if (!catalogLoad) {
+    const load = fetchFreshCatalogProducts().catch(() => null)
+    load.then((catalog) => { if (!catalog && catalogLoad === load) catalogLoad = null })
+    catalogLoad = load
   }
+  return catalogLoad
 }
 
 async function archiveDroppedJobs(jobs, reason) {
@@ -430,6 +438,13 @@ async function resolveFreshGalleryConflict(job) {
 }
 
 async function drainGithubSaveQueue() {
+  resetCatalogForConflict()
+  try {
+    return await drainGithubSaveQueuePass()
+  } finally { resetCatalogForConflict() }
+}
+
+async function drainGithubSaveQueuePass() {
   let flushed = 0
   const attempted = new Set()
   const failures = []
