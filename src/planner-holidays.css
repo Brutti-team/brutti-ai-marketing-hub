@@ -13,6 +13,7 @@
 }
 .pcal-holiday-name { min-width: 0; max-width: 100%; color: inherit; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .pcal-holiday-name.is-short { display: none; }
+html[data-theme='dark'] .pcal-holiday .pcal-holiday-est { color: #0B0B0B !important; }
 .pcal-holiday-est { flex: none; margin: 0; color: #0B0B0B; font-size: 9px; font-weight: 500; font-style: italic; opacity: .75; }
 button.pcal-holiday.is-cuti { pointer-events: auto; cursor: pointer; width: 100%; }
 button.pcal-holiday.is-cuti:hover { background: #c6efdf; }
