@@ -10,7 +10,6 @@ import { PUSH_STATUS_EVENT, disablePush, enablePush, pushStatus, schedulePlanner
 const OPTIONS = [
   { key: 'review', label: 'Content waiting for review' },
   { key: 'plan', label: 'Today’s posting plan' },
-  { key: 'workspace', label: 'Google workspace not connected' },
   { key: 'calendar', label: 'Reminder Calendar Planner' },
   { key: 'showBell', label: 'Show notification bell icon' },
 ]
@@ -37,15 +36,7 @@ const PUSH_COPY = {
   unsupported: 'On iPhone, add the app to the Home Screen and open it from the icon (iOS 16.4 or newer).',
   'needs-setup': 'Set up GitHub save below first, then turn this on.',
   off: 'Get Calendar Planner reminders on your phone even when the app is closed.',
-  on: 'On. Reminders arrive at each task time (08:00 if no time).',
-}
-
-function Moon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-    </svg>
-  )
+  on: 'On. Each reminder arrives at its task time. Tasks with no time: 8:00 AM.',
 }
 
 function Toggle({ checked, onChange, label }) {
@@ -180,7 +171,7 @@ export default function NotificationSettingsCard() {
         <div className="notif-row notif-main">
           <span className="settings-list-icon"><PhoneGlyph /></span>
           <span className="settings-list-copy">
-            <strong>Phone push reminders</strong>
+            <strong>Phone reminder</strong>
             <small>{PUSH_COPY[push]}</small>
             {pushError ? <small className="notif-push-error" role="alert">{pushError}</small> : null}
             {pushNote ? <small className="notif-push-note" role="status">{pushNote}</small> : null}
@@ -189,25 +180,12 @@ export default function NotificationSettingsCard() {
             {push === 'unsupported' || push === 'needs-setup' ? <span className="notif-state">{push === 'unsupported' ? 'Not supported' : 'Setup needed'}</span> : (
               <>
                 <span className="notif-state">{pushBusy ? '…' : push === 'on' ? 'On' : 'Off'}</span>
-                <Toggle checked={push === 'on'} onChange={(value) => { if (!pushBusy) onPush(value) }} label="Phone push reminders" />
+                <Toggle checked={push === 'on'} onChange={(value) => { if (!pushBusy) onPush(value) }} label="Phone reminder" />
               </>
             )}
           </span>
         </div>
         {push === 'on' ? <div className="notif-push-actions"><button type="button" className="button secondary small" disabled={pushBusy} onClick={onTestPush}>Send test</button></div> : null}
-      </section>
-      <section className="notif-card">
-        <div className="notif-row notif-main">
-          <span className="settings-list-icon"><Moon /></span>
-          <span className="settings-list-copy">
-            <strong>Do not disturb</strong>
-            <small>Hide the red count on the bell, reminders stay in the list</small>
-          </span>
-          <span className="notif-controls">
-            <span className="notif-state">{prefs.dnd ? 'On' : 'Off'}</span>
-            <Toggle checked={prefs.dnd} onChange={(value) => update({ dnd: value })} label="Do not disturb" />
-          </span>
-        </div>
       </section>
     </div>
   )

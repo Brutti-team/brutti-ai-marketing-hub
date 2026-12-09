@@ -1979,7 +1979,7 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
   const settingsSections = [
     { id: 'display', title: 'Display', description: 'Brightness and light or dark mode', icon: 'monitor' },
     { id: 'access', title: 'Access', description: SHOW_GOOGLE_CONNECT ? 'Workspace key, connection and review rules' : 'Data source and review rules', icon: 'key' },
-    { id: 'github-save', title: 'GitHub save', description: 'Save product edits to GitHub', icon: 'file' },
+    { id: 'github-save', title: 'GitHub Access', description: 'Save product edits to GitHub', icon: 'file' },
     { id: 'notification', title: 'Notification', description: 'Action Center reminders', icon: 'bell' },
     { id: 'language', title: 'Language', description: 'Bahasa Melayu / English', icon: 'globe' },
   ]
