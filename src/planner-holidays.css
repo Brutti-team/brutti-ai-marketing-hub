@@ -46,7 +46,13 @@ html[data-theme='dark'] .pcal-daypop-item.tone-cuti .pcal-daypop-copy strong { c
     justify-content: center; padding: 1px 2px; border-left: 0; border-radius: 4px;
     font-size: 9px; line-height: 1.15; text-align: center;
   }
-  .pcal-holiday-name { hyphens: none; }
+  /* Never split a word mid-word (Michelle, t774s5057). The label uses the full cell width and a font that
+     scales with the cell (container query), capped at 9px, so long words like "Christmas" fit whole. */
+  .pcal-cell { container-type: inline-size; }
+  .pcal-holidays { padding: 0; }
+  .pcal-holiday { padding: 1px 0; }
+  .pcal-holiday-name { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+  .pcal-holiday { font-size: clamp(6px, 15.5cqi, 9px); }
   .pcal-holiday-name.is-full { display: none; }
   .pcal-holiday-name.is-short { display: inline; }
 }
