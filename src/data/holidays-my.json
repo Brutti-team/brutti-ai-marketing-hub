@@ -10,7 +10,7 @@
   ],
   "notes": [
     "scope 'national' = public holiday across Malaysia including Sabah; 'sabah' = Sabah state public holiday.",
-    "estimated true = the official list marks the date as subject to change (moon sighting / religious calendar). The UI shows a small 'anggaran' note.",
+    "estimated true = the official list marks the date as subject to change (moon sighting / religious calendar). Kept in the data only; not shown in the calendar (Michelle, t768u).",
     "Replacement (cuti ganti) days are not included: they are not listed in the Sabah official tables and are announced separately by the state."
   ],
   "holidays": [
