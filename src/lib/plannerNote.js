@@ -4,14 +4,15 @@
 //   [x] done item
 // The optional "@HH:MM " time prefix comes first, then an optional kind mark
 // (Michelle, 26 Nov 2026). Checklist lines are always the trailing lines.
-// Kinds (Michelle, 7 Dec 2026): Task, Content, Event, Reminder. Older marks
+// Kinds (Michelle, 7 Dec 2026): Task, Content, Event, Reminder; Cuti added 9 Dec 2026. Older marks
 // (#Posting and former Status values) are still recognised and mapped, so
 // existing shared-planner rows are not lost.
 const TIME_PREFIX = /^@(\d{2}:\d{2})\s?/
-const KIND_MARK = /^#(Event|Posting|Task|Content|Reminder)\s?/
+const KIND_MARK = /^#(Event|Posting|Task|Content|Reminder|Cuti)\s?/
 const ITEM_LINE = /^\[( |x|X)\]\s?(.*)$/
 
-export const PLAN_ITEM_TYPES = ['Task', 'Content', 'Event', 'Reminder']
+// 'Cuti' (Leave) added for Michelle's own leave / company off days (BD-84, 9 Dec 2026). Shown with holiday styling.
+export const PLAN_ITEM_TYPES = ['Task', 'Content', 'Event', 'Reminder', 'Cuti']
 export const DEFAULT_PLAN_ITEM_TYPE = 'Task'
 export const NOTE_KINDS = PLAN_ITEM_TYPES
 
