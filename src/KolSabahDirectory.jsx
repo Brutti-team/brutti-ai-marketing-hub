@@ -8,6 +8,7 @@ import { PreferWebpImg } from './lib/PreferWebpImg.jsx'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
 import { KolApproachTemplateModal } from './KolApproachTemplateModal.jsx'
+import NotesChecklistField from './NotesChecklistField.jsx'
 
 const PLATFORM_FIELDS = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']]
 
@@ -116,7 +117,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
                 <div className="two-fields">{PLATFORM_FIELDS.slice(1, 3).map(([field, label]) => <KolField key={field} label={label}><input value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></KolField>)}</div>
                 <div className="two-fields"><KolField label={PLATFORM_FIELDS[3][1]}><input value={draft.youtube || ''} onChange={update('youtube')} placeholder="https://"/></KolField><KolField label="Business contact"><input value={draft.businessContact} onChange={update('businessContact')} placeholder="e.g. 012-345 6789"/></KolField></div>
                 <KolField label="Source"><input value={draft.source} onChange={update('source')}/></KolField>
-                <KolField label="Notes"><textarea rows={2} value={draft.notes} onChange={update('notes')}/></KolField>
+                <NotesChecklistField value={draft.notes} onChange={(notes) => setDraft((current) => ({ ...current, notes }))} rows={2} className="kol-notes-field"/>
               </details>
             </div>
             <div className="modal-actions"><div /><div><button type="button" className="button secondary" onClick={closeDraft}>Cancel</button><button className="button primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></div>

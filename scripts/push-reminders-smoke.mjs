@@ -4,7 +4,7 @@ import { webcrypto } from 'node:crypto'
 import { buildPlannerSnapshot, dueReminders, reminderDueAt, reminderBody, snapshotPlan } from '../src/lib/reminderSchedule.js'
 import { parsePlanObjective, buildPlanObjective, normalizePlanItemType, withPlanItemType, DEFAULT_PLAN_ITEM_TYPE } from '../src/lib/plannerNote.js'
 import { b64urlToBytes, bytesToB64url, deriveContentKeys, encryptPayload, vapidAuthorization, validSubscription } from '../worker/github-save/src/webpush.js'
-import { runReminderCron } from '../worker/github-save/src/reminders.js'
+import { runReminderCron, handlePushTest, itemUrl } from '../worker/github-save/src/reminders.js'
 import worker from '../worker/github-save/src/index.js'
 
 const subtle = webcrypto.subtle
@@ -105,6 +105,30 @@ assert.match(pushed[0].init.headers.Authorization, /^vapid t=/)
 result = await runReminderCron(env, at('2026-12-05T06:36:00Z'), fakePush)
 assert.deepEqual(result, { due: 1, sent: 0, source: 'legacy' }, 'KV dedupe: sent once only')
 assert.equal(pushed.length, 1)
+// BD-86: every reminder carries the item id and a URL that opens that item (cron and test push).
+const decryptPush = async (init) => {
+  const rec = new Uint8Array(init.body)
+  const aPub = rec.slice(21, 21 + rec[20])
+  const aKey = await subtle.importKey('raw', aPub, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+  const shared = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: aKey }, ua.privateKey, 256))
+  const keys = await deriveContentKeys(shared, auth, uaPublic, aPub, rec.slice(0, 16))
+  const aesKey = await subtle.importKey('raw', keys.cek, 'AES-GCM', false, ['decrypt'])
+  const clear = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: keys.nonce, tagLength: 128 }, aesKey, rec.slice(21 + rec[20])))
+  return JSON.parse(new TextDecoder().decode(clear.slice(0, -1)))
+}
+const cronPayload = await decryptPush(pushed[0].init)
+assert.equal(cronPayload.id, 'a')
+assert.equal(cronPayload.url, '/brutti-ai-marketing-hub/?page=planner&item=a')
+assert.equal(cronPayload.title, 'Shoot reel')
+assert.equal(itemUrl('x y/1'), '/brutti-ai-marketing-hub/?page=planner&item=x%20y%2F1', 'id is URL-encoded')
+assert.equal(itemUrl(''), '/brutti-ai-marketing-hub/?page=planner', 'no id: plain planner link')
+await handlePushTest(env, fakePush)
+const testPayload = await decryptPush(pushed.at(-1).init)
+assert.equal(testPayload.tag, 'brutti-push-test')
+assert.match(testPayload.url, /^\/brutti-ai-marketing-hub\/\?page=planner&item=(a|b)$/, 'test push opens a real planner item')
+assert.equal(testPayload.id, testPayload.url.split('item=')[1])
+pushed.pop()
+
 pushStatus = 410
 result = await runReminderCron(env, at('2026-12-05T00:05:00Z'), fakePush)
 assert.equal(result.sent, 0)
@@ -128,9 +152,13 @@ assert.equal(shown.length, 0, 'no evening-before pop-up')
 fireDueSystemNotifications(prefs, new Date(2026, 11, 5, 8, 1))
 await new Promise((r) => setTimeout(r, 10))
 assert.deepEqual(shown.map((n) => n.title), ['Task A'], 'untimed task at 08:00')
+assert.equal(shown[0].data.id, '1', 'in-app pop-up carries the item id too')
+assert.match(shown[0].data.url, /\?page=planner&item=1$/)
 storage.set('brutti-push-active-v1', '1')
 fireDueSystemNotifications(prefs, new Date(2026, 11, 5, 14, 31))
 await new Promise((r) => setTimeout(r, 10))
 assert.equal(shown.length, 1, 'phone push on: no duplicate in-app pop-up')
+
+await import('./sw-notification-click-smoke.mjs')
 
 console.log('PASS: push reminders (task time, 08:00 default, no Esok), Web Push crypto, Worker routes, cron dedupe and 410 cleanup.')
