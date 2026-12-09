@@ -66,7 +66,8 @@ import KolSabahDirectory from './KolSabahDirectory'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
-import { OPEN_HUB_ITEM_EVENT } from './lib/hubReminders'
+import { OPEN_HUB_ITEM_EVENT, openHubItem } from './lib/hubReminders'
+import { NOT_FOUND_WAIT_MS, startNotificationDeepLink } from './lib/notificationDeepLink'
 import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
@@ -2189,6 +2190,23 @@ function App() {
     window.addEventListener(OPEN_HUB_ITEM_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_HUB_ITEM_EVENT, onOpen)
   }, [setPage])
+  // Phone notification tap: open the exact planner item once the planner has it (waits a few
+  // seconds for the shared planner to sync, then says so instead of failing silently).
+  const [notificationItem, setNotificationItem] = useState(null)
+  useEffect(() => startNotificationDeepLink((id) => setNotificationItem({ id, at: Date.now() })), [])
+  useEffect(() => {
+    if (!notificationItem) return undefined
+    if (plans.some((plan) => String(plan.id) === String(notificationItem.id))) {
+      openHubItem({ page: 'planner', kind: 'plan', id: notificationItem.id })
+      setNotificationItem(null)
+      return undefined
+    }
+    const timer = window.setTimeout(() => {
+      toast('Task dari notification tu ndak jumpa. Mungkin sudah dipadam, atau belum sempat sync.')
+      setNotificationItem(null)
+    }, Math.max(0, notificationItem.at + NOT_FOUND_WAIT_MS - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [notificationItem, plans, toast])
   useEffect(() => {
     if (productDraftError || deletedDraftError) toast(productDraftError || deletedDraftError)
   }, [productDraftError, deletedDraftError, toast])

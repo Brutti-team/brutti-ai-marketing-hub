@@ -63,9 +63,10 @@ function readNotified() {
   try { const value = JSON.parse(window.localStorage.getItem(NOTIFIED_KEY) || '[]'); return new Set(Array.isArray(value) ? value : []) } catch { return new Set() }
 }
 
-async function show(title, body, tag) {
+async function show(title, body, tag, id = '') {
   const base = import.meta.env?.BASE_URL || '/brutti-ai-marketing-hub/'
-  const options = { body, tag, icon: `${base}icons/brutti-app-icon-512.png`, badge: `${base}icons/brutti-app-icon-512.png`, data: { url: base } }
+  const url = id ? `${base}?page=planner&item=${encodeURIComponent(id)}` : base
+  const options = { body, tag, icon: `${base}icons/brutti-app-icon-512.png`, badge: `${base}icons/brutti-app-icon-512.png`, data: { url, id } }
   try {
     const registration = await navigator.serviceWorker?.getRegistration?.(base)
     if (registration?.showNotification) { await registration.showNotification(title, options); return }
@@ -90,7 +91,7 @@ export function fireDueSystemNotifications(prefs, now = new Date()) {
     const note = splitNote(byId.get(item.id) || {}).note.trim()
     const timeLabel = item.time ? formatDisplayTimeFromHm(item.time) : ''
     const body = [timeLabel, note].filter(Boolean).join(' · ') || (uiLanguage() === 'en' ? 'Calendar Planner' : reminderBody(item))
-    show(item.title, body, `brutti-cal-${key}`)
+    show(item.title, body, `brutti-cal-${key}`, item.id)
   })
   if (changed) {
     try { window.localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...sent].slice(-300))) } catch { /* storage blocked */ }
