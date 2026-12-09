@@ -1,0 +1,28 @@
+/* Notes | Checklist field (BD-83). Mint chip with #0B0B0B text, light and dark, phone and laptop. */
+.nc-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: left; margin-top: 13px; }
+.product-ref-fields .nc-field, .kol-add-body .nc-field { margin-top: 0; }
+.nc-head { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; }
+.nc-label { margin: 0; font-weight: 600; text-align: center; }
+.nc-toggle { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 2px; border: 1px solid var(--line, #dcdad4); border-radius: 999px; background: var(--panel, #fffefa); }
+.nc-toggle button { min-height: 32px; min-width: 64px; border: 0; border-radius: 999px; background: transparent; color: var(--charcoal, #202522); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 14px; cursor: pointer; }
+.nc-toggle button.active { background: var(--mint, #A8E6CF); color: #0B0B0B; }
+.nc-field textarea { width: 100%; box-sizing: border-box; }
+.nc-checklist { display: block; width: 100%; }
+.nc-checklist .pcal-checklist { margin-top: 0; }
+.nc-checklist .pcal-check-row input[type=text], .nc-checklist .pcal-check-add input[type=text] { min-height: 40px; }
+.nc-checklist .pcal-check-remove { width: 36px; height: 36px; }
+.nc-checklist .pcal-check-row input[type=checkbox] { width: 20px; height: 20px; }
+.nc-checklist .pcal-check-add .button { white-space: nowrap; min-height: 40px; }
+html[data-theme='dark'] .nc-toggle { background: #151c18; border-color: var(--line, #2c3a32); }
+html[data-theme='dark'] .nc-toggle button { color: #c9d3cc; }
+html[data-theme='dark'] .nc-toggle button.active { background: var(--mint, #A8E6CF); color: #0B0B0B; }
+html[data-theme='dark'] .nc-checklist .pcal-check-remove { color: #aab5ae; }
+html[data-theme='dark'] .nc-checklist .pcal-check-remove:hover { background: #26332c; color: #fff; }
+html[data-theme='dark'] .nc-checklist .pcal-check-row input[type=checkbox] { accent-color: var(--mint, #A8E6CF); }
+@media (max-width: 520px) {
+  .nc-toggle button { min-height: 36px; padding: 4px 12px; }
+  .nc-checklist .pcal-check-add { flex-wrap: wrap; }
+  .nc-checklist .pcal-check-add input[type=text] { flex: 1 1 100%; }
+  .nc-checklist .pcal-check-add .button { flex: 1 1 100%; }
+}
+.modal .nc-field .nc-checklist input[type=text], .modal .nc-field textarea, .nc-field .nc-checklist input[type=text] { text-align: left !important; }
