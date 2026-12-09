@@ -51,6 +51,9 @@ assert.ok(!/Status:|bajet|data semak/i.test(safe), 'no internal status')
 const noActivities = t.buildKolApproachMessage({ name: 'Jay', notes: 'Brutti Open Day KOL (Marketing Tools Sheet, cost RM200).' })
 assert.ok(!noActivities.includes('Antara aktiviti'), 'heading dropped when no usable notes')
 
+// PR #322 checklist storage format: lines "[ ] item" / "[x] item" -> one bullet each, marks stripped
+assert.deepEqual(t.kolActivityItems('[ ] Lawatan bengkel\n[x] Demo buat meja'), ['Lawatan bengkel', 'Demo buat meja'])
+
 // Nama kamu remembered
 assert.equal(t.loadKolSenderName(), '')
 t.saveKolSenderName(' Michelle ')

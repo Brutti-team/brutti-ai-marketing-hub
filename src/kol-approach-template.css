@@ -1,45 +1,12 @@
 /* BD-82: "Template" button on KOL cards + approach message panel. */
 
-/* Card row: Details + Template stacked (full card width), pencil beside the stack.
-   KOL cards are 7 across on laptop and 3 across on phone, too narrow for 3 buttons in one row. */
-.kol-directory .kol-card footer.card-actions-row.kol-card-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
+/* Card row: [Details] [chat icon: Template mesej] [pencil], one row like before BD-82. */
+.kol-directory .kol-card footer.card-actions-row .button.kol-template-btn {
+  flex: 0 0 40px;
 }
-.kol-card-text-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-.kol-directory .kol-card footer.card-actions-row.kol-card-actions .kol-card-text-actions .button,
-.kol-directory .kol-card footer.card-actions-row.kol-card-actions .kol-card-text-actions .button.small {
-  width: 100%;
-  min-width: 0;
-  flex: none;
-  margin: 0;
-  padding: 4px 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: clip;
-}
-@media (max-width: 699px) {
-  /* Phone: 3 cards across. Pencil moves under the two full-width text buttons. */
-  .kol-directory .kol-card footer.card-actions-row.kol-card-actions {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: stretch;
-    gap: 5px;
-  }
-  .kol-directory .kol-card footer.card-actions-row.kol-card-actions .button.card-edit-btn {
-    justify-self: center;
-  }
-  .kol-directory .kol-card footer.card-actions-row.kol-card-actions .kol-card-text-actions .button.small {
-    min-height: 32px;
-    font-size: 11px;
-    padding: 3px 4px;
-  }
+.kol-directory .kol-card footer.card-actions-row .button.kol-template-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* Panel */
@@ -154,4 +121,52 @@ html[data-theme='dark'] .kol-template-field .kol-add-label {
   .kol-template-fields { margin-bottom: 10px; }
   .kol-template-preview { padding: 10px 12px; line-height: 1.4; }
   .kol-template-modal .kol-template-actions { margin-top: 10px; }
+}
+
+/* Laptop / tablet: KOL cards are small (7 across at 1280), so tighten the row a little. */
+@media (min-width: 700px) {
+  .kol-directory .kol-card footer.card-actions-row {
+    gap: 5px;
+  }
+  .kol-directory .kol-card footer.card-actions-row .button.small:not(.card-edit-btn) {
+    padding-inline: 4px;
+  }
+}
+
+
+/* Phone (3 cards across): the row [Details] [chat 40] [pencil 40] needs ~136px, but a 390px
+   screen gives each card ~96px. Reclaim the page side padding (only while the KOL directory is
+   shown) and make the two icon buttons 30px wide x 40px tall, so all three fit at 390px. */
+@media (max-width: 699px) {
+  main:has(.kol-directory) {
+    padding-inline: 6px;
+  }
+  .marketing-tools-page:has(.kol-directory) {
+    padding-inline: 4px;
+  }
+  .kol-directory.panel {
+    padding-inline: 6px;
+  }
+  .kol-directory .kol-card footer.card-actions-row .button.small:not(.card-edit-btn) {
+    padding-inline: 2px;
+  }
+  .kol-directory .kol-card {
+    padding-inline: 2px;
+  }
+  .kol-directory .kol-grid {
+    gap: 5px;
+  }
+  .kol-directory .kol-card footer.card-actions-row {
+    gap: 2px;
+  }
+  /* Icon buttons: 30px wide but 40px tall (tap target height 40). */
+  .kol-directory .kol-card footer.card-actions-row .button.card-edit-btn {
+    flex-basis: 30px;
+    width: 30px;
+    min-width: 30px;
+    max-width: 30px;
+    height: 40px;
+    min-height: 40px;
+    max-height: 40px;
+  }
 }
