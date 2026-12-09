@@ -1,0 +1,157 @@
+/* BD-82: "Template" button on KOL cards + approach message panel. */
+
+/* Card row: Details + Template stacked (full card width), pencil beside the stack.
+   KOL cards are 7 across on laptop and 3 across on phone, too narrow for 3 buttons in one row. */
+.kol-directory .kol-card footer.card-actions-row.kol-card-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.kol-card-text-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.kol-directory .kol-card footer.card-actions-row.kol-card-actions .kol-card-text-actions .button,
+.kol-directory .kol-card footer.card-actions-row.kol-card-actions .kol-card-text-actions .button.small {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  margin: 0;
+  padding: 4px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+@media (max-width: 699px) {
+  /* Phone: 3 cards across. Pencil moves under the two full-width text buttons. */
+  .kol-directory .kol-card footer.card-actions-row.kol-card-actions {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    gap: 5px;
+  }
+  .kol-directory .kol-card footer.card-actions-row.kol-card-actions .button.card-edit-btn {
+    justify-self: center;
+  }
+  .kol-directory .kol-card footer.card-actions-row.kol-card-actions .kol-card-text-actions .button.small {
+    min-height: 32px;
+    font-size: 11px;
+    padding: 3px 4px;
+  }
+}
+
+/* Panel */
+.kol-template-modal {
+  width: min(620px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.kol-template-fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.kol-template-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  grid-column: span 2;
+}
+.kol-template-field-sender,
+.kol-template-field-collab {
+  grid-column: span 3;
+}
+.kol-template-field .kol-add-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.kol-template-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.kol-template-preview {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line, #d9dcd6);
+  border-radius: 12px;
+  background: rgba(168, 230, 207, .14);
+  color: var(--charcoal, #202522);
+  font: 400 14px/1.5 inherit;
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.kol-template-modal .kol-template-actions {
+  margin-top: 14px;
+  padding-top: 0;
+}
+.kol-template-modal .kol-template-copy,
+.kol-template-modal .kol-template-copy:hover,
+.kol-template-modal .kol-template-copy:focus {
+  background: #A8E6CF;
+  border-color: #7FD1B0;
+  color: #0B0B0B !important;
+}
+html[data-theme='dark'] .kol-template-preview {
+  background: #1b2420;
+  border-color: #3a463f;
+  color: #e7eee9;
+}
+html[data-theme='dark'] .kol-template-field .kol-add-label {
+  color: #e7eee9;
+}
+@media (max-width: 560px) {
+  .kol-template-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  /* Phone: 2 x 2 compact fields so more of the message shows without scrolling. */
+  .kol-template-field,
+  .kol-template-field-sender,
+  .kol-template-field-collab,
+  .kol-template-field-date,
+  .kol-template-field-time {
+    grid-column: span 1;
+  }
+  .kol-template-field-place {
+    grid-column: span 2;
+  }
+  .kol-template-field input {
+    min-height: 36px;
+    padding: 5px 8px;
+  }
+  .kol-template-preview {
+    font-size: 13.5px;
+  }
+}
+
+/* Short laptop screens: tighten the panel so the whole message fits. */
+@media (min-width: 561px) and (max-height: 820px) {
+  .kol-template-modal { padding-top: 16px; padding-bottom: 14px; }
+  .kol-template-modal .modal-head { margin-bottom: 10px; }
+  .kol-template-fields { margin-bottom: 10px; gap: 8px; }
+  .kol-template-preview { padding: 10px 14px; line-height: 1.4; }
+  .kol-template-modal .kol-template-actions { margin-top: 10px; }
+}
+@media (max-width: 560px) {
+  .kol-template-modal { padding: 16px 14px 12px; }
+  .kol-template-modal .modal-head { margin-bottom: 10px; }
+  .kol-template-fields { margin-bottom: 10px; }
+  .kol-template-preview { padding: 10px 12px; line-height: 1.4; }
+  .kol-template-modal .kol-template-actions { margin-top: 10px; }
+}
