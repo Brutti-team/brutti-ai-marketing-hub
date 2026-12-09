@@ -1,0 +1,51 @@
+/* BD-84: Malaysian + Sabah public holidays and user-added "Cuti" notes in the Calendar Planner.
+   Holiday labels use the mint token (#A8E6CF) with dark ink #0B0B0B in both light and dark mode.
+   Labels are plain spans (pointer-events none) so tapping / clicking the day still opens or adds a note. */
+
+.pcal-holidays { display: grid; gap: 2px; min-width: 0; }
+.pcal-holiday {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; width: 100%;
+  min-width: 0; max-width: 100%; box-sizing: border-box;
+  padding: 2px 5px; border: 0; border-left: 3px solid #6fc9a8; border-radius: 5px;
+  background: #d9f5ea; color: #0B0B0B;
+  font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.25; text-align: left;
+  pointer-events: none;
+}
+.pcal-holiday-name { min-width: 0; max-width: 100%; color: inherit; white-space: normal; overflow-wrap: normal; word-break: normal; }
+.pcal-holiday-name.is-short { display: none; }
+.pcal-holiday-est { flex: none; margin: 0; color: #0B0B0B; font-size: 9px; font-weight: 500; font-style: italic; opacity: .75; }
+button.pcal-holiday.is-cuti { pointer-events: auto; cursor: pointer; width: 100%; }
+button.pcal-holiday.is-cuti:hover { background: #c6efdf; }
+.pcal-cell.is-outside .pcal-holidays { opacity: .6; }
+
+/* User-added Cuti notes in the chips tray and the day sheet: same holiday styling. */
+.pcal-chip.tone-cuti, .pcal-daypop-item.tone-cuti { --c: #6fc9a8; --bg: #d9f5ea; background: #d9f5ea; color: #0B0B0B; }
+.pcal-chip.tone-cuti small, .pcal-daypop-item.tone-cuti .pcal-daypop-copy small { color: #0B0B0B; opacity: .75; }
+.pcal-dots i.tone-cuti { --c: #6fc9a8; }
+
+/* Day detail (day sheet) */
+.pcal-daypop-holidays { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.pcal-holiday.is-detail { font-size: 12.5px; padding: 5px 8px; }
+
+/* Dark mode: keep mint fill + #0B0B0B ink so the wording never sinks into the background. */
+html[data-theme='dark'] .pcal-holiday,
+html[data-theme='dark'] .pcal-chip.tone-cuti,
+html[data-theme='dark'] .pcal-daypop-item.tone-cuti { background: #A8E6CF; color: #0B0B0B; border-left-color: #5fbf9c; }
+html[data-theme='dark'] .pcal-holiday-est,
+html[data-theme='dark'] .pcal-chip.tone-cuti small,
+html[data-theme='dark'] .pcal-daypop-item.tone-cuti .pcal-daypop-copy small { color: #0B0B0B; }
+html[data-theme='dark'] button.pcal-holiday.is-cuti:hover { background: #bdeeda; }
+html[data-theme='dark'] .pcal-daypop-item.tone-cuti .pcal-daypop-copy strong { color: #0B0B0B; }
+
+/* Phone: cells are narrow; show the short holiday name, allow two lines. */
+@media (max-width: 600px) {
+  .pcal-holidays { width: 100%; gap: 2px; padding: 0 1px; }
+  .pcal-holiday {
+    justify-content: center; padding: 1px 2px; border-left: 0; border-radius: 4px;
+    font-size: 9px; line-height: 1.15; text-align: center;
+  }
+  .pcal-holiday-name { hyphens: none; }
+  .pcal-holiday-name.is-full { display: none; }
+  .pcal-holiday-name.is-short { display: inline; }
+  .pcal-holiday-est { font-size: 8px; }
+}

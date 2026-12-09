@@ -446,6 +446,8 @@ export const EXTRA_PAIRS = [
   ['Posting', 'Posting'],
   ['Task', 'Tugas'],
   ['Reminder', 'Peringatan'],
+  ['Leave', 'Cuti'], // Planner Type option 'Cuti' (BD-84)
+  ['Estimated', 'Anggaran'], // Holiday dates subject to official announcement (BD-84)
   ['Choose type', 'Pilih jenis'],
   ['Showing', 'Memaparkan', 'Ditunjukkan'],
   ['Load more', 'Muat lagi', 'Muat lagi'],
