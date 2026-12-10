@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { calendarAlerts, fireDueSystemNotifications } from './lib/calendarReminders'
 import { campaignAlerts, contentAlerts, openHubItem } from './lib/hubReminders'
 import { ALERT_PREF_BY_ID, NOTIFICATION_PREFS_EVENT, readNotificationPrefs } from './lib/notificationPrefs'
-import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
 
 const READ_KEY = 'brutti-action-center-read-v1'
 
@@ -37,25 +36,7 @@ function navTo(label) {
 }
 
 function readDashboardSignals() {
-  const alerts = []
-
-  const topbarStatus = Array.from(document.querySelectorAll('.topbar .status-chip'))
-    .map((element) => element.textContent || '')
-    .join(' ')
-
-  if (SHOW_GOOGLE_WORKSPACE_PROMPTS && /local mode/i.test(topbarStatus)) {
-    alerts.push({
-      id: 'workspace-local',
-      level: 'alert',
-      title: 'Google workspace belum connected',
-      detail: 'Shared save, Drive dan sync team belum aktif. Local mode masih boleh digunakan untuk preview.',
-      action: 'Settings',
-      button: 'Check Settings',
-      target: { page: 'settings' },
-    })
-  }
-
-  return alerts
+  return []
 }
 
 function alertsMatch(current, next) {

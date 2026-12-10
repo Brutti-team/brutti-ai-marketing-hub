@@ -64,7 +64,6 @@ export const EXTRA_PAIRS = [
   ['Allow pop-up reminders for Calendar Planner notes on this device.', 'Benarkan peringatan timbul untuk nota Perancang Kalendar pada peranti ini.', 'Benarkan reminder pop-up untuk nota Calendar Planner pada peranti ini.'],
   ['Action Center reminders', 'Peringatan Pusat Tindakan', 'Reminder Action Center'],
   ['Workspace key, connection and review rules', 'Kunci ruang kerja, sambungan dan peraturan semakan', 'Kunci workspace, sambungan dan peraturan semakan'],
-  ['Hide the red count on the bell, reminders stay in the list', 'Sembunyikan nombor merah pada loceng, peringatan kekal dalam senarai', 'Sembunyikan nombor merah pada loceng, reminder kekal dalam senarai', 'Hide the red count on the bell; reminders stay in the list', 'Sembunyikan nombor merah pada loceng; peringatan kekal dalam senarai', 'Sembunyikan nombor merah pada loceng; reminder kekal dalam senarai'],
   ['Adjust brightness of the app display', 'Laraskan kecerahan paparan aplikasi', 'Laraskan kecerahan paparan app'],
   ['Calendar Planner reminders pop up on this device', 'Peringatan Perancang Kalendar muncul pada peranti ini'],
   ['Blocked in the browser settings. Allow notifications for this site there.', 'Disekat dalam tetapan pelayar. Benarkan pemberitahuan untuk laman ini di sana.'],
@@ -76,7 +75,6 @@ export const EXTRA_PAIRS = [
   ['Pop-up reminders are turned off in the app.', 'Peringatan pop-up dimatikan dalam aplikasi.', 'Peringatan pop-up dimatikan dalam app.'],
   ['Show notification bell icon', 'Papar ikon loceng pemberitahuan', 'Papar ikon loceng notifikasi'],
   ['Today’s posting plan', 'Pelan siaran hari ini', 'Pelan posting hari ini'],
-  ['Google workspace not connected', 'Ruang kerja Google belum disambungkan', 'Workspace Google belum disambung'],
   ['Data sources', 'Sumber data'],
   ['Data Sources', 'Sumber Data'],
   ['Data read from GitHub (read-only). Shared saving is not available.', 'Data dibaca daripada GitHub (baca sahaja). Simpanan bersama tidak tersedia.', 'Data dibaca daripada GitHub (baca sahaja). Simpanan dikongsi tidak tersedia.'],
@@ -532,6 +530,9 @@ export const EXTRA_PAIRS = [
   ['Availability, delivery dates or warranty details', 'Ketersediaan, tarikh penghantaran atau butiran waranti'],
   ['Materials, dimensions or sustainability claims', 'Bahan, dimensi atau tuntutan kemampanan'],
   ['Reach, engagement or sales performance KPI', 'KPI jangkauan, penglibatan atau prestasi jualan'],
+  // BD-87: keep Michelle's "Phone reminder" label and its new subtitle as written in BM (BM_FIXES would turn "reminder" into "peringatan").
+  ['Phone reminder', 'Phone reminder'],
+  ['On. Each reminder arrives at its task time. Tasks with no time: 8:00 AM.', 'On. Reminder masuk ikut jam task. Task tanpa jam: 8:00 pagi.'],
 ]
 
 // Only applied to aria-label / title / placeholder values (never to visible text, which may be user content).

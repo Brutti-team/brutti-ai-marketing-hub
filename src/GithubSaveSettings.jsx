@@ -62,12 +62,6 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
 
   return (
     <section className="panel github-save-panel">
-      <div className="panel-heading">
-        <div>
-          <span className="eyebrow">GITHUB</span>
-          <h3>Save edits to GitHub</h3>
-        </div>
-      </div>
       <form className="github-save-form" onSubmit={saveAndSync}>
         <label>
           Worker URL
