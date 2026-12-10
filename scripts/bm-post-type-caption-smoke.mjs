@@ -71,6 +71,7 @@ for (const item of cases) {
     assert(!all.includes('#'), `No hashtags. ${label}`)
     assert(!/\b(bah|nak|tak|mahu|dah)\b/i.test(all), `Banned word. ${label}`)
     assert(!/\b(bersama|selepas)\b|diperbuat daripada|reka bentuk/i.test(all), `Stiff Malay. ${label}`)
+    assert(!/bukan sekadar|di sebalik setiap|setiap karya|daripada idea kepada realiti|order now|dm now|limited stock|buy now|made with love|hanya di brutti/i.test(all), `Generic AI or hard-sell phrase. ${label}`)
     assert(!/\bPOV\b/i.test(all) && !/designed\s*&\s*crafted/i.test(all), `Banned opener. ${label}`)
     assert(!datedOpener.test(all.replace(item.facts.join(' '), '')), `Dated or seasonal opener leaked. ${label}`)
     assert(!/\bpiece\b/i.test(all) && !/ruang kamu/i.test(all), `A non-product post must never say piece or ruang kamu. ${label}`)

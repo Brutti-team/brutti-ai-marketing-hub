@@ -178,22 +178,24 @@ const CATEGORY_LINES = {
   ],
 }
 
+// Style from Gley and Berlys: hook, reveal, one useful point, then a calm close.
+// The mid lines say why the piece matters ("so what?"), in Sabah BM with a little English.
 const GOAL_MID = {
   highlight: [
-    'Yang penting, dia memang berguna masa digunakan nanti.',
+    'Simple dari luar, practical bila digunakan.',
     'Tinguk dari sisi ni, baru nampak kerja dia.',
-    'Bukan hype, cuma piece yang ngam dengan ruang.',
+    'Setiap bahagian dibuat ikut cara ruang tu digunakan.',
     'Kemas jaaa, teda payah mau mula. ✨',
   ],
   promo: [
     'Kalau kamu sudah lama cari piece macam ni, tenguk dulu yang ni.',
-    'Ready bila kamu sudah confirm detail dia.',
-    'Kalau ngam dengan ruang kamu, simpan dalam list dulu.',
+    'Kalau ngam dengan ruang kamurang, simpan dalam list dulu.',
+    'Boleh tanya detail dulu, kami kasi tahu.',
   ],
   customer: [
     'Terima kasih pada client yang sudah percaya kerja kami.',
-    'Lagi satu project siap, kami hantar dengan teliti.',
-    'Kami jaga kerja tu sampai dia duduk ngam dalam ruang.',
+    'Kami buat ikut cara client guna ruang tu.',
+    'Custom ikut ruang, bukan paksa ruang ikut furniture.',
   ],
   behind: [
     'Dari bengkel sampai siap, kerja tu kami buat pelan-pelan.',
@@ -207,34 +209,41 @@ const GOAL_MID = {
   ],
 }
 
+// Hooks tease something the next line answers (the name line). No fan claims, no "Time for a reveal".
 const EXTRA_HOOKS = {
   highlight: [
-    'Banyak juga peminat ni kan? 🤭',
-    'Piece ni memang power.',
-    'Cantiknya hasil ni 😍',
-    'Kalau tinguk sekali nampak biasa ja kan',
-    'Time for a reveal!',
+    'Kalau tinguk sekali, nampak biasa ja kan?',
     'Nampak simple ja, tapi ada kerja.',
-    'Kamu sudah nampak piece ni?',
+    'Ada sebab kenapa piece ni dibuat macam ni.',
+    'Kamu sudah nampak piece ni? 👀',
     'Kemas jaaa kan hasil ni.',
+    'Ruang terhad pun, ada cara dia. ✨',
+    'Tinguk betul-betul, ada satu detail yang kasi beza.',
     'Piece ni teda payah, tapi memang kerja.',
+    'Sekali tinguk macam biasa, tapi sebenarnya ngam betul dengan ruang.',
+    'Ada satu benda yang kami suka pasal piece ni. 🤭',
   ],
   promo: [
-    'Time for a reveal!',
-    'Piece ni memang power.',
     'Banyak juga yang tanya pasal piece ni.',
-    'Kamu sudah ready mau tenguk yang ni?',
+    'Kamu sudah ready mau tenguk yang ni? 👀',
+    'Ada satu piece yang kami mau kenalkan. ✨',
+    'Kalau kamu cari piece macam ni, tinguk dulu.',
+    'Satu piece yang kami kasi tinguk dulu. 😍',
+    'Piece ni ngam untuk ruang kamurang, tinguk dulu.',
   ],
   customer: [
-    'Cantiknya hasil ni 😍',
+    'Bila keperluan client jelas, kerja pun lebih senang. ✨',
     'Lagi satu kerja sudah siap.',
-    'Kami mau share hasil ni dengan kamu.',
+    'Kami mau share hasil ni dengan kamu. 😊',
+    'Kemas jaaa kan hasil ni.',
+    'Satu project yang kami bikin ikut ruang client. 😊',
   ],
   behind: [
-    'Behind the scene.',
+    'Pernah terfikir macam mana piece ni dibuat? 👀',
     'Dari proses sampai siap. 😍',
-    'Time for a reveal!',
+    'Yang kamu nampak siap, ini sebelum tu.',
     'Kalau tinguk sekali nampak biasa ja kan',
+    'Ada kerja di belakang piece ni, kami kasi tinguk. 😊',
   ],
   tips: [
     'Kamu nda pasti cara mau susun?',
@@ -244,14 +253,24 @@ const EXTRA_HOOKS = {
   ],
 }
 
+// Soft closes only. A DM line is for Promotion posts, where the post is about getting the piece.
 const CLOSES = [
-  ...(bruttiCaptionStyle.cta?.variants || []),
+  'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+  'Simple dari luar, practical bila digunakan.',
+  'Jangan lupa, piece ni custom ikut kamu.',
+  'Ada idea untuk ruang kamurang? Cerita ja dengan team Brutti.',
   'Kalau kamu mau tahu lebih, cerita ja kat kami.',
-  'Hanya di Brutti.',
   'Kalau ngam, mesej ja team Brutti.',
   'Nampak simple, tapi ada kerja.',
   'Kemas jaaa, ngam dengan ruang kamu.',
   'Piece ni teda susah mau mula, cerita ja kat kami.',
+]
+
+const PROMO_CLOSES = [
+  'Kalau berminat, DM kami ya. 🤎',
+  'Mau tahu detail? Mesej ja team Brutti.',
+  'Kalau ngam dengan ruang kamu, DM kami dulu.',
+  'Tanya ja kami, kami kasi tahu detail dia.',
 ]
 
 const NAME_LINES = {
@@ -300,10 +319,9 @@ const NAME_LINES = {
 const TIKTOK_HOOKS = [
   'Nampak simple ja kan? ✨',
   'Tenguk yang ni. 😍',
-  'Piece ni memang power.',
-  'Cantiknya hasil ni 😍',
-  'Time for a reveal!',
+  'Kemas jaaa kan? 😊',
   'Ngam betul dengan ruang ni.',
+  'Sekejap ja, tinguk ni. 👀',
 ]
 
 const TIKTOK_LINES = {
@@ -322,7 +340,7 @@ let rotateNonce = 0
 
 // Each post type only uses its own hooks. The all-posts mix is gone: it put dated or seasonal lines
 // ("Oktober mula dengan cuaca...", "Part 6: Journey Brutti 2022") on unrelated posts.
-const DATED_OPENER = /\b(?:oktober|november|disember|januari|part\s*\d|20[12]\d|mystery situation|office|review dulu)\b/i
+const DATED_OPENER = /piece ni memang power|time for a reveal|banyak juga yang suka|cantiknya hasil|\b(?:oktober|november|disember|januari|part\s*\d|20[12]\d|mystery situation|office|review dulu)\b/i
 
 function hooksFor(goal) {
   const typed = bruttiCaptionStyle.byType?.[goal]?.openers || []
@@ -362,7 +380,8 @@ function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0
   const categoryLine = pick(rng, CATEGORY_LINES[kind] || CATEGORY_LINES.general)
   const mid = pick(rng, GOAL_MID[goal] || GOAL_MID.highlight)
   // The close rotates with the hook offset, so a regenerate changes the close as well as the opening.
-  const close = CLOSES[(((hookOffset * 3 + Math.floor(rng() * 2)) % CLOSES.length) + CLOSES.length) % CLOSES.length]
+  const closeList = goal === 'promo' ? PROMO_CLOSES : CLOSES
+  const close = closeList[(((hookOffset * 3 + Math.floor(rng() * 2)) % closeList.length) + closeList.length) % closeList.length]
   const noteText = noteLine(note)
   const colourText = colourLine(colour)
 

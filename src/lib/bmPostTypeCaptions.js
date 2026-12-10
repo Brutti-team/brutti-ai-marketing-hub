@@ -15,42 +15,44 @@ const DIALECT = /\b(teda|ngam|kasi|jaaa|ni|tinguk|bikin|mau)\b/i
 const EMOJI_MARK = /\p{Extended_Pictographic}\uFE0F?/gu
 const MAX_EMOJI = 2
 
+// Written from how Gley and Berlys write for Brutti (Oct to Dec 2026) and Michelle's caption engine brief:
+// hook, then a line that answers the hook, then one useful point, then a calm close. Sabah BM with a little English
+// ("practical", "real", "see you"), "kamurang" for the audience, soft CTA only, no hashtag, no hard sell, no "bah".
 const BANKS = {
   event: {
     lead: [
       (t) => `Kami ada ${t}.`,
       (t) => `Jumpa kami di ${t}.`,
       (t) => `Ini dia, ${t}.`,
-      (t) => `Untuk ${t}, kami mau jumpa kamu.`,
+      (t) => `${t}, kami mau jumpa kamurang.`,
     ],
     hooks: [
-      'Mau jumpa kami dari dekat? 😍',
-      'Kami mau jumpa kamu. ✨',
+      'Mau tinguk sendiri macam mana team Brutti bikin kerja? 👀',
+      'Kami mau jumpa kamurang dari dekat. 😊',
+      'Ada satu event yang kami tunggu. ✨',
       'Kamu sudah tahu pasal yang ni? 🤭',
-      'Ada berita untuk kamu. ✨',
       'Singgah kalau kamu ada masa. 😊',
-      'Jangan malu-malu, mari kenal kami.',
     ],
     mids: [
       'Datang tinguk sendiri, kenal team Brutti.',
-      'Bawa family atau kawan sekali, kami senang kamu singgah.',
+      'Bawa family atau kawan sekali, kami senang kamurang singgah.',
       'Kalau ada soalan, tanya ja kami masa tu.',
-      'Boleh kenal kami lebih dekat, cerita-cerita dulu.',
-      'Singgah sekejap pun ngam.',
+      'Boleh sembang-sembang dengan team Brutti dulu.',
+      'Singgah sekejap pun ngam, real experience lagi best.',
     ],
     closes: [
-      'Jumpa di sana ya. ✨',
-      'Kami tunggu kamu. 😍',
+      'See you di sana! ✨',
+      'Kami tunggu kamurang. 😍',
       'Share pada kawan yang mau ikut sama.',
-      'Kalau mau tahu lebih, cerita ja kat kami.',
+      'Jumpa di sana ya. ✨',
       'Sampai jumpa nanti. 😊',
     ],
     tiktokLead: [
       (t) => `Jumpa kami di ${t} ni.`,
-      (t) => `${t} ni, kami mau jumpa kamu.`,
+      (t) => `${t} ni, kami mau jumpa kamurang.`,
       (t) => `Kami ada ${t} ni, singgah ya.`,
     ],
-    tiktokHooks: ['Kami mau jumpa kamu. ✨', 'Singgah ya. 😊', 'Mau kenal kami? 😍'],
+    tiktokHooks: ['Kami mau jumpa kamurang. ✨', 'Singgah ya. 😊', 'Mau kenal kami? 😍'],
   },
   hiring: {
     lead: [
@@ -62,42 +64,40 @@ const BANKS = {
     hooks: [
       'Mungkin ni yang kamu tunggu. 🤭',
       'Kamu atau kawan kamu yang kami cari? 😉',
-      'Satu peluang untuk join Team Brutti. ✨',
+      'Satu peluang untuk join team Brutti. ✨',
       'Kami mau kenal kamu dulu. 😊',
-      'Kalau kamu minat, ni masa dia. ✨',
     ],
     mids: [
       'Kalau kamu rasa ngam, cerita ja sikit pasal diri kamu.',
       'Kalau bukan kamu, mungkin kawan kamu yang ngam.',
       'Cerita ja apa yang kamu minat dan boleh buat.',
-      'Tidak perlu malu, cerita ja kat kami.',
+      'Mau belajar pun tidak apa, yang penting kamu serius.',
     ],
     closes: [
       'Kami tunggu cerita kamu. ✨',
-      'Kalau ngam, cerita ja kat team Brutti.',
+      'Kalau ngam, mesej ja team Brutti.',
       'Share pada kawan yang mungkin berminat. 😊',
       'Terima kasih sebab sudi baca. 😊',
-      'Semoga jumpa yang ngam dengan Team ni. ✨',
+      'Semoga jumpa yang ngam dengan team ni. ✨',
     ],
     tiktokLead: [
       (t) => `Team Brutti cari ${t} ni.`,
       (t) => `${t}? Kami mau kenal kamu.`,
       (t) => `Ada tempat untuk ${t} ni.`,
     ],
-    tiktokHooks: ['Mau join Team kami? ✨', 'Kamu yang kami cari? 😉', 'Tinguk ni dulu. ✨'],
+    tiktokHooks: ['Mau join team kami? ✨', 'Kamu yang kami cari? 😉', 'Tinguk ni dulu. ✨'],
   },
   behind: {
     lead: [
       (t) => `Kali ni kami tunjuk ${t}.`,
       (t) => `Hari ni cerita pasal ${t}.`,
       (t) => `Ini ${t}, dari sisi kami.`,
-      (t) => `Cerita di belakang ${t}.`,
+      (t) => `Rupanya ${t} pun ada kerja dia.`,
     ],
     hooks: [
-      'Behind the scene. ✨',
-      'Jarang nampak bahagian ni kan? 🤭',
+      'Pernah terfikir macam mana kerja ni dibuat? 👀',
       'Yang kamu nampak siap, ini sebelum tu.',
-      'Kami tunjuk sikit kerja belakang tabir. 😉',
+      'Jarang nampak bahagian ni kan? 🤭',
       'Nampak simple kan? Tapi ada cerita di belakang. ✨',
       'Sebelum siap, ada bahagian ni dulu.',
     ],
@@ -105,22 +105,22 @@ const BANKS = {
       'Nampak simple, tapi ada kerja di belakang dia.',
       'Kerja tangan, pelan-pelan, kami kasi kemas.',
       'Setiap langkah kami buat satu-satu.',
-      'Dari tangan Team sampai siap.',
+      'Dari tangan team sampai siap, semua kami buat sendiri.',
       'Bahagian macam ni yang orang jarang nampak.',
     ],
     closes: [
-      'Nampak simple, tapi ada kerja. ✨',
-      'Kalau kamu mau tinguk lagi, cerita ja kat kami.',
+      'Simple dari luar, tapi setiap bahagian ada purpose. ✨',
+      'Kerja tangan macam ni yang kami suka share.',
       'Terima kasih sebab sudi tinguk. 😊',
       'Itu ja untuk kali ni. ✨',
-      'Kerja tangan macam ni yang kami suka share.',
+      'Nanti kami share lagi proses yang lain.',
     ],
     tiktokLead: [
       (t) => `${t} ni, jarang orang nampak.`,
       (t) => `Tinguk ${t} ni sekejap.`,
-      (t) => `Kali ni kami tunjuk ${t} ni.`,
+      (t) => `Selalu nampak hasil, kali ni kami tunjuk ${t} pula.`,
     ],
-    tiktokHooks: ['Behind the scene. ✨', 'Jarang nampak kan? 🤭', 'Tinguk sekejap. 😍'],
+    tiktokHooks: ['Tinguk sekejap. 😍', 'Jarang nampak kan? 🤭', 'Orang di belakang kerja ni. 👀'],
   },
   tips: {
     lead: [
@@ -130,25 +130,22 @@ const BANKS = {
       (t) => `Tip ringkas untuk ${t}.`,
     ],
     hooks: [
-      'Ada satu tip ja, tapi berguna. ✨',
       'Kamu ndak pasti mula dari mana? 🤔',
       'Tip kecil, tapi senang diikut. 😉',
       'Kadang benda kecil yang kasi beza.',
-      'Satu tip sebelum kamu mula. ✨',
       'Senang ja, tapi ramai terlepas pandang. 🤭',
+      'Satu tip sebelum kamu mula. ✨',
     ],
     mids: [
       'Mula dari yang senang dulu, baru yang lain.',
       'Tidak perlu semua sekali, satu-satu pun ngam.',
-      'Ikut cara yang kamu boleh buat setiap hari.',
-      'Ikut mana yang ngam dengan kamu.',
+      'Ikut cara yang practical untuk kamu buat setiap hari.',
       'Kami kongsi ni sebab kami pun buat macam tu.',
     ],
     closes: [
       'Simpan post ni, senang mau tinguk balik. ✨',
       'Ada cara lain yang kamu guna? Cerita ja. 😊',
       'Share pada kawan yang perlu tip ni.',
-      'Kalau mau tahu lebih, cerita ja kat kami.',
       'Semoga berguna. 😊',
     ],
     tiktokLead: [
@@ -169,21 +166,18 @@ const BANKS = {
       'Ada satu cerita untuk kamu. ✨',
       'Kami mau kongsi sesuatu. 😊',
       'Sekejap ja, tinguk yang ni. 😉',
-      'Hari ni kami mau cerita sikit.',
       'Kamu sudah nampak yang ni? 🤭',
     ],
     mids: [
-      'Cerita dia ringkas ja, tapi kami mau kamu tahu.',
+      'Cerita dia ringkas ja, tapi kami mau kamurang tahu.',
       'Simple ja, tapi kami mau kamu tahu.',
       'Kalau ngam, simpan atau share pada kawan.',
-      'Ikut ja cerita kami dari sini.',
     ],
     closes: [
       'Kalau ada soalan, cerita ja kat kami.',
       'Terima kasih sebab sudi baca. 😊',
       'Sampai jumpa lagi. ✨',
       'Kami senang kamu singgah baca. 😊',
-      'Share pada kawan kalau kamu rasa ngam.',
     ],
     tiktokLead: [
       (t) => `${t} ni, tinguk sekejap.`,
@@ -199,31 +193,29 @@ const BANKS = {
       (t) => `Kali ni, ${t}.`,
     ],
     hooks: [
-      'Kami mau share hasil ni dengan kamu. 😍',
-      'Cantiknya hasil ni. 😍',
-      'Terima kasih sebab percaya kerja tangan sini.',
+      'Bila keperluan client jelas, kerja pun lebih senang. ✨',
       'Lagi satu kerja sudah siap. ✨',
-      'Ada cerita di sebalik hasil ni. ✨',
+      'Satu projek yang kami bikin ikut ruang client. 😊',
+      'Terima kasih sebab percaya kerja tangan sini.',
     ],
     mids: [
-      'Kami buat ikut cerita dan cara client guna.',
+      'Kami buat ikut cara client guna ruang tu.',
       'Terima kasih pada client yang sudah percaya kerja kami.',
-      'Kami jaga kerja tu sampai siap dengan teliti.',
       'Setiap projek lain, kami buat satu-satu.',
+      'Custom ikut ruang, bukan paksa ruang ikut furniture.',
     ],
     closes: [
-      'Kalau kamu ada idea, cerita ja kat kami.',
-      'Hanya di Brutti.',
-      'Nampak simple, tapi ada kerja. ✨',
+      'Ada idea untuk rumah kamurang? Cerita ja dengan team Brutti.',
+      'Simple dari luar, practical bila digunakan. ✨',
       'Terima kasih sebab sudi tinguk. 😊',
       'Kalau ngam, cerita ja kat team Brutti.',
     ],
     tiktokLead: [
       (t) => `Projek ${t} ni sudah siap.`,
       (t) => `Tinguk hasil ${t} ni.`,
-      (t) => `${t} ni, kerja tangan Team.`,
+      (t) => `${t} ni, kerja tangan team.`,
     ],
-    tiktokHooks: ['Sudah siap. ✨', 'Cantiknya hasil ni. 😍', 'Tinguk ni dulu. 😊'],
+    tiktokHooks: ['Sudah siap. ✨', 'Tinguk ni dulu. 😊', 'Hasil tangan team. 😍'],
   },
 }
 
@@ -288,7 +280,9 @@ function topicForType(goal, topic) {
   let text = clean(topic)
   if (goal === 'tips') text = clean(text.replace(/^(?:tips?|petua)\s*(?:pasal|tentang|untuk|:|-)?\s+/i, '')) || text
   if (goal === 'hiring') text = clean(text.replace(/^(?:hiring|vacancy|jawatan\s+kosong|kami\s+cari)\s*(?::|-)?\s+/i, '')) || text
-  return captionDisplayName(text)
+  const shown = captionDisplayName(text)
+  // "Proses finishing" typed in sentence case reads naturally mid-sentence as "proses finishing". Names keep their capitals.
+  return /^[A-Z][a-z]+(?:\s+[a-z0-9]+)+$/.test(shown) ? shown.charAt(0).toLowerCase() + shown.slice(1) : shown
 }
 
 // Key points: one fact per line the user typed (or per sentence). Never reworded, never added to.
