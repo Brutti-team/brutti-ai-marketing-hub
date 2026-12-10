@@ -1,5 +1,5 @@
 // Export slide (BD-89): turns the dashboard's current numbers into the text and
-// figures of the 5-slide PDF. Pure functions only, so they can be tested without a browser.
+// figures of the 5-slide PowerPoint (.pptx). Pure functions only, so they can be tested without a browser.
 // Only public post numbers and captions go in. No prices, tokens or other secrets.
 
 const BM_MONTHS = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember']
@@ -76,7 +76,7 @@ export function labelIndexes(count, width) {
 
 export function exportFileName({ rangeFrom, rangeTo, platform }) {
   const suffix = platform === 'facebook' ? '-Facebook' : platform === 'instagram' ? '-Instagram' : ''
-  return `Brutti-Laporan-Pemasaran-${isoDay(rangeFrom)}_${isoDay(rangeTo)}${suffix}.pdf`
+  return `Brutti-Laporan-Pemasaran-${isoDay(rangeFrom)}_${isoDay(rangeTo)}${suffix}.pptx`
 }
 
 const NAMES = { facebook: 'Facebook', instagram: 'Instagram' }
