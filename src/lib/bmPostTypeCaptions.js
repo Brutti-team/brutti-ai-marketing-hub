@@ -14,6 +14,11 @@ export const TOPIC_GOALS = ['event', 'hiring', 'behind', 'tips', 'custom', 'cust
 const DIALECT = /\b(teda|ngam|kasi|jaaa|ni|tinguk|bikin|mau)\b/i
 const EMOJI_MARK = /\p{Extended_Pictographic}\uFE0F?/gu
 const MAX_EMOJI = 2
+// Berlys's 6-year FB audit: story/scene hooks median Reach 488 vs question hooks 194. Story/scene hooks appear
+// three times in the fresh-line pick, question hooks once.
+const SCENE_WEIGHT = 3
+const QUESTION_HOOK = /\?\s*\p{Extended_Pictographic}*\uFE0F?$/u
+const weightScene = (list) => (list || []).flatMap((item) => (QUESTION_HOOK.test(item) ? [item] : Array(SCENE_WEIGHT).fill(item)))
 
 // Written from how Gley and Berlys write for Brutti (Oct to Dec 2026) and Michelle's caption engine brief:
 // hook, then a line that answers the hook, then one useful point, then a calm close. Sabah BM with a little English
@@ -100,6 +105,7 @@ const BANKS = {
       'Jarang nampak bahagian ni kan? 🤭',
       'Nampak simple kan? Tapi ada cerita di belakang. ✨',
       'Sebelum siap, ada bahagian ni dulu.',
+      'Mulanya papan kosong ja, lepas tu kami ukur, potong dan sanding satu-satu.',
     ],
     mids: [
       'Nampak simple, tapi ada kerja di belakang dia.',
@@ -333,7 +339,7 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
 
   const rank = new Map()
   recentLines.forEach((key, at) => { if (!rank.has(key)) rank.set(key, at) })
-  const hook = pickFresh(rng, bank.hooks, rank)
+  const hook = pickFresh(rng, weightScene(bank.hooks), rank)
   const leadFn = pickFresh(rng, bank.lead, rank, undefined, (fn) => lineKey(fn(name)))
   const mid1 = pickFresh(rng, bank.mids, rank)
   const mid2 = pickFresh(rng, bank.mids, rank, mid1)
