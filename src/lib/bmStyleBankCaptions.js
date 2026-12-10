@@ -372,30 +372,113 @@ function colourLine(colour) {
   return text ? finish(`Warna dia ${text}`) : ''
 }
 
-function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0 }, seed) {
+// Product hooks rotate in order, one step per Generate click and per regenerate (Michelle, 10 Dec 2026:
+// a product caption kept opening with the same hook). The position is kept in storage; when storage is
+// unavailable (private mode, smoke tests) a counter in memory moves it, so it never depends on storage.
+export const HOOK_ROTATION_KEY = 'brutti-caption-hook-rotation-v1'
+let memoryRotation = 0
+let clickRotation = null
+
+// The hook a caption opens with. Stored recent captions have lost their line breaks, so the longest known
+// hook that the text starts with is used.
+function openingOf(text = '', hookKeys = []) {
+  const flat = lineKey(String(text).replace(/\s+/g, ' '))
+  let best = ''
+  for (const key of hookKeys) if (key && flat.startsWith(key) && key.length > best.length) best = key
+  return best || lineKey(String(text).split(/\n+/).map((line) => line.trim()).filter(Boolean)[0] || '')
+}
+
+// Two lines say the same thing when their words overlap a lot (emoji and punctuation ignored).
+function sameIdea(a = '', b = '') {
+  const words = (text) => new Set(String(text).toLowerCase().replace(/[^a-z0-9à-ÿ ]+/gi, ' ').split(/\s+/).filter((w) => w.length > 2))
+  const wa = words(a)
+  const wb = words(b)
+  if (!wa.size || !wb.size) return false
+  let shared = 0
+  wa.forEach((w) => { if (wb.has(w)) shared += 1 })
+  return shared / Math.min(wa.size, wb.size) >= 0.6
+}
+
+function rotationStore(store) {
+  return store || (typeof window !== 'undefined' ? window.localStorage : null)
+}
+
+function readRotation(store) {
+  const storage = rotationStore(store)
+  try {
+    const value = Number(storage?.getItem?.(HOOK_ROTATION_KEY))
+    if (Number.isFinite(value) && storage?.getItem?.(HOOK_ROTATION_KEY) !== null) return value
+  } catch { /* storage blocked */ }
+  return memoryRotation
+}
+
+function writeRotation(value, store) {
+  memoryRotation = value
+  try { rotationStore(store)?.setItem?.(HOOK_ROTATION_KEY, String(value)) } catch { /* storage blocked */ }
+}
+
+// One rotation step per real click. The smoke test and the sample script pass a fixed seed: those keep the
+// old offset, so their regenerate checks see the same sequence as before.
+function nextClickRotation(store, seeded) {
+  if (seeded) return 0
+  if (clickRotation === null) {
+    clickRotation = readRotation(store)
+    writeRotation(clickRotation + 1, store)
+  }
+  return clickRotation
+}
+
+function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0, rotation = 0, rotationOn = false }, seed) {
   const rng = mulberry32(seed)
   const hookList = hooksFor(goal)
-  const hook = hookList.length ? hookList[((hookOffset % hookList.length) + hookList.length) % hookList.length] : pick(rng, EXTRA_HOOKS.highlight)
-  const nameLine = pick(rng, NAME_LINES[kind] || NAME_LINES.general)(name, rng() < 0.65 ? emoji(rng) : '')
+  const at = hookOffset + rotation
+  const nameRng = mulberry32((seed ^ Math.imul(at + 1, 0x9E3779B1)) >>> 0)
+  const midRng = mulberry32((seed ^ Math.imul(at + 1, 0x85EBCA6B)) >>> 0)
+  const hook = hookList.length ? hookList[((at % hookList.length) + hookList.length) % hookList.length] : pick(rng, EXTRA_HOOKS.highlight)
+  const nameLine = pick(nameRng, NAME_LINES[kind] || NAME_LINES.general)(name, nameRng() < 0.65 ? emoji(nameRng) : '')
   const categoryLine = pick(rng, CATEGORY_LINES[kind] || CATEGORY_LINES.general)
-  const mid = pick(rng, GOAL_MID[goal] || GOAL_MID.highlight)
+  const mid = pick(midRng, GOAL_MID[goal] || GOAL_MID.highlight)
   // The close rotates with the hook offset, so a regenerate changes the close as well as the opening.
   const closeList = goal === 'promo' ? PROMO_CLOSES : CLOSES
-  const close = closeList[(((hookOffset * 3 + Math.floor(rng() * 2)) % closeList.length) + closeList.length) % closeList.length]
+  const closeAt = at * 3 + Math.floor(rng() * 2)
+  let close = closeList[((closeAt % closeList.length) + closeList.length) % closeList.length]
+  // A close that repeats the hook ("Nampak simple, tapi ada kerja.") moves to the next close.
+  for (let step = 1; sameIdea(close, hook) && step < closeList.length; step += 1) {
+    close = closeList[(((closeAt + step) % closeList.length) + closeList.length) % closeList.length]
+  }
   const noteText = noteLine(note)
   const colourText = colourLine(colour)
 
-  const body = [hook, nameLine]
+  // Real clicks (no fixed seed): no two body lines may say the same thing, for example a middle line that
+  // repeats the close ("Simple dari luar, practical bila digunakan.") or a category line like the name line.
+  const distinct = (line, others) => !rotationOn || !others.some((other) => other && sameIdea(line, other))
+  const namePool = NAME_LINES[kind] || NAME_LINES.general
+  let nameFinal = nameLine
+  for (let step = 0; step < namePool.length && !distinct(nameFinal, [hook]); step += 1) {
+    nameFinal = namePool[(step + 1) % namePool.length](name, '')
+  }
+  const categoryPool = CATEGORY_LINES[kind] || CATEGORY_LINES.general
+  let categoryFinal = categoryLine
+  for (let step = 0; step < categoryPool.length && !distinct(categoryFinal, [hook, nameFinal, close]); step += 1) {
+    categoryFinal = categoryPool[(step + 1) % categoryPool.length]
+  }
+  const midPool = GOAL_MID[goal] || GOAL_MID.highlight
+  let midFinal = mid
+  for (let step = 0; step < midPool.length && !distinct(midFinal, [hook, nameFinal, categoryFinal, close]); step += 1) {
+    midFinal = midPool[(step + 1) % midPool.length]
+  }
+
+  const body = [hook, nameFinal]
   if (noteText) body.push(noteText)
-  else body.push(categoryLine)
+  else body.push(categoryFinal)
   if (colourText) body.push(colourText)
-  else if (!noteText) body.push(mid)
-  else if (rng() > 0.4) body.push(categoryLine)
+  else if (!noteText) body.push(midFinal)
+  else if (rng() > 0.4) body.push(categoryFinal)
   body.push(close)
 
   // Keep 4 or 5 short body lines, drop extras from the middle if needed.
   while (body.length > 5) body.splice(3, 1)
-  while (body.length < 4) body.splice(body.length - 1, 0, categoryLine || mid)
+  while (body.length < 4) body.splice(body.length - 1, 0, categoryFinal || midFinal)
 
   const facebook = joinLines(body)
   const withDetails = detailsText ? `${facebook}\n\n${detailsText}` : facebook
@@ -453,6 +536,8 @@ export function generateStyleBankCaptions({
   const recentList = readRecentLines(store)
   const recentLines = new Set(recentList)
   const base = Number.isFinite(seed) ? seed : (Date.now() + (nextNonce() * 997) + index * 17)
+  clickRotation = null
+  const rotation = nextClickRotation(store, Number.isFinite(seed))
 
   let kind = 'general'
   let colour = ''
@@ -476,7 +561,9 @@ export function generateStyleBankCaptions({
       note: mergedNote,
       colour,
       detailsText: details.text,
-      hookOffset: index + attempt + kindSalt,
+      hookOffset: index + kindSalt,
+      rotation: rotation + attempt,
+      rotationOn: !Number.isFinite(seed),
     }, base + attempt * 131)
   }
 
@@ -484,12 +571,19 @@ export function generateStyleBankCaptions({
   // If none is fully new, take the one that repeats the fewest lines. A topic caption must also sound Sabahan.
   let chosen = null
   let chosenScore = Infinity
+  let previousOpening = ''
+  const hookKeys = topicMode ? [] : hooksFor(selectedGoal).map((item) => lineKey(item))
+  if (!topicMode && !Number.isFinite(seed)) {
+    previousOpening = openingOf((recent || readRecentCaptions(store))[0] || '', hookKeys)
+  }
   for (let attempt = 0; attempt < 24; attempt += 1) {
     const built = build(attempt)
     const mark = fingerprint(`${built.facebook}\n${built.tiktok}`)
     const duplicate = avoided.has(mark) || avoided.has(fingerprint(built.facebook))
     const voiceMiss = topicMode && (!hasSabahVoice(built.facebook) || !hasSabahVoice(built.tiktok))
-    const score = repeatScore(built, recentLines) + (duplicate ? 50 : 0) + (voiceMiss ? 100 : 0)
+    // A fresh click on a product must not open with the hook of the caption before it.
+    const sameOpening = Boolean(previousOpening) && openingOf(built.facebook, hookKeys) === previousOpening
+    const score = repeatScore(built, recentLines) + (duplicate ? 50 : 0) + (voiceMiss ? 100 : 0) + (sameOpening ? 25 : 0)
     if (score < chosenScore) {
       chosen = { ...built, mark }
       chosenScore = score
