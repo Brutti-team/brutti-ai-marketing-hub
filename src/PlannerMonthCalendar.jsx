@@ -221,9 +221,8 @@ function HolidayLabels({ holidays, cutiPlans, language, onOpen }) {
   return (
     <div className="pcal-holidays">
       {holidays.map((holiday) => (
-        <span key={`${holiday.date}-${holiday.bm}`} className="pcal-holiday" data-lock-keep title={holidayName(holiday, language) + (holiday.estimated ? ' (anggaran)' : '')}>
+        <span key={`${holiday.date}-${holiday.bm}`} className="pcal-holiday" data-lock-keep title={holidayName(holiday, language)}>
           <span className="pcal-holiday-name is-full">{holidayName(holiday, language)}</span><span className="pcal-holiday-name is-short" aria-hidden="true">{holidayShortName(holiday, language)}</span>
-          {holiday.estimated ? <span className="pcal-holiday-est" data-lock-keep>anggaran</span> : null}
         </span>
       ))}
       {cutiPlans.map((plan) => (
@@ -326,7 +325,6 @@ function DayPopover({ date, items, holidays = [], language = 'bm', onClose, onOp
           {holidays.map((holiday) => (
             <li key={`${holiday.date}-${holiday.bm}`} className="pcal-holiday is-detail" data-lock-keep>
               <span className="pcal-holiday-name">{holidayName(holiday, language)}</span>
-              {holiday.estimated ? <span className="pcal-holiday-est" data-lock-keep>anggaran</span> : null}
             </li>
           ))}
         </ul>
