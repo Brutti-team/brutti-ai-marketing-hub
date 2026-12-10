@@ -1,6 +1,7 @@
 // Cloudflare Worker: trusted write path from the Brutti hub to brutti-hub-data.
 // GitHub token and workspace key stay in Worker secrets, never in the frontend.
 
+import { handleReadGet, handleReadMerge } from './readStore.js'
 import { handlePlannerSync, handlePushConfig, handlePushMute, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
 import { handlePlannerGet, handlePlannerMerge } from './plannerStore.js'
 
@@ -575,6 +576,13 @@ export default {
         await authorize(request, env)
         if (request.method === 'GET') return json(await handlePlannerGet(env))
         return json(await handlePlannerMerge(env, await request.json().catch(() => ({}))))
+      }
+      // Shared notification "read" list: GET reads it, PUT (or POST) adds read marks (union).
+      if (path === '/v1/data/notification-read') {
+        if (!['GET', 'PUT', 'POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405)
+        await authorize(request, env)
+        if (request.method === 'GET') return json(await handleReadGet(env))
+        return json(await handleReadMerge(env, await request.json().catch(() => ({}))))
       }
       if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
       await authorize(request, env)

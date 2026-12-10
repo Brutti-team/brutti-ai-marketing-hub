@@ -5,6 +5,8 @@ import { formatDisplayDateFromKey, formatDisplayTimeFromHm, formatDisplayWeekday
 import { DEFAULT_PLAN_ITEM_TYPE, buildPlanObjective, checklistProgress, parsePlanObjective, planItemType, planTypeSelectOptions, withPlanItemType } from './lib/plannerNote'
 import PlannerChecklist from './PlannerChecklist'
 import HubDatePicker from './HubDatePicker.jsx'
+import { holidaysOn, holidayName, holidayShortName, CUTI_KIND } from './lib/holidaysMy'
+import './planner-holidays.css'
 
 // Modern month calendar for the Calendar Planner (Michelle, 26 Nov). The Previous / Today / Next
 // buttons stay in App.jsx. Notes are normal planner plans: they are saved through the same savePlan()
@@ -20,7 +22,7 @@ const SHOW_PLANNER_MORE_OPTIONS = false
 const NOTE_TYPES = ['Brand Awareness', 'Product Highlight', 'Educational', 'Behind the Scenes', 'Customer Story']
 // Note kind in the add/edit form (Michelle, 7 Dec 2026): Task, Content, Event or Reminder. Colour follows the kind.
 const SHOW_NOTE_KIND = true
-const TONE_BY_KIND = { Task: 'orange', Content: 'purple', Event: 'green', Reminder: 'blue', Posting: 'purple' }
+const TONE_BY_KIND = { Task: 'orange', Content: 'purple', Event: 'green', Reminder: 'blue', Posting: 'purple', Cuti: 'cuti' }
 // Fallback colours for notes that do not yet have a kind. The colour stays stable by note id.
 const TONES = ['blue', 'green', 'purple', 'orange', 'pink']
 const hashedTone = (plan) => {
@@ -196,6 +198,43 @@ export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }
 }
 
 
+// App language (Bahasa Melayu by default) for holiday names, which are data and not translated by the language lock.
+const LANGUAGE_KEY = 'brutti-ui-language-v1'
+const LANGUAGE_EVENT = 'brutti:languagechange'
+const readUiLanguage = () => {
+  try { return window.localStorage.getItem(LANGUAGE_KEY) === 'en' ? 'en' : 'bm' } catch { return 'bm' }
+}
+function useUiLanguage() {
+  const [language, setLanguage] = useState(readUiLanguage)
+  useEffect(() => {
+    const onChange = (event) => setLanguage(event.detail?.language === 'en' ? 'en' : 'bm')
+    window.addEventListener(LANGUAGE_EVENT, onChange)
+    return () => window.removeEventListener(LANGUAGE_EVENT, onChange)
+  }, [])
+  return language
+}
+const isCutiPlan = (plan) => kindOf(plan) === CUTI_KIND
+
+// Holiday labels in a day cell: official holidays first, then user-added Cuti notes.
+function HolidayLabels({ holidays, cutiPlans, language, onOpen }) {
+  if (!holidays.length && !cutiPlans.length) return null
+  return (
+    <div className="pcal-holidays">
+      {holidays.map((holiday) => (
+        <span key={`${holiday.date}-${holiday.bm}`} className="pcal-holiday" data-lock-keep title={holidayName(holiday, language)}>
+          <span className="pcal-holiday-name is-full">{holidayName(holiday, language)}</span><span className="pcal-holiday-name is-short" aria-hidden="true">{holidayShortName(holiday, language)}</span>
+        </span>
+      ))}
+      {cutiPlans.map((plan) => (
+        <button type="button" key={plan.id} className="pcal-holiday is-cuti" onClick={(event) => { event.stopPropagation(); onOpen(plan) }} title={plan.title}>
+          <span className="pcal-holiday-name" data-user-content>{plan.title}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+
 function Chip({ plan, onOpen }) {
   const { time, items } = splitPlanNote(plan)
   const progress = checklistProgress(items)
@@ -236,7 +275,7 @@ function NoteForm({ initial, onClose, onSave, onDelete, onMore }) {
   )
 }
 
-function DayPopover({ date, items, onClose, onOpen, onAdd }) {
+function DayPopover({ date, items, holidays = [], language = 'bm', onClose, onOpen, onAdd }) {
   const popRef = useRef(null)
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose() }
@@ -281,6 +320,15 @@ function DayPopover({ date, items, onClose, onOpen, onAdd }) {
         <strong data-user-content>{dayLabel(date)}</strong>
         <button type="button" className="pcal-daypop-close" onClick={onClose} aria-label="Close">×</button>
       </div>
+      {holidays.length ? (
+        <ul className="pcal-daypop-holidays" aria-label="Cuti umum">
+          {holidays.map((holiday) => (
+            <li key={`${holiday.date}-${holiday.bm}`} className="pcal-holiday is-detail" data-lock-keep>
+              <span className="pcal-holiday-name">{holidayName(holiday, language)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="pcal-daypop-list">
         {items.length ? items.map((plan) => {
           const { time, items: checks } = splitPlanNote(plan)
@@ -320,6 +368,7 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
     }
     onRequestHandled?.()
   }, [requestedPlanId, plans, onRequestHandled])
+  const language = useUiLanguage()
   const monthPrefix = localDateKey(monthAnchor).slice(0, 7)
   const byDate = plans.reduce((map, plan) => { (map[plan.date] = map[plan.date] || []).push(plan); return map }, {})
   const sorted = (date) => [...(byDate[date] || [])].sort((a, b) => (splitPlanNote(a).time || '99:99').localeCompare(splitPlanNote(b).time || '99:99'))
@@ -335,13 +384,17 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
         <div className="pcal-weekdays">{WEEKDAYS.map((name) => <div key={name}>{name}</div>)}</div>
         <div className="pcal-grid" ref={gridRef}>
           {monthGridKeys(monthAnchor).map((date) => {
-            const items = sorted(date)
+            const dayItems = sorted(date)
+            const cutiPlans = dayItems.filter(isCutiPlan)
+            const items = dayItems.filter((plan) => !isCutiPlan(plan))
+            const holidays = holidaysOn(date)
             const shown = visiblePlans(items, overflowCap)
             const extra = items.length - shown.length
             const outside = !date.startsWith(monthPrefix)
             return (
-              <div key={date} data-date={date} className={`pcal-cell ${outside ? 'is-outside' : ''} ${date === today ? 'is-today' : ''}`} onClick={() => cellClick(date)}>
+              <div key={date} data-date={date} className={`pcal-cell ${outside ? 'is-outside' : ''} ${date === today ? 'is-today' : ''} ${holidays.length || cutiPlans.length ? 'has-holiday' : ''}`} onClick={() => cellClick(date)}>
                 <div className="pcal-cell-head"><span className="pcal-num">{dateFromKey(date).getDate()}</span><button type="button" className="pcal-plus" title="Add note" aria-label={`Add note ${formatDisplayDateFromKey(date)}`} onClick={(event) => { event.stopPropagation(); addNote(date) }}>+</button></div>
+                <HolidayLabels holidays={holidays} cutiPlans={cutiPlans} language={language} onOpen={openNote} />
                 <div className="pcal-chips">{shown.map((plan) => <Chip key={plan.id} plan={plan} onOpen={openNote}/>)}
                   {extra > 0 ? <button type="button" className="pcal-more" aria-label={`Show ${extra} more notes`} onClick={(event) => { event.stopPropagation(); setDaySheet(date) }}>+{extra} more</button> : null}
                 </div>
@@ -351,7 +404,7 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
           })}
         </div>
       </section>
-      {daySheet ? <DayPopover date={daySheet} items={sorted(daySheet)} onClose={() => setDaySheet('')} onOpen={openNote} onAdd={addNote}/> : null}
+      {daySheet ? <DayPopover date={daySheet} items={sorted(daySheet)} holidays={holidaysOn(daySheet)} language={language} onClose={() => setDaySheet('')} onOpen={openNote} onAdd={addNote}/> : null}
       {form ? <NoteForm key={form.id || 'new'} initial={form} onClose={() => setForm(null)} onSave={save} onDelete={remove} onMore={more}/> : null}
     </>
   )

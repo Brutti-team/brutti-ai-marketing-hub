@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import './key-visibility-toggle.css'
 import {
   githubSaveQueueLength,
   isGithubAutosaveActive,
@@ -14,6 +15,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
   const [key, setKey] = useState(saved.key)
   const [pending, setPending] = useState(() => githubSaveQueueLength())
   const [sending, setSending] = useState(false)
+  const [showKey, setShowKey] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
   useEffect(() => subscribeGithubSaveQueue(setPending), [])
@@ -60,12 +62,6 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
 
   return (
     <section className="panel github-save-panel">
-      <div className="panel-heading">
-        <div>
-          <span className="eyebrow">GITHUB</span>
-          <h3>Save edits to GitHub</h3>
-        </div>
-      </div>
       <form className="github-save-form" onSubmit={saveAndSync}>
         <label>
           Worker URL
@@ -80,14 +76,43 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
         </label>
         <label>
           Workspace key
-          <input
-            type="password"
-            value={key}
-            onChange={(event) => { setKey(event.target.value); setFeedback(null) }}
-            disabled={sending}
-            autoComplete="new-password"
-            placeholder="Enter the workspace key"
-          />
+          <span className="key-visibility-field">
+            <input
+              type={showKey ? 'text' : 'password'}
+              value={key}
+              onChange={(event) => { setKey(event.target.value); setFeedback(null) }}
+              disabled={sending}
+              autoComplete="new-password"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Enter the workspace key"
+            />
+            <button
+              type="button"
+              className="key-visibility-toggle"
+              aria-label={showKey ? 'Hide key' : 'Show key'}
+              aria-pressed={showKey}
+              title={showKey ? 'Hide key' : 'Show key'}
+              onClick={() => setShowKey((current) => !current)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                {showKey ? (
+                  <>
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                    <path d="M9.9 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1" />
+                    <path d="M6.6 6.6A17.6 17.6 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 5.4-1.6" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </>
+                )}
+              </svg>
+            </button>
+          </span>
         </label>
         <div className="github-save-actions">
           <button className="button primary" type="submit" disabled={sending}>

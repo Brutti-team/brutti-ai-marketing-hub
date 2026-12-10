@@ -2,6 +2,7 @@
 // Gemini is not used here. Captions follow casual Sabah BM (mau, sudah, ndak, nda)
 // and never dah / nak / tak / mahu. The word mija is kept as a Brutti term.
 
+import { notesToPlainText } from './notesChecklist.js'
 import { bruttiCaptionStyle } from './bruttiCaptionStyle.js'
 import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGenerator.js'
 import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
@@ -20,7 +21,7 @@ function clean(value = '') {
 }
 
 function readField(value) {
-  const text = clean(value)
+  const text = clean(notesToPlainText(value))
   return isBlankField(text) ? '' : text
 }
 

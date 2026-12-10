@@ -38,6 +38,8 @@ import './app-error-recovery.css'
 import './product-gallery.css'
 import './studio-planner-viewport.css'
 import './mint-accent-unify.css'
+import './kol-approach-template.css'
+import './notes-checklist.css'
 
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
 const loadAnalyticsCopy = () => import('./AnalyticsCopyPolish.jsx')

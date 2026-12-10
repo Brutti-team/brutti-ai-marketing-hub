@@ -12,6 +12,8 @@ const SENT_TTL_SECONDS = 3 * 24 * 3600
 const MAX_SUBSCRIPTIONS = 30
 const DEFAULT_SUBJECT = 'https://brutti-team.github.io/brutti-ai-marketing-hub/'
 const APP_URL = '/brutti-ai-marketing-hub/?page=planner'
+// Tapping a notification opens that exact planner item (the hub reads ?item=ID).
+export const itemUrl = (id) => (id == null || id === '' ? APP_URL : `${APP_URL}&item=${encodeURIComponent(String(id))}`)
 
 function fail(message, status) {
   const error = new Error(message)
@@ -104,9 +106,15 @@ async function sendToAll(env, kv, payload, fetchImpl, { skipMuted = false } = {}
   return { sent, removed: gone.size, subscriptions: subs.length - gone.size }
 }
 
+// The test push points at a real upcoming planner item (when there is one), so tapping it
+// can be tried end to end. No item: it just opens the planner.
 export async function handlePushTest(env, fetchImpl = fetch) {
   const kv = store(env)
-  const result = await sendToAll(env, kv, { title: 'BRUTTI AI', body: 'Test reminder · Calendar Planner', tag: 'brutti-push-test', url: APP_URL }, fetchImpl)
+  const plans = (await reminderSource(kv).catch(() => ({ plans: [] }))).plans
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
+  const sample = plans.find((plan) => plan.date >= today) || plans[plans.length - 1]
+  const payload = { title: 'BRUTTI AI', body: 'Test reminder · Calendar Planner', tag: 'brutti-push-test', url: itemUrl(sample?.id), ...(sample ? { id: sample.id } : {}) }
+  const result = await sendToAll(env, kv, payload, fetchImpl)
   return { ok: true, ...result }
 }
 
@@ -135,7 +143,7 @@ export async function runReminderCron(env, now = Date.now(), fetchImpl = fetch) 
   for (const item of due) {
     const sentKey = SENT_PREFIX + item.key
     if (await kv.get(sentKey)) continue
-    const result = await sendToAll(env, kv, { title: item.title, body: reminderBody(item), tag: `brutti-cal-${item.key}`, url: APP_URL }, fetchImpl, { skipMuted: true })
+    const result = await sendToAll(env, kv, { title: item.title, body: reminderBody(item), tag: `brutti-cal-${item.key}`, id: item.id, url: itemUrl(item.id) }, fetchImpl, { skipMuted: true })
     if (result.sent > 0) {
       sent += 1
       await kv.put(sentKey, '1', { expirationTtl: SENT_TTL_SECONDS })

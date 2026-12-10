@@ -7,6 +7,8 @@ import { filterKols, isHiddenKol, normalizeKol, sampleKolSabah } from './lib/kol
 import { PreferWebpImg } from './lib/PreferWebpImg.jsx'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
+import { KolApproachTemplateModal } from './KolApproachTemplateModal.jsx'
+import NotesChecklistField from './NotesChecklistField.jsx'
 
 const PLATFORM_FIELDS = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']]
 
@@ -26,6 +28,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
   const [draft, setDraft] = useState(null)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [templateKol, setTemplateKol] = useState(null)
   useEffect(() => {
     if (adding) {
       setEditing(false)
@@ -81,7 +84,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
               <article key={`${kol.name}-${index}`} className="kol-card">
                 <header><strong>{kol.name}</strong></header>
                 <div className="kol-photo">{kol.image ? <PreferWebpImg src={kol.image} alt={kol.name} loading="lazy"/> : <span>{(kol.name.match(/[A-Za-z0-9]+/g) || ['?']).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>}</div>
-                <footer className="card-actions-row"><button type="button" className="button secondary small" onClick={() => setSelected(kol)}>Details</button><CardEditButton label={`Edit ${kol.name}`} onClick={() => { setEditing(true); setDraft({ ...blankKol(), ...kol }) }} /></footer>
+                <footer className="card-actions-row"><button type="button" className="button secondary small" onClick={() => setSelected(kol)}>Details</button><button type="button" className="button secondary card-edit-btn kol-template-btn" aria-label="Template mesej" title="Template mesej" onClick={() => setTemplateKol(kol)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.2A8 8 0 1 1 21 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg></button><CardEditButton label={`Edit ${kol.name}`} onClick={() => { setEditing(true); setDraft({ ...blankKol(), ...kol }) }} /></footer>
               </article>
             )
           })}
@@ -99,6 +102,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
           </div>
         </div>
       ) : null}
+      {templateKol ? <KolApproachTemplateModal kol={templateKol} toast={toast} onClose={() => setTemplateKol(null)} /> : null}
       {draft ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeDraft()}>
           <form className="modal plan-modal kol-modal kol-add-modal" onSubmit={save} aria-label={editing ? "Edit KOL" : "Add KOL"}>
@@ -113,7 +117,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
                 <div className="two-fields">{PLATFORM_FIELDS.slice(1, 3).map(([field, label]) => <KolField key={field} label={label}><input value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></KolField>)}</div>
                 <div className="two-fields"><KolField label={PLATFORM_FIELDS[3][1]}><input value={draft.youtube || ''} onChange={update('youtube')} placeholder="https://"/></KolField><KolField label="Business contact"><input value={draft.businessContact} onChange={update('businessContact')} placeholder="e.g. 012-345 6789"/></KolField></div>
                 <KolField label="Source"><input value={draft.source} onChange={update('source')}/></KolField>
-                <KolField label="Notes"><textarea rows={2} value={draft.notes} onChange={update('notes')}/></KolField>
+                <NotesChecklistField value={draft.notes} onChange={(notes) => setDraft((current) => ({ ...current, notes }))} rows={2} className="kol-notes-field"/>
               </details>
             </div>
             <div className="modal-actions"><div /><div><button type="button" className="button secondary" onClick={closeDraft}>Cancel</button><button className="button primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></div>
