@@ -61,7 +61,7 @@ const cases = [
   { name: 'project, no product', input: { topic: 'almari bilik di Penampang', goal: 'customer', note: '' }, topic: 'almari bilik di Penampang', facts: [] },
 ]
 
-for (const item of cases) {
+for (const item of cases.filter((entry) => entry.name !== 'hiring')) {
   for (let run = 0; run < 40; run += 1) {
     const out = generateBmCaptions({ ...item.input, seed: 1000 + run * 7919, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.instagram}\n${out.tiktok}`
@@ -96,7 +96,8 @@ const eventOut = generateBmCaptions({ ...cases[0].input, seed: 5, remember: fals
 assert(lines(eventOut.facebook)[0] === 'Open Day bengkel KK: Sabtu 13 Dis, 10am-4pm.', `Event must open with topic and date:\n${eventOut.facebook}`)
 const hiringOut = generateBmCaptions({ ...cases[1].input, seed: 5, remember: false, store: memoryStore() })
 assert(/intern bengkel kayu/.test(lines(hiringOut.facebook)[0]), `Hiring must open with the role:\n${hiringOut.facebook}`)
-assert(lines(hiringOut.facebook)[1] === 'Untuk bantu di workshop kayu.', `Hiring key point must follow the role:\n${hiringOut.facebook}`)
+// Hiring is now the fixed Brutti hiring template: unlabelled Key points are not copied into it.
+assert(lines(hiringOut.facebook)[1] === 'Yang penting berdisiplin, teliti dan ada semangat mau belajar benda baru.', `Hiring template fixed line must follow line 1:\n${hiringOut.facebook}`)
 
 // Several typed tips stay one tip per line; a leading "Tips" in the topic is not doubled.
 const tipsOut = generateBmCaptions({ ...cases[5].input, seed: 9, remember: false, store: memoryStore() })
@@ -114,7 +115,7 @@ assert(!generateBmCaptions({ goal: 'event' }).facebook, 'No topic must not inven
 assert(generateBmCaptions({ product: { name: 'Open Day' }, goal: 'event', remember: false, store: memoryStore() }).facebook.includes('Open Day'), 'Event falls back to the typed name.')
 
 // ---- 3. Variety: same inputs regenerated never repeat the same hook, middle or close ----
-for (const item of cases.slice(0, 5)) {
+for (const item of cases.slice(0, 5).filter((entry) => entry.name !== 'hiring')) {
   const store = memoryStore()
   const runs = []
   for (let click = 0; click < 4; click += 1) runs.push(generateBmCaptions({ ...item.input, store }))
@@ -181,4 +182,23 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
       for (const key of ['facebook', 'instagram', 'tiktok']) assert(!laugh.test(out[key]), `No laughing emoji in ${key}:\n${out[key]}`)
     }
   }
+}
+
+// Hiring template (Michelle, 10 Dec 2026): lines 1 to 3 from labelled Notes, lines 4 to 6 fixed.
+{
+  const notes = 'Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: No worries tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind'
+  const expected = [
+    'Brutti sedang cari 3 orang operator mesin untuk projek baru kami di KKIP',
+    'No worries tiada pengalaman pun boleh, latihan kami sediakan. Gaji asas RM2,000 + elaun. 😊',
+    'Terbuka untuk semua termasuk yang colour blind.',
+    'Yang penting berdisiplin, teliti dan ada semangat mau belajar benda baru.',
+    'Boleh hantar resume kamu ke hr.bruttibesi@gmail.com',
+    'Kalau ada kawan sedang cari kerja, tolong share atau tag ya! ✨',
+  ].join('\n\n')
+  const out = generateBmCaptions({ goal: 'hiring', note: notes, remember: false })
+  assert(out.facebook === expected, `Hiring template mismatch:\n${out.facebook}`)
+  const partial = generateBmCaptions({ goal: 'hiring', note: 'Jawatan: operator mesin', remember: false })
+  assert(partial.facebook.startsWith('Brutti sedang cari operator mesin\n\nYang penting'), `Hiring with only a role:\n${partial.facebook}`)
+  assert(!/[{}]|undefined/.test(partial.facebook), 'Hiring must not leak placeholders.')
+  assert(studioInputState('hiring', { note: notes }).canGenerate, 'Hiring can generate from labelled Key points alone.')
 }

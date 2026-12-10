@@ -149,7 +149,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   // Post type decides which fields show (Michelle, 7 Dec 2026): Product is required for Product highlight and
   // Promotion, optional for Project, Behind the scenes and Tips, and hidden for Event, Hiring and Custom.
   const postType = studioPostTypeById(goal)
-  const state = studioInputState(postType, { hasProduct: Boolean(product || customName), topic })
+  const state = studioInputState(postType, { hasProduct: Boolean(product || customName), topic, note })
   const { topicMode, canGenerate } = state
   const productForType = state.productUsed ? product : null
   const customForType = state.productUsed ? customName : ''

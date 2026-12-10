@@ -7,6 +7,7 @@ import { bruttiCaptionStyle } from './bruttiCaptionStyle.js'
 import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGenerator.js'
 import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
 import { TOPIC_ONLY_GOALS, buildTopicCaptionOnce, hasSabahVoice, lineKey } from './bmPostTypeCaptions.js'
+import { buildHiringTemplate, parseHiringNotes } from './bmHiringTemplate.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
 // The template lines of the last few captions, so a new click does not reuse the same hook, middle or close.
@@ -519,6 +520,25 @@ export function generateStyleBankCaptions({
   const topicMode = topicOnly ? Boolean(topicText || productName) : (!productName && Boolean(topicText))
   const name = captionDisplayName(topicMode ? (topicText || productName) : (productName || topicText))
   const index = ((Number(variation) || 0) % 24 + 24) % 24
+
+  // Hiring uses the fixed Brutti hiring template. Its details come from labelled lines in Key points, and the
+  // Topic box can name the role, so it still works when only Key points is filled.
+  if (selectedGoal === 'hiring' && (name || Object.keys(parseHiringNotes(note)).length)) {
+    const hiring = buildHiringTemplate({ topic: name, note })
+    return {
+      facebook: sanitizePlaybookCaption(hiring.facebook),
+      instagram: sanitizePlaybookCaption(hiring.instagram),
+      tiktok: sanitizePlaybookCaption(hiring.tiktok),
+      variation: index,
+      structureId: 'hiring-template',
+      usedFacts: Object.keys(hiring.fields),
+      styleVersion: bruttiCaptionStyle.meta?.version,
+      playbookVersion: bruttiFbCaptionPlaybook.version,
+      playbookReady: false,
+      postType: 'hiring',
+      mode: 'topic',
+    }
+  }
 
   if (!name) {
     return {

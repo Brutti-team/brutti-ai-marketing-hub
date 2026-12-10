@@ -1,3 +1,7 @@
+import { HIRING_NOTES_PLACEHOLDER, parseHiringNotes } from './bmHiringTemplate.js'
+
+const hasHiringRole = (note) => Boolean(parseHiringNotes(note).role)
+
 // Post types for the Content Studio caption generator (Michelle, 7 Dec 2026).
 // product: 'required' = a product must be chosen (Product highlight, Promotion),
 //          'optional' = a product may be chosen, otherwise write a topic,
@@ -39,7 +43,7 @@ export const POST_TYPES = [
     label: 'Hiring',
     product: 'hidden',
     topicPlaceholder: 'Example: Intern for the wood workshop',
-    pointsPlaceholder: 'What the role needs, how to apply',
+    pointsPlaceholder: HIRING_NOTES_PLACEHOLDER,
   },
 ]
 
@@ -60,11 +64,13 @@ export function studioPostTypeById(id) {
 // What the form needs for a type, given what is typed. Used by the form and by the unit test.
 //   hasProduct: a library product or a typed product name (ignored when the type hides Product)
 //   topic:      the Topic text
-export function studioInputState(type, { hasProduct = false, topic = '' } = {}) {
+export function studioInputState(type, { hasProduct = false, topic = '', note = '' } = {}) {
   const config = typeof type === 'string' ? postTypeById(type) : type
   const productUsed = config.product !== 'hidden' && hasProduct
   const topicMode = config.product === 'hidden' || (config.product === 'optional' && !productUsed)
   const hasTopic = Boolean(String(topic || '').trim())
-  const canGenerate = config.product === 'required' ? productUsed : topicMode ? hasTopic : productUsed
+  let canGenerate = config.product === 'required' ? productUsed : topicMode ? hasTopic : productUsed
+  // Hiring can be generated from the labelled Key points alone (the role may be in "Jawatan:").
+  if (config.id === 'hiring' && hasHiringRole(note)) canGenerate = true
   return { productShown: config.product !== 'hidden', productUsed, topicMode, canGenerate }
 }
