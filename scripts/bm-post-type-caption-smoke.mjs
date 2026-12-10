@@ -1,0 +1,157 @@
+// BD-81: Content Studio post types (Product highlight, Promotion, Project, Event, Behind the scenes, Hiring, Tips, Custom).
+// Checks the form rules (which field is required), the topic captions, and that unrelated dated openers stay out.
+import fs from 'node:fs'
+import { generateBmCaptions } from '../src/lib/bmCaptionGenerator.js'
+import { POST_TYPES, postTypeById, studioInputState } from '../src/lib/bmPostTypes.js'
+import { keyPointItems } from '../src/lib/bmPostTypeCaptions.js'
+import { RECENT_CAPTIONS_KEY, RECENT_LINES_KEY } from '../src/lib/bmStyleBankCaptions.js'
+import { EXTRA_PAIRS } from '../src/lib/uiTranslations.js'
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+function memoryStore() {
+  const data = { [RECENT_CAPTIONS_KEY]: '[]', [RECENT_LINES_KEY]: '[]' }
+  return {
+    getItem: (key) => (Object.hasOwn(data, key) ? data[key] : null),
+    setItem: (key, value) => { data[key] = String(value) },
+  }
+}
+
+const lines = (text) => String(text).split('\n').map((line) => line.trim()).filter(Boolean)
+const emojiCount = (text) => (String(text).match(/\p{Extended_Pictographic}/gu) || []).length
+const sabahVoice = /\b(teda|ngam|kasi|jaaa|ni|tinguk|bikin|mau)\b/i
+const datedOpener = /oktober|november|disember|part\s*\d|\b20[12]\d\b|mystery situation|review dulu/i
+
+// ---- 1. The form: which fields each type needs ----
+assert(POST_TYPES.map((item) => item.id).join(',') === 'highlight,promo,customer,event,behind,hiring,tips,custom', 'Post type list changed.')
+for (const label of ['Product highlight', 'Promotion', 'Event', 'Behind the scenes', 'Hiring', 'Tips', 'Custom / other']) {
+  assert(POST_TYPES.some((item) => item.label === label), `Missing post type label: ${label}`)
+}
+assert(postTypeById('highlight').product === 'required' && postTypeById('promo').product === 'required', 'Product is required for Product highlight and Promotion.')
+for (const id of ['event', 'hiring', 'custom']) assert(postTypeById(id).product === 'hidden', `${id} must hide Product.`)
+for (const id of ['customer', 'behind', 'tips']) assert(postTypeById(id).product === 'optional', `${id} must keep Product optional.`)
+
+assert(!studioInputState('highlight', { hasProduct: false, topic: 'abc' }).canGenerate, 'Product highlight with no product must not generate.')
+assert(studioInputState('highlight', { hasProduct: true }).canGenerate, 'Product highlight with a product must generate.')
+assert(!studioInputState('highlight', { hasProduct: true }).topicMode, 'Product highlight must not switch to topic mode.')
+assert(!studioInputState('event', { hasProduct: true, topic: '' }).canGenerate, 'Event needs a topic, a product does not count.')
+assert(studioInputState('event', { topic: 'Open Day' }).canGenerate && studioInputState('event', { topic: 'Open Day' }).topicMode, 'Event with a topic must generate.')
+assert(!studioInputState('event').productShown, 'Event must hide the Product field.')
+assert(studioInputState('tips', { hasProduct: true }).canGenerate && !studioInputState('tips', { hasProduct: true }).topicMode, 'Tips with a product keeps the product flow.')
+assert(studioInputState('tips', { topic: 'jaga kayu' }).canGenerate && studioInputState('tips', { topic: 'jaga kayu' }).topicMode, 'Tips with only a topic must generate.')
+assert(!studioInputState('behind', {}).canGenerate, 'Behind the scenes with nothing typed must not generate.')
+
+// ---- 2. Samples for the five requested cases ----
+const note = { event: 'Sabtu 13 Dis, 10am-4pm', hiring: 'Untuk bantu di workshop kayu', tips: '', behind: '' }
+const cases = [
+  { name: 'event', input: { topic: 'Open Day bengkel KK', goal: 'event', note: note.event }, topic: 'Open Day bengkel KK', facts: [note.event] },
+  { name: 'hiring', input: { topic: 'intern bengkel kayu', goal: 'hiring', note: note.hiring }, topic: 'intern bengkel kayu', facts: [note.hiring] },
+  { name: 'tips', input: { topic: 'jaga kayu', goal: 'tips', note: note.tips }, topic: 'jaga kayu', facts: [] },
+  { name: 'behind', input: { topic: 'proses finishing', goal: 'behind', note: note.behind }, topic: 'proses finishing', facts: [] },
+  { name: 'custom', input: { topic: 'cuti panjang Team', goal: 'custom', note: 'Tutup 24 Dis sampai 1 Jan' }, topic: 'cuti panjang Team', facts: ['Tutup 24 Dis sampai 1 Jan'] },
+  { name: 'tips with points', input: { topic: 'jaga kayu', goal: 'tips', note: 'Lap guna kain lembap\nElak kena matahari terus\nJangan guna bahan kasar' }, topic: 'jaga kayu', facts: ['Lap guna kain lembap'] },
+  { name: 'project, no product', input: { topic: 'almari bilik di Penampang', goal: 'customer', note: '' }, topic: 'almari bilik di Penampang', facts: [] },
+]
+
+for (const item of cases) {
+  for (let run = 0; run < 40; run += 1) {
+    const out = generateBmCaptions({ ...item.input, seed: 1000 + run * 7919, remember: false, store: memoryStore() })
+    const all = `${out.facebook}\n${out.instagram}\n${out.tiktok}`
+    const fbLines = lines(out.facebook)
+    const label = `${item.name} run ${run}:\n${out.facebook}\n--\n${out.tiktok}`
+    assert(out.facebook === out.instagram, `Facebook and Instagram must match. ${label}`)
+    assert(fbLines.length >= 4 && fbLines.length <= 5, `Body must be 4 or 5 lines, got ${fbLines.length}. ${label}`)
+    assert(lines(out.tiktok).length >= 1 && lines(out.tiktok).length <= 2, `TikTok must be 1 or 2 lines. ${label}`)
+    assert(out.facebook.toLowerCase().includes(item.topic.toLowerCase()), `Topic missing from Facebook caption. ${label}`)
+    assert(out.tiktok.toLowerCase().includes(item.topic.toLowerCase()), `Topic missing from TikTok caption. ${label}`)
+    for (const fact of item.facts) assert(out.facebook.includes(fact), `Key point "${fact}" must be written as typed. ${label}`)
+    assert(sabahVoice.test(out.facebook) && sabahVoice.test(out.tiktok), `Needs a Sabah word on each platform. ${label}`)
+    assert(!all.includes('#'), `No hashtags. ${label}`)
+    assert(!/\b(bah|nak|tak|mahu|dah)\b/i.test(all), `Banned word. ${label}`)
+    assert(!/\b(bersama|selepas)\b|diperbuat daripada|reka bentuk/i.test(all), `Stiff Malay. ${label}`)
+    assert(!/bukan sekadar|di sebalik setiap|setiap karya|daripada idea kepada realiti|order now|dm now|limited stock|buy now|made with love|hanya di brutti/i.test(all), `Generic AI or hard-sell phrase. ${label}`)
+    assert(!/\bPOV\b/i.test(all) && !/designed\s*&\s*crafted/i.test(all), `Banned opener. ${label}`)
+    assert(!datedOpener.test(all.replace(item.facts.join(' '), '')), `Dated or seasonal opener leaked. ${label}`)
+    assert(!/\bpiece\b/i.test(all) && !/ruang kamu/i.test(all), `A non-product post must never say piece or ruang kamu. ${label}`)
+    assert(!/Product Details|Price starts|\bRM\s*\d/i.test(all), `Product details or price in a topic caption. ${label}`)
+    assert(emojiCount(out.facebook) <= 2 && emojiCount(out.tiktok) <= 2, `At most 2 emoji. ${label}`)
+    assert(out.usedFacts.includes('topic'), 'Topic must be recorded as used.')
+    assert(out.mode === 'topic' && out.postType === item.input.goal, 'Result must report the topic mode and post type.')
+    // No invented numbers: every digit group comes from what was typed.
+    const typed = `${item.input.topic} ${item.input.note}`
+    for (const digits of all.match(/\d+/g) || []) assert(typed.includes(digits), `Invented number ${digits}. ${label}`)
+  }
+}
+
+// Event and Hiring lead with the key info (Reach playbook: announcement line 1).
+const eventOut = generateBmCaptions({ ...cases[0].input, seed: 5, remember: false, store: memoryStore() })
+assert(lines(eventOut.facebook)[0] === 'Open Day bengkel KK: Sabtu 13 Dis, 10am-4pm.', `Event must open with topic and date:\n${eventOut.facebook}`)
+const hiringOut = generateBmCaptions({ ...cases[1].input, seed: 5, remember: false, store: memoryStore() })
+assert(/intern bengkel kayu/.test(lines(hiringOut.facebook)[0]), `Hiring must open with the role:\n${hiringOut.facebook}`)
+assert(lines(hiringOut.facebook)[1] === 'Untuk bantu di workshop kayu.', `Hiring key point must follow the role:\n${hiringOut.facebook}`)
+
+// Several typed tips stay one tip per line; a leading "Tips" in the topic is not doubled.
+const tipsOut = generateBmCaptions({ ...cases[5].input, seed: 9, remember: false, store: memoryStore() })
+assert(keyPointItems(cases[5].input.note).length === 3, 'Three typed tips are three key points.')
+assert(tipsOut.facebook.includes('Lap guna kain lembap.') && tipsOut.facebook.includes('Elak kena matahari terus.'), `Typed tips must be kept:\n${tipsOut.facebook}`)
+const doubled = generateBmCaptions({ topic: 'Tips jaga kayu', goal: 'tips', seed: 3, remember: false, store: memoryStore() })
+assert(!/pasal Tips jaga|untuk Tips jaga/i.test(doubled.facebook), `Doubled word "Tips":\n${doubled.facebook}`)
+
+// A typed price is never written into a caption.
+const priced = generateBmCaptions({ topic: 'Open Day', goal: 'event', note: 'Sabtu 13 Dis\nHarga RM50 untuk workshop', seed: 4, remember: false, store: memoryStore() })
+assert(!/RM\s*\d|harga/i.test(`${priced.facebook}${priced.tiktok}`), `Price leaked from key points:\n${priced.facebook}`)
+
+// Nothing typed means no caption. A product name stands in for a missing Event topic.
+assert(!generateBmCaptions({ goal: 'event' }).facebook, 'No topic must not invent a caption.')
+assert(generateBmCaptions({ product: { name: 'Open Day' }, goal: 'event', remember: false, store: memoryStore() }).facebook.includes('Open Day'), 'Event falls back to the typed name.')
+
+// ---- 3. Variety: same inputs regenerated never repeat the same hook, middle or close ----
+for (const item of cases.slice(0, 5)) {
+  const store = memoryStore()
+  const runs = []
+  for (let click = 0; click < 4; click += 1) runs.push(generateBmCaptions({ ...item.input, store }))
+  assert(new Set(runs.map((run) => run.facebook)).size === 4, `${item.name}: four clicks must give four different captions.`)
+  const fixed = (text) => lines(text).filter((line) => !line.toLowerCase().includes(item.topic.toLowerCase()) && !item.facts.some((fact) => line.includes(fact)))
+  for (let at = 1; at < runs.length; at += 1) {
+    const before = new Set(fixed(runs[at - 1].facebook).map((line) => line.toLowerCase()))
+    const repeated = fixed(runs[at].facebook).filter((line) => before.has(line.toLowerCase()))
+    assert(repeated.length === 0, `${item.name}: click ${at + 1} repeated a line from click ${at}: ${repeated.join(' | ')}`)
+  }
+}
+
+// ---- 4. Product flow is unchanged, and the dated openers are gone from it too ----
+const kaanangan = { name: 'KAANANGAN', category: 'Wardrobe', dimensions: '1800 x 600 x 2100 mm', material: 'Plywood with varnish finish', colour: 'Natural oak', price: 'RM999' }
+for (const goal of ['highlight', 'promo', 'customer', 'behind', 'tips']) {
+  for (let run = 0; run < 30; run += 1) {
+    const out = generateBmCaptions({ product: kaanangan, goal, note: 'tiada pintu, senang ambil baju', seed: 77 + run * 31, remember: false, store: memoryStore() })
+    const all = `${out.facebook}\n${out.tiktok}`
+    assert(out.mode === 'product', `${goal}: a chosen product keeps the product flow.`)
+    assert(out.facebook.includes('Kaanangan') && out.facebook.includes('Product Details:\n• Size: 1800 x 600 x 2100 mm'), `${goal}: product name and details block expected:\n${out.facebook}`)
+    assert(!/RM\s*\d|Price starts/i.test(all), `${goal}: internal price must stay out.`)
+    assert(!datedOpener.test(all), `${goal}: dated opener leaked into a product caption:\n${all}`)
+    assert(!/\bbah\b/i.test(all) && !all.includes('#'), `${goal}: banned voice.`)
+    assert(emojiCount(out.facebook) <= 3, `${goal}: too many emoji:\n${out.facebook}`)
+  }
+}
+
+// ---- 5. The form source and translations ----
+const studio = fs.readFileSync(new URL('../src/BmCaptionStudio.jsx', import.meta.url), 'utf8')
+const dataSource = fs.readFileSync(new URL('../src/lib/dataSource.js', import.meta.url), 'utf8')
+const packageJson = fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+assert(!studio.includes('SHOW_STUDIO_TOPIC_FIELD') && studio.includes('POST_TYPES.map') && studio.includes('Key points') && studio.includes('Topic'), 'The form must use the post type list with Topic and Key points.')
+assert(studio.indexOf('Type of post') < studio.indexOf("type=\"text\"\n              list=\"bm-product-suggestions\""), 'Type of post comes before the Product field.')
+assert(studio.includes('SHOW_STUDIO_PRODUCT_DETAILS && !topicMode'), 'Product details checklist stays for product types only.')
+assert(!/choose a product from the product library, or write a topic/i.test(studio), 'The old empty-state copy must be gone.')
+assert(/USE_GEMINI_ASSIST = false/.test(dataSource), 'Gemini must stay off.')
+assert(packageJson.includes('quality:bm-post-type'), 'The check script must run this test.')
+const translated = new Map(EXTRA_PAIRS)
+const needText = [
+  ...POST_TYPES.flatMap((item) => [item.label, item.topicPlaceholder, item.pointsPlaceholder]),
+  'Product (optional)', 'Topic', 'Topic (if no product)', 'Key points', 'Write a topic first.',
+  ...[...studio.matchAll(/^ {2}(?:product|optional|topic): '([^']+)',$/gm)].map((match) => match[1]),
+].filter(Boolean)
+for (const text of needText) assert(translated.has(text), `Missing Malay translation for: ${text}`)
+
+console.log('PASS: Content Studio post types: Product is required only for Product highlight and Promotion, Event, Hiring, Tips, Behind the scenes and Custom write from Topic and Key points, no dated openers, no price, and regenerating never repeats a line.')
