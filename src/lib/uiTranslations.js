@@ -208,6 +208,7 @@ export const EXTRA_PAIRS = [
   ['Promotion', 'Promosi'],
   ['Hiring', 'Jawatan kosong'],
   ['Custom / other', 'Custom / lain-lain'],
+  ['Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind', 'Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind'],
   ['Product (optional)', 'Produk (pilihan)'],
   ['Topic', 'Topik'],
   ['Key points', 'Perkara penting'],
