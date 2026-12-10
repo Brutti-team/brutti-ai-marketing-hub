@@ -1,5 +1,6 @@
-// Export slide (BD-89): draws the 5 slides on a canvas (1920x1080, 16:9) and puts them in a PDF.
-// Loaded only when the Export slide button is clicked (dynamic import), so jsPDF never slows the first load.
+// Export slide (BD-89): draws the 5 slides on a canvas (1920x1080, 16:9) and puts each one
+// full-bleed on a 16:9 PowerPoint slide (.pptx). Loaded only when the Export slide button is
+// clicked (dynamic import), so pptxgenjs never slows the first load.
 import { SLIDE_FOOTER, labelIndexes } from './exportSlidesModel.js'
 
 const W = 1920
@@ -364,7 +365,38 @@ function drawNotes(ctx, m, a) {
   footer(ctx, a)
 }
 
-export async function exportSlidesPdf(model, { base = '/', onProgress } = {}) {
+// Downloads a Blob as a file. Called inside the button's click, so iPhone Safari
+// (and iPad) accept it as a user action; the link is also added to the page first.
+export function downloadBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.rel = 'noopener'
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  window.setTimeout(() => { link.remove(); URL.revokeObjectURL(url) }, 4000)
+}
+
+// Puts the 5 rendered slide images full-bleed on 16:9 PowerPoint slides (13.333 x 7.5 in).
+export async function buildSlidesPptx(images, { PptxGenJS } = {}) {
+  const Lib = PptxGenJS || (await import('pptxgenjs')).default
+  const pptx = new Lib()
+  pptx.defineLayout({ name: 'BD89_16x9', width: 13.333, height: 7.5 })
+  pptx.layout = 'BD89_16x9'
+  pptx.title = 'Brutti Laporan Pemasaran'
+  pptx.author = 'Brutti AI Marketing Hub'
+  images.forEach((data) => {
+    const slide = pptx.addSlide()
+    slide.addImage({ data, x: 0, y: 0, w: 13.333, h: 7.5 })
+  })
+  return pptx
+}
+
+export async function exportSlidesPptx(model, { base = '/', onProgress } = {}) {
+  // Start loading the library while the slide images are drawn.
+  const libPromise = import('pptxgenjs')
   await ensureFonts()
   onProgress?.('Menyediakan gambar…')
   const [logo, fbIcon, igIcon] = await Promise.all([
@@ -375,15 +407,14 @@ export async function exportSlidesPdf(model, { base = '/', onProgress } = {}) {
   const canvas = document.createElement('canvas')
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')
-  const { jsPDF } = await import('jspdf')
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'px', format: [W, H], compress: true, hotfixes: ['px_scaling'] })
-  const draws = [drawCover, drawKpis, drawChart, drawTops, drawNotes]
-  draws.forEach((draw, index) => {
+  const images = []
+  ;[drawCover, drawKpis, drawChart, drawTops, drawNotes].forEach((draw) => {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.setLineDash([])
     draw(ctx, model, assets)
-    if (index) pdf.addPage([W, H], 'landscape')
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, W, H, undefined, 'FAST')
+    images.push(canvas.toDataURL('image/jpeg', 0.93))
   })
-  pdf.setProperties({ title: 'Brutti Laporan Pemasaran', author: 'Brutti AI Marketing Hub' })
-  return { pdf, fileName: model.fileName }
+  const { default: PptxGenJS } = await libPromise
+  const pptx = await buildSlidesPptx(images, { PptxGenJS })
+  const blob = await pptx.write({ outputType: 'blob' })
+  return { blob, fileName: model.fileName }
 }

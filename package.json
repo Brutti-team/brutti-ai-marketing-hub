@@ -42,7 +42,7 @@
     "quality:planner-holidays": "node scripts/planner-holidays-smoke.mjs"
   },
   "dependencies": {
-    "jspdf": "^4.2.1",
+    "pptxgenjs": "^4.0.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

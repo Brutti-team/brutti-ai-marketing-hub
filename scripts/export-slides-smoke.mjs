@@ -41,7 +41,7 @@ assert.equal(all.notes[1].title, 'Dua hari paling tinggi')
 assert.equal(all.notes[2].title, 'Tontonan & jangkauan turun')
 assert.match(all.footnote, /Sync Meta terakhir 09-12-2026, 5:03 ptg/)
 assert.match(all.footnote, /10-12-2026 masih kosong/)
-assert.equal(all.fileName, 'Brutti-Laporan-Pemasaran-2026-11-11_2026-12-10.pdf')
+assert.equal(all.fileName, 'Brutti-Laporan-Pemasaran-2026-11-11_2026-12-10.pptx')
 
 // One platform: one line, one table row, no comparison with the other platform.
 const fbOnly = buildSlideModel({ ...base, platform: 'facebook', series: [base.series[0]], ig: {}, topPosts: [] })
@@ -49,7 +49,7 @@ assert.equal(fbOnly.chart.series.length, 1)
 assert.equal(fbOnly.rows.length, 1)
 assert.deepEqual(fbOnly.cover.platforms, ['facebook'])
 assert.equal(fbOnly.notes[0].title, 'Interaksi Facebook')
-assert.ok(fbOnly.fileName.endsWith('-Facebook.pdf'))
+assert.ok(fbOnly.fileName.endsWith('-Facebook.pptx'))
 assert.equal(fbOnly.tops.items.length, 0)
 
 // A chosen month and a yearly view.
@@ -70,13 +70,18 @@ assert.deepEqual(axisTicks(71).ticks, [0, 25, 50, 75, 100])
 assert.ok(axisTicks(3).ticks.every(Number.isInteger))
 assert.deepEqual(labelIndexes(7, 1580), [0, 1, 2, 3, 4, 5, 6])
 assert.equal(labelIndexes(30, 1580).at(-1), 29)
-assert.equal(exportFileName({ rangeFrom: day(1), rangeTo: day(2), platform: 'all' }), 'Brutti-Laporan-Pemasaran-2026-11-01_2026-11-02.pdf')
+assert.equal(exportFileName({ rangeFrom: day(1), rangeTo: day(2), platform: 'all' }), 'Brutti-Laporan-Pemasaran-2026-11-01_2026-11-02.pptx')
 
-// The PDF library loads only on click, and the slides carry no price or secret words.
+// The PowerPoint library loads only on click, and the slides carry no price or secret words.
 const dashboard = readFileSync(new URL('../src/MetaMarketingDashboard.jsx', import.meta.url), 'utf8')
-assert.ok(!/from 'jspdf'/.test(dashboard) && !/from '\.\/lib\/slidesPdf/.test(dashboard), 'dashboard must not import the PDF code statically')
-assert.ok(dashboard.includes("import('./lib/slidesPdf.js')"))
-const renderer = readFileSync(new URL('../src/lib/slidesPdf.js', import.meta.url), 'utf8')
-assert.ok(!/^import .*jspdf/m.test(renderer) && renderer.includes("import('jspdf')"))
+assert.ok(!/from 'pptxgenjs'/.test(dashboard) && !/from '\.\/lib\/slidesPptx/.test(dashboard), 'dashboard must not import the PowerPoint code statically')
+assert.ok(dashboard.includes("import('./lib/slidesPptx.js')"))
+const renderer = readFileSync(new URL('../src/lib/slidesPptx.js', import.meta.url), 'utf8')
+assert.ok(!/^import .*pptxgenjs/m.test(renderer) && renderer.includes("import('pptxgenjs')"))
 assert.ok(!/\b(price|harga|token|secret)\b/i.test(JSON.stringify(all)))
+
+
+// PowerPoint only: no PDF library left for Export slide.
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+assert.ok(pkg.dependencies.pptxgenjs && !pkg.dependencies.jspdf)
 console.log('export-slides smoke ok')
