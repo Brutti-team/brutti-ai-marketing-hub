@@ -155,3 +155,24 @@ const needText = [
 for (const text of needText) assert(translated.has(text), `Missing Malay translation for: ${text}`)
 
 console.log('PASS: Content Studio post types: Product is required only for Product highlight and Promotion, Event, Hiring, Tips, Behind the scenes and Custom write from Topic and Key points, no dated openers, no price, and regenerating never repeats a line.')
+
+// Michelle (10 Dec 2026): no laughing emoji (🤣 😂 😆 😹 😅 😁 😄 😃 😀 😸 and tongue-out / zany faces).
+{
+  const { dropLaughingEmoji, sanitizePlaybookCaption } = await import('../src/lib/bruttiFbCaptionPlaybook.js')
+  const laugh = /[\u{1F923}\u{1F602}\u{1F606}\u{1F639}\u{1F605}\u{1F601}\u{1F604}\u{1F603}\u{1F600}\u{1F638}\u{1F92A}\u{1F61D}\u{1F61C}\u{1F61B}]/u
+  assert(dropLaughingEmoji('Ngam 🤣😂😆😹😅😁😄😃😀😸 ✨') .replace(/\s+/g, ' ').trim() === 'Ngam ✨', 'Laughing emoji must be removed.')
+  assert(sanitizePlaybookCaption('Line 🤣\nLine two 😂') === 'Line\nLine two', 'Sanitizer must drop laughing emoji.')
+  const store = memoryStore()
+  const inputs = [
+    ...cases.map((item) => item.input),
+    { product: { name: 'Kaanangan', category: 'Wardrobe' }, goal: 'highlight' },
+    { product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'promo' },
+    { product: { name: 'Tondurongon', category: 'Table' }, goal: 'customer' },
+  ]
+  for (const input of inputs) {
+    for (let run = 0; run < 25; run += 1) {
+      const out = generateBmCaptions({ ...input, store })
+      for (const key of ['facebook', 'instagram', 'tiktok']) assert(!laugh.test(out[key]), `No laughing emoji in ${key}:\n${out[key]}`)
+    }
+  }
+}

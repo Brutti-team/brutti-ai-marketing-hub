@@ -78,7 +78,7 @@ const STYLE_EXAMPLES = [
   {
     id: 'sumandak',
     lines: [
-      'Si "Sumandak" ni nampak macam single bed biasa kannn 😆',
+      'Si "Sumandak" ni nampak macam single bed biasa kannn',
       'Tapi di bawah ada satu lagi bed slider.',
       'Bila perlu extra tempat tidur, tarik keluar ja dan terus muat dua orang.',
       'Bila tidak guna, kasi tolak ja masuk dalam balik',
@@ -90,7 +90,7 @@ const STYLE_EXAMPLES = [
     lines: [
       'Tondurongon. Mesti kamu tertanya kan apa bah tu maksud dia? 🤭',
       'Tondurongon ni tempat duduk relax sambil minum-minum kupi.',
-      'Ngam ni letak di luar sambil ambil angin lagi 😆',
+      'Ngam ni letak di luar sambil ambil angin lagi',
       'Ambil suasana sambil hirup kupi kannn',
     ],
   },
