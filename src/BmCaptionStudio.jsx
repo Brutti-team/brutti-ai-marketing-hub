@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { generateBmCaptions, isBlankField, productDetails } from './lib/bmCaptionGenerator'
-import { POST_TYPES, postTypeById, studioInputState } from './lib/bmPostTypes'
+import { POST_TYPES, studioPostTypeById, studioInputState } from './lib/bmPostTypes'
 import { bruttiFbCaptionPlaybook } from './lib/bruttiFbCaptionPlaybook.js'
 import { buildGeminiCaptionRequest, finalizeGeminiCaptions } from './lib/bmGeminiCaption'
 import { callMarketingApi } from './lib/googleWorkspace'
@@ -148,7 +148,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const customName = SHOW_STUDIO_PRODUCT_DROPDOWN || typedMatch ? '' : typedName
   // Post type decides which fields show (Michelle, 7 Dec 2026): Product is required for Product highlight and
   // Promotion, optional for Project, Behind the scenes and Tips, and hidden for Event, Hiring and Custom.
-  const postType = postTypeById(goal)
+  const postType = studioPostTypeById(goal)
   const state = studioInputState(postType, { hasProduct: Boolean(product || customName), topic })
   const { topicMode, canGenerate } = state
   const productForType = state.productUsed ? product : null
@@ -193,7 +193,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
     const input = {
       product: productForCaption,
       topic: topicMode ? topic : '',
-      goal,
+      goal: postType.id,
       note: noteForCaption,
       variation: nextVariation,
     }
@@ -249,7 +249,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           <div className={`bm-caption-row${state.productShown ? '' : ' is-single'}`}>
           <label>
             Type of post
-            <select value={goal} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
+            <select value={postType.id} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
               {POST_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </label>

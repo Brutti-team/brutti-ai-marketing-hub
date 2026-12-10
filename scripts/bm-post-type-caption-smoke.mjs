@@ -2,7 +2,7 @@
 // Checks the form rules (which field is required), the topic captions, and that unrelated dated openers stay out.
 import fs from 'node:fs'
 import { generateBmCaptions } from '../src/lib/bmCaptionGenerator.js'
-import { POST_TYPES, postTypeById, studioInputState } from '../src/lib/bmPostTypes.js'
+import { POST_TYPES, postTypeById, studioInputState, studioPostTypeById } from '../src/lib/bmPostTypes.js'
 import { keyPointItems } from '../src/lib/bmPostTypeCaptions.js'
 import { RECENT_CAPTIONS_KEY, RECENT_LINES_KEY } from '../src/lib/bmStyleBankCaptions.js'
 import { EXTRA_PAIRS } from '../src/lib/uiTranslations.js'
@@ -25,13 +25,19 @@ const sabahVoice = /\b(teda|ngam|kasi|jaaa|ni|tinguk|bikin|mau)\b/i
 const datedOpener = /oktober|november|disember|part\s*\d|\b20[12]\d\b|mystery situation|review dulu/i
 
 // ---- 1. The form: which fields each type needs ----
-assert(POST_TYPES.map((item) => item.id).join(',') === 'highlight,promo,customer,event,behind,hiring,tips,custom', 'Post type list changed.')
-for (const label of ['Product highlight', 'Promotion', 'Event', 'Behind the scenes', 'Hiring', 'Tips', 'Custom / other']) {
+assert(POST_TYPES.map((item) => item.id).join(',') === 'highlight,promo,customer,event,behind,hiring', 'Post type list changed (Tips and Custom / other were removed).')
+for (const label of ['Product highlight', 'Promotion', 'Customer feedback', 'Event', 'Behind the scenes', 'Hiring']) {
   assert(POST_TYPES.some((item) => item.label === label), `Missing post type label: ${label}`)
 }
 assert(postTypeById('highlight').product === 'required' && postTypeById('promo').product === 'required', 'Product is required for Product highlight and Promotion.')
-for (const id of ['event', 'hiring', 'custom']) assert(postTypeById(id).product === 'hidden', `${id} must hide Product.`)
-for (const id of ['customer', 'behind', 'tips']) assert(postTypeById(id).product === 'optional', `${id} must keep Product optional.`)
+for (const id of ['event', 'hiring']) assert(postTypeById(id).product === 'hidden', `${id} must hide Product.`)
+for (const id of ['customer', 'behind']) assert(postTypeById(id).product === 'optional', `${id} must keep Product optional.`)
+// Michelle (10 Dec 2026): Tips and Custom / other are gone from the dropdown; a saved or default value of either
+// (or an unknown one) falls back to Product highlight in the Studio form.
+for (const label of ['Tips', 'Custom / other', 'Project or customer feedback']) assert(!POST_TYPES.some((item) => item.label === label), `Removed post type label is back: ${label}`)
+for (const id of ['tips', 'custom', 'no-such-type', '', undefined]) assert(studioPostTypeById(id).id === 'highlight', `Studio must fall back to Product highlight for ${String(id)}`)
+assert(!EXTRA_PAIRS.some(([en]) => en === 'Project or customer feedback'), 'Old label translation is still there.')
+assert(EXTRA_PAIRS.some(([en, bm]) => en === 'Customer feedback' && bm === 'Maklum balas pelanggan'), 'Customer feedback needs a BM translation.')
 
 assert(!studioInputState('highlight', { hasProduct: false, topic: 'abc' }).canGenerate, 'Product highlight with no product must not generate.')
 assert(studioInputState('highlight', { hasProduct: true }).canGenerate, 'Product highlight with a product must generate.')
@@ -40,7 +46,7 @@ assert(!studioInputState('event', { hasProduct: true, topic: '' }).canGenerate, 
 assert(studioInputState('event', { topic: 'Open Day' }).canGenerate && studioInputState('event', { topic: 'Open Day' }).topicMode, 'Event with a topic must generate.')
 assert(!studioInputState('event').productShown, 'Event must hide the Product field.')
 assert(studioInputState('tips', { hasProduct: true }).canGenerate && !studioInputState('tips', { hasProduct: true }).topicMode, 'Tips with a product keeps the product flow.')
-assert(studioInputState('tips', { topic: 'jaga kayu' }).canGenerate && studioInputState('tips', { topic: 'jaga kayu' }).topicMode, 'Tips with only a topic must generate.')
+assert(!studioInputState(studioPostTypeById('tips'), { hasProduct: false, topic: 'jaga kayu' }).canGenerate, 'Studio form: a removed Tips selection is Product highlight, which needs a product.')
 assert(!studioInputState('behind', {}).canGenerate, 'Behind the scenes with nothing typed must not generate.')
 
 // ---- 2. Samples for the five requested cases ----
