@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { axisTicks, buildSlideModel, exportFileName, labelIndexes, periodTitle } from '../src/lib/exportSlidesModel.js'
+
+const day = (d) => new Date(2026, 10, d).getTime()
+const labels = Array.from({ length: 30 }, (_, i) => `d${i + 1}`)
+const fbValues = labels.map((_, i) => (i === 5 ? 38 : i % 7))
+const igValues = labels.map((_, i) => (i === 3 ? 71 : (i % 5) + 2))
+const base = {
+  platform: 'all', monthKey: '', days: 30, topMonthKey: '2026-12',
+  labels,
+  series: [{ id: 'facebook', name: 'Facebook', color: '#4f7bd8', values: fbValues }, { id: 'instagram', name: 'Instagram', color: '#d3628f', values: igValues }],
+  now: { views: 58048, reach: 35504, interactions: 919, posts: 138, rate: 2.59 },
+  before: { views: 137337, reach: 78976, interactions: 1156, posts: 137, rate: 1.46 },
+  fb: { posts: 69, views: 26754, reach: 17645, interactions: 330 },
+  ig: { posts: 69, views: 31294, reach: 17859, interactions: 589 },
+  topPosts: [
+    { platform: 'instagram', time: day(6), type: 'Carousel', title: 'Satu', views: 2800, reach: 1148, interactions: 64, thumbnailUrl: 'x.webp' },
+    { platform: 'facebook', time: day(7), type: 'Gambar', title: 'Dua', views: 10, reach: 5, interactions: 2, thumbnailUrl: '' },
+  ],
+  syncedAt: '2026-12-09T09:03:39.343Z', rangeFrom: day(11), rangeTo: new Date(2026, 11, 10).getTime(),
+}
+
+const all = buildSlideModel(base)
+assert.equal(all.kpis.length, 5)
+assert.equal(all.kpis[0].value, '58K')
+assert.equal(all.kpis[0].delta, '▼ 57.7%')
+assert.equal(all.kpis[3].delta, '▲ 0.7%')
+assert.equal(all.rows.length, 2)
+assert.equal(all.rows[0].share, '36%')
+assert.equal(all.rows[1].share, '64%')
+assert.equal(all.chart.series.length, 2)
+assert.equal(all.chart.series[1].total, igValues.reduce((t, v) => t + v, 0))
+assert.deepEqual(all.chart.ticks, [0, 25, 50, 75, 100])
+assert.equal(all.cover.period, 'Bulan lepas · 11-11-2026 hingga 10-12-2026')
+assert.equal(all.tops.monthTitle, 'Disember 2026')
+assert.equal(all.tops.items[0].meta, '06-11-2026 · Karusel · Instagram')
+assert.equal(all.notes.length, 3)
+assert.equal(all.notes[0].title, 'Instagram lebih banyak interaksi')
+assert.equal(all.notes[1].title, 'Dua hari paling tinggi')
+assert.equal(all.notes[2].title, 'Tontonan & jangkauan turun')
+assert.match(all.footnote, /Sync Meta terakhir 09-12-2026, 5:03 ptg/)
+assert.match(all.footnote, /10-12-2026 masih kosong/)
+assert.equal(all.fileName, 'Brutti-Laporan-Pemasaran-2026-11-11_2026-12-10.pdf')
+
+// One platform: one line, one table row, no comparison with the other platform.
+const fbOnly = buildSlideModel({ ...base, platform: 'facebook', series: [base.series[0]], ig: {}, topPosts: [] })
+assert.equal(fbOnly.chart.series.length, 1)
+assert.equal(fbOnly.rows.length, 1)
+assert.deepEqual(fbOnly.cover.platforms, ['facebook'])
+assert.equal(fbOnly.notes[0].title, 'Interaksi Facebook')
+assert.ok(fbOnly.fileName.endsWith('-Facebook.pdf'))
+assert.equal(fbOnly.tops.items.length, 0)
+
+// A chosen month and a yearly view.
+assert.equal(periodTitle({ monthKey: '2026-10', days: 30 }), 'Oktober 2026')
+assert.equal(periodTitle({ days: 7 }), 'Minggu lepas')
+assert.equal(periodTitle({ days: 365 }), 'Tahun lepas')
+const year = buildSlideModel({ ...base, days: 365, labels: ['Jan 2026', 'Feb 2026'], series: [{ id: 'facebook', name: 'Facebook', color: '#4f7bd8', values: [5, 9] }] , platform: 'facebook' })
+assert.equal(year.notes[1].title, 'Dua bulan paling tinggi')
+
+// Empty period never throws and shows no invented numbers.
+const empty = buildSlideModel({ ...base, now: {}, before: {}, fb: {}, ig: {}, series: [{ id: 'facebook', name: 'Facebook', color: '#4f7bd8', values: [0, 0] }, { id: 'instagram', name: 'Instagram', color: '#d3628f', values: [0, 0] }], labels: ['a', 'b'], topPosts: [] })
+assert.equal(empty.chart.top, 1)
+assert.equal(empty.kpis[0].delta, null)
+assert.equal(empty.notes[0].title, 'Tiada interaksi')
+
+// Axis helpers.
+assert.deepEqual(axisTicks(71).ticks, [0, 25, 50, 75, 100])
+assert.ok(axisTicks(3).ticks.every(Number.isInteger))
+assert.deepEqual(labelIndexes(7, 1580), [0, 1, 2, 3, 4, 5, 6])
+assert.equal(labelIndexes(30, 1580).at(-1), 29)
+assert.equal(exportFileName({ rangeFrom: day(1), rangeTo: day(2), platform: 'all' }), 'Brutti-Laporan-Pemasaran-2026-11-01_2026-11-02.pdf')
+
+// The PDF library loads only on click, and the slides carry no price or secret words.
+const dashboard = readFileSync(new URL('../src/MetaMarketingDashboard.jsx', import.meta.url), 'utf8')
+assert.ok(!/from 'jspdf'/.test(dashboard) && !/from '\.\/lib\/slidesPdf/.test(dashboard), 'dashboard must not import the PDF code statically')
+assert.ok(dashboard.includes("import('./lib/slidesPdf.js')"))
+const renderer = readFileSync(new URL('../src/lib/slidesPdf.js', import.meta.url), 'utf8')
+assert.ok(!/^import .*jspdf/m.test(renderer) && renderer.includes("import('jspdf')"))
+assert.ok(!/\b(price|harga|token|secret)\b/i.test(JSON.stringify(all)))
+console.log('export-slides smoke ok')

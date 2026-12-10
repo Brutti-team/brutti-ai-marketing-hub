@@ -1,6 +1,7 @@
 import { formatDisplayDate, formatDisplayDateTime } from './lib/formatDate'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { USE_GITHUB_DATA, dataUrl, loadMetaArchivePosts } from './lib/dataSource.js'
+import { buildSlideModel } from './lib/exportSlidesModel.js'
 
 // Meta marketing dashboard (read-only). Uses only the post-level fields the
 // existing meta-insights snapshot already returns. Metrics Meta does not sync
@@ -406,6 +407,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
   const [platform, setPlatform] = useState('all')
   const [sortKey, setSortKey] = useState('interactions')
   const [openBreaks, setOpenBreaks] = useState({})
+  const [exportState, setExportState] = useState('idle')
   const wasEmpty = useRef(true)
   // Older posts live in yearly archive files; fetch them only when the chosen
   // period (or its comparison period) reaches past the recent window.
@@ -494,7 +496,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
       return { type, count: list2.length, avg: list2.length ? (sum(list2, 'interactions') || 0) / list2.length : 0 }
     }).filter((t) => t.count)
     return {
-      current, grain, labels, lineSets, types,
+      current, grain, labels, lineSets, types, list, currentFrom, currentTo,
       now: summarise(current), before: summarise(previous),
       fb: summarise(fbPosts), ig: summarise(igPosts),
       breakdown: [
@@ -539,6 +541,38 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
   const topMonthPosts = (platform === 'all' ? allPosts : allPosts.filter((p) => p.platform === platform))
     .filter((p) => p.time >= topMonth.from && p.time < topMonth.to)
   const topPosts = [...topMonthPosts].sort((a, b) => (b[sortKey] ?? -1) - (a[sortKey] ?? -1)).slice(0, 8)
+  // Export slide (BD-89): builds the 5-slide PDF from what the dashboard shows right now.
+  // The PDF library is only loaded here, on click.
+  const exportSlides = async () => {
+    if (exportState === 'working') return
+    setExportState('working')
+    try {
+      const shown = view.list.filter((bucket) => bucket.from < end)
+      const count = Math.max(1, shown.length)
+      const rangeFrom = shown.length ? shown[0].from : view.currentFrom
+      const rangeTo = Math.min(view.currentTo, end) - DAY
+      const lineId = (name) => (name === 'Facebook' ? 'facebook' : 'instagram')
+      const series = view.series('interactions').map((line) => ({ id: lineId(line.name), name: line.name, color: line.color, values: line.values.slice(0, count) }))
+      const model = buildSlideModel({
+        platform, monthKey, days, topMonthKey,
+        labels: view.labels.slice(0, count), series,
+        now: view.now, before: view.before, fb: view.fb, ig: view.ig,
+        topPosts: [...topMonthPosts].sort((a, b) => (b.interactions ?? -1) - (a.interactions ?? -1)).slice(0, 4).map((post) => ({
+          platform: post.platform, time: post.time, type: post.type, title: postTitle(post),
+          views: post.views, reach: post.reach, interactions: post.interactions, thumbnailUrl: post.thumbnailUrl,
+        })),
+        syncedAt: snapshot?.sourceUpdatedAt || null, rangeFrom, rangeTo,
+      })
+      const { exportSlidesPdf } = await import('./lib/slidesPdf.js')
+      const { pdf, fileName } = await exportSlidesPdf(model, { base: import.meta.env.BASE_URL })
+      pdf.save(fileName)
+      setExportState('idle')
+    } catch (error) {
+      console.error('Export slide failed', error)
+      setExportState('error')
+      window.setTimeout(() => setExportState('idle'), 4000)
+    }
+  }
   const lastSync = snapshot?.sourceUpdatedAt ? formatDisplayDateTime(snapshot.sourceUpdatedAt) : 'Belum ada'
 
   if (!allPosts.length) {
@@ -563,6 +597,10 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
         <div>{SHOW_META_DASHBOARD_EYEBROW ? <span className="eyebrow">PRESTASI META · FACEBOOK &amp; INSTAGRAM</span> : null}<h1>Dashboard Marketing</h1>{syncing ? <small className="mmd-updating" role="status">Mengemas kini…</small> : null}{SHOW_META_SYNC_LINE ? <small>Sync terakhir: {lastSync} · {fmt(allPosts.length)} post</small> : null}</div>
         <div className="mmd-controls">
           <div className="mmd-seg" role="group" aria-label="Platform">{PLATFORMS.map((p) => <button key={p.id} className={platform === p.id ? 'active' : ''} onClick={() => setPlatform(p.id)}>{p.label}</button>)}</div>
+          <button type="button" className="mmd-export" onClick={exportSlides} disabled={exportState === 'working'} aria-busy={exportState === 'working'} title="Muat turun slide PDF 16:9">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /><path d="M9 10l3-3 3 3" /></svg>
+            <span>{exportState === 'working' ? 'Menyediakan…' : exportState === 'error' ? 'Cuba lagi' : 'Export slide'}</span>
+          </button>
           <select className="mmd-select" value={String(days)} onChange={(e) => { setMonthKey(''); setDays(Number(e.target.value)) }} aria-label="Tempoh">{PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}</select>
           {SHOW_DASHBOARD_MONTH_PICKER ? <MonthYearControls year={selectedYear} onYearChange={changeYear} month={monthKey} onMonthChange={(key) => setMonthKey(key)} years={yearOptions} months={monthsForYear} /> : null}
           {SHOW_META_REFRESH && onRefresh ? <button className="mmd-refresh" onClick={onRefresh} disabled={syncing}>{syncing ? 'Menyelaras…' : 'Muat semula'}</button> : null}
