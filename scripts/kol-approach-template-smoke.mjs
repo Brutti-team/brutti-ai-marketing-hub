@@ -60,3 +60,23 @@ t.saveKolSenderName(' Michelle ')
 assert.equal(t.loadKolSenderName(), 'Michelle')
 
 console.log('kol-approach-template smoke: ok')
+
+// BD-82c: activities from the linked KOL campaign's Notes
+const kolA = { name: 'Anthea Peter', instagram: 'https://www.instagram.com/antheapeter/', notes: 'Fit: storytelling. Status: Sudah dihubungi.' }
+const plainCampaign = { id: 'c1', tool: 'KOL', name: 'KOL: Anthea Peter', notes: 'Datang awal 9am\n- Bawa props\nSesi bergambar', updatedAt: '2026-12-01T10:00:00+08:00' }
+const checklistCampaign = { id: 'c2', tool: 'KOL', name: 'Brutti Open Day', instagram: 'https://instagram.com/antheapeter', notes: '[ ] Lawatan bengkel\n[x] Demo buat meja\n[ ] Sesi Q&A', updatedAt: '2026-12-05T10:00:00+08:00' }
+const otherKol = { id: 'c3', tool: 'KOL', name: 'KOL: Lala Kerry', notes: 'Lain punya notes', updatedAt: '2026-12-06T10:00:00+08:00' }
+const bunting = { id: 'c4', tool: 'Bunting', name: 'Anthea Peter', notes: 'Bunting notes' }
+const hidden = { id: 'c5', tool: 'KOL', name: 'Anthea Peter', status: 'Hidden', notes: 'Hidden notes', updatedAt: '2026-12-09T10:00:00+08:00' }
+
+assert.deepEqual(t.linkedKolCampaigns(kolA, [plainCampaign, checklistCampaign, otherKol, bunting, hidden]).map((c) => c.id), ['c2', 'c1'])
+const numbered = t.buildKolApproachMessage(kolA, {}, [plainCampaign, checklistCampaign, otherKol])
+assert.ok(numbered.includes('Antara aktiviti yang Brutti akan buat:\n1. Lawatan bengkel\n2. Demo buat meja\n3. Sesi Q&A'), 'checklist -> numbered')
+assert.ok(!numbered.includes('[ ]') && !numbered.includes('[x]'), 'checklist marks stripped')
+const plain = t.buildKolApproachMessage(kolA, {}, [plainCampaign, otherKol])
+assert.ok(plain.includes('Antara aktiviti yang Brutti akan buat:\nDatang awal 9am\n- Bawa props\nSesi bergambar'), 'plain notes as written')
+// Linked campaign without notes -> next linked campaign, else the old KOL-notes default
+const emptyCampaign = { ...checklistCampaign, notes: '' }
+assert.ok(t.buildKolApproachMessage(kolA, {}, [plainCampaign, emptyCampaign]).includes('Datang awal 9am'))
+assert.ok(t.buildKolApproachMessage(kolA, {}, [otherKol, emptyCampaign]).includes('Antara aktiviti yang Brutti akan buat:\n- storytelling'), 'fallback to KOL notes default')
+assert.ok(!t.buildKolApproachMessage({ name: 'Nobody' }, {}, [otherKol]).includes('Antara aktiviti'), 'no link, no notes -> no section')

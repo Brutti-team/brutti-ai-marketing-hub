@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
+import { loadGitHubMarketingTools } from './lib/dataSource.js'
 import { KOL_APPROACH_FIELDS, buildKolApproachMessage, loadKolSenderName, saveKolSenderName } from './lib/kolApproachTemplate.js'
 
 function fallbackCopy(text) {
@@ -18,7 +20,26 @@ function fallbackCopy(text) {
 /** BD-82: approach message for one KOL. Copy only; nothing is sent. */
 export function KolApproachTemplateModal({ kol, toast, onClose }) {
   const [fields, setFields] = useState(() => ({ sender: loadKolSenderName(), collab: '', date: '', time: '', place: '' }))
-  const message = useMemo(() => buildKolApproachMessage(kol, fields), [kol, fields])
+  // BD-82c: activities come from the linked KOL campaign's Notes (this device's Marketing Tools list,
+  // refreshed from the shared GitHub marketing-tools.json when reachable).
+  const [campaigns, setCampaigns] = useState(() => loadMarketingCampaigns())
+  useEffect(() => {
+    let cancelled = false
+    loadGitHubMarketingTools()
+      .then((remote) => {
+        if (cancelled || !Array.isArray(remote)) return
+        const byId = new Map()
+        const time = (c) => Date.parse(c?.updatedAt || c?.createdAt || '') || 0
+        for (const c of [...remote, ...loadMarketingCampaigns()]) {
+          const prev = byId.get(c?.id)
+          if (!prev || time(c) >= time(prev)) byId.set(c?.id, c)
+        }
+        setCampaigns([...byId.values()])
+      })
+      .catch(() => { /* offline: keep this device's campaigns */ })
+    return () => { cancelled = true }
+  }, [])
+  const message = useMemo(() => buildKolApproachMessage(kol, fields, campaigns), [kol, fields, campaigns])
   const update = (key) => (event) => {
     const value = event.target.value
     setFields((current) => ({ ...current, [key]: value }))

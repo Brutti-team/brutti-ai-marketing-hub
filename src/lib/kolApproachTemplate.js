@@ -1,3 +1,5 @@
+import { isChecklistNotes, parseChecklist } from './notesChecklist.js'
+
 // BD-82: KOL approach message template (Michelle's wording). Copy only; nothing is sent.
 // The KOL's rate, phone number and internal notes never go into the message.
 
@@ -41,6 +43,71 @@ export function kolActivityItems(notes) {
     .filter(Boolean)
 }
 
+// BD-82c: the "Antara aktiviti" section comes from the KOL campaign's Notes (Marketing Tools >
+// Campaigns, tool KOL). There is no KOL id on campaigns, so a campaign is linked to a KOL card by
+// the campaign name ("KOL: Patrick Anohada" or "Patrick Anohada") or by a shared social link.
+const SOCIAL_FIELDS = ['tiktok', 'instagram', 'facebook', 'youtube']
+
+function nameKey(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/^\s*kol\s*[:-]\s*/, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+function linkKey(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .trim()
+    .replace(/^https?:\/\//, '')
+    .replace(/^(www|m)\./, '')
+    .replace(/[?#].*$/, '')
+    .replace(/\/+$/, '')
+}
+
+function isHiddenCampaign(campaign) {
+  return String(campaign?.status ?? '').trim().toLowerCase() === 'hidden'
+}
+
+/** KOL campaigns linked to this KOL card, most recently updated first. */
+export function linkedKolCampaigns(kol = {}, campaigns = []) {
+  const kolName = nameKey(kol.name)
+  const kolLinks = new Set(SOCIAL_FIELDS.map((f) => linkKey(kol[f])).filter(Boolean))
+  const time = (c) => Date.parse(c?.updatedAt || c?.createdAt || '') || 0
+  return (Array.isArray(campaigns) ? campaigns : [])
+    .filter((c) => c && c.tool === 'KOL' && !isHiddenCampaign(c))
+    .filter((c) => {
+      const byName = kolName && nameKey(c.name) === kolName
+      const byLink = SOCIAL_FIELDS.some((f) => kolLinks.has(linkKey(c[f])))
+      return byName || byLink
+    })
+    .sort((a, b) => time(b) - time(a))
+}
+
+/** Lines for the activities section from one campaign's notes. */
+export function campaignActivityLines(notes) {
+  const text = String(notes ?? '').replace(/\r/g, '')
+  if (!text.trim()) return []
+  if (isChecklistNotes(text)) {
+    return parseChecklist(text)
+      .map((item) => String(item.text ?? '').trim())
+      .filter(Boolean)
+      .map((item, index) => `${index + 1}. ${item}`)
+  }
+  // Plain notes: lines as written. A "- " bullet stays only if the line already has one.
+  return text.split(/\n+/).map((line) => line.trim()).filter(Boolean)
+}
+
+/** Activities block lines: linked campaign notes if any, else the previous KOL-notes default. */
+export function kolTemplateActivityLines(kol = {}, campaigns = []) {
+  for (const campaign of linkedKolCampaigns(kol, campaigns)) {
+    const lines = campaignActivityLines(campaign.notes)
+    if (lines.length) return lines
+  }
+  return kolActivityItems(kol.notes).map((item) => `- ${item}`)
+}
+
 function stripSensitive(message, kol) {
   // Safety net: if the KOL name or a typed field accidentally carries the rate / phone, drop it.
   let out = message
@@ -55,7 +122,7 @@ function stripSensitive(message, kol) {
  * Build the approach message.
  * fields: { sender, collab, date, time, place } — empty ones keep their [placeholder].
  */
-export function buildKolApproachMessage(kol = {}, fields = {}) {
+export function buildKolApproachMessage(kol = {}, fields = {}, campaigns = []) {
   const name = clean(kol.name) || '[Nama KOL]'
   const pick = (key, placeholder) => clean(fields[key]) || placeholder
   const sender = pick('sender', '[Nama kamu]')
@@ -65,7 +132,7 @@ export function buildKolApproachMessage(kol = {}, fields = {}) {
   const date = pick('date', '[Tarikh]')
   const time = pick('time', '[Jam]')
   const place = pick('place', '[Tempat]')
-  const activities = kolActivityItems(kol.notes)
+  const activities = kolTemplateActivityLines(kol, campaigns)
 
   const blocks = [
     `Hi ${name}! 😊`,
@@ -74,7 +141,7 @@ export function buildKolApproachMessage(kol = {}, fields = {}) {
     `${collabShort} ini akan berlangsung pada ${date} dari ${time} bertempatkan di ${place}.`,
   ]
   if (activities.length) {
-    blocks.push(['Antara aktiviti yang Brutti akan buat:', ...activities.map((item) => `- ${item}`)].join('\n'))
+    blocks.push(['Antara aktiviti yang Brutti akan buat:', ...activities].join('\n'))
   }
   blocks.push(`Kalau ${name} berminat, boleh kami minta rate card atau pakej yang ${name} ada? Thankyou in advance! 🙏`)
   blocks.push('Untuk lebih lanjut, boleh layari website rasmi Brutti 😁 (https://brutti.my/)')
