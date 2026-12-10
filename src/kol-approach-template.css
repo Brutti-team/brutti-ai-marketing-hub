@@ -47,6 +47,38 @@
   font-size: 14px;
   border-radius: 9px;
 }
+/* BD-82d: small Campaign picker under the fields. */
+.kol-template-campaign {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: -4px 0 14px;
+}
+.kol-template-campaign .kol-add-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.kol-template-campaign .dd,
+.kol-template-campaign select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 360px;
+}
+.kol-template-campaign .dd-trigger {
+  min-height: 36px;
+  padding: 6px 14px;
+}
+html[data-theme='dark'] .kol-template-campaign .kol-add-label { color: #e7eee9; }
+@media (max-width: 560px) {
+  .kol-template-campaign { margin: -2px 0 10px; gap: 8px; }
+  .kol-template-campaign .dd,
+  .kol-template-campaign select { max-width: none; }
+  .kol-template-campaign .dd-trigger { min-height: 34px; font-size: 12.5px; }
+}
 .kol-template-preview {
   margin: 0;
   padding: 14px;

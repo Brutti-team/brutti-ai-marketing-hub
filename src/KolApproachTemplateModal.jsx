@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
-import { KOL_APPROACH_FIELDS, buildKolApproachMessage, loadKolSenderName, saveKolSenderName } from './lib/kolApproachTemplate.js'
+import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 function fallbackCopy(text) {
   const area = document.createElement('textarea')
@@ -39,7 +39,21 @@ export function KolApproachTemplateModal({ kol, toast, onClose }) {
       .catch(() => { /* offline: keep this device's campaigns */ })
     return () => { cancelled = true }
   }, [])
-  const message = useMemo(() => buildKolApproachMessage(kol, fields, campaigns), [kol, fields, campaigns])
+  // BD-82d: Michelle picks the campaign herself. Remembered per KOL; otherwise the linked campaign; else default.
+  const [campaignPick, setCampaignPick] = useState(() => initialKolCampaignPick(kol, loadMarketingCampaigns()))
+  const [pickTouched, setPickTouched] = useState(false)
+  const campaignOptions = useMemo(() => templateCampaignOptions(campaigns), [campaigns])
+  useEffect(() => {
+    if (pickTouched) return
+    setCampaignPick(initialKolCampaignPick(kol, campaigns))
+  }, [campaigns, kol, pickTouched])
+  const chooseCampaign = (event) => {
+    const value = event.target.value
+    setPickTouched(true)
+    setCampaignPick(value)
+    saveKolCampaignPick(kol, value)
+  }
+  const message = useMemo(() => buildKolApproachMessage(kol, fields, campaigns, campaignPick), [kol, fields, campaigns, campaignPick])
   const update = (key) => (event) => {
     const value = event.target.value
     setFields((current) => ({ ...current, [key]: value }))
@@ -67,6 +81,13 @@ export function KolApproachTemplateModal({ kol, toast, onClose }) {
             </label>
           ))}
         </div>
+        <label className="kol-template-campaign">
+          <span className="kol-add-label">Campaign</span>
+          <select value={campaignOptions.some((c) => c.id === campaignPick) ? campaignPick : KOL_TEMPLATE_DEFAULT_CAMPAIGN} onChange={chooseCampaign} aria-label="Campaign">
+            <option value={KOL_TEMPLATE_DEFAULT_CAMPAIGN}>Tiada / default</option>
+            {campaignOptions.map((c) => <option key={c.id} value={c.id}>{c.tool === 'KOL' ? c.name : `${c.name} (${c.tool})`}</option>)}
+          </select>
+        </label>
         <pre className="kol-template-preview" aria-label="Preview mesej" tabIndex={0}>{message}</pre>
         <div className="modal-actions kol-template-actions"><div /><div><button type="button" className="button secondary" onClick={onClose}>Close</button><button type="button" className="button primary kol-template-copy" onClick={copy}>Copy</button></div></div>
       </div>

@@ -99,10 +99,62 @@ export function campaignActivityLines(notes) {
   return text.split(/\n+/).map((line) => line.trim()).filter(Boolean)
 }
 
-/** Activities block lines: linked campaign notes if any, else the previous KOL-notes default. */
-export function kolTemplateActivityLines(kol = {}, campaigns = []) {
-  for (const campaign of linkedKolCampaigns(kol, campaigns)) {
-    const lines = campaignActivityLines(campaign.notes)
+export const KOL_TEMPLATE_DEFAULT_CAMPAIGN = ''
+const PICK_PREFIX = 'brutti-kol-template-campaign-v1:'
+
+function campaignTime(c) {
+  return Date.parse(c?.updatedAt || c?.createdAt || '') || 0
+}
+
+/** Dropdown options: non-Hidden campaigns, KOL campaigns first, then the others (newest first). */
+export function templateCampaignOptions(campaigns = []) {
+  const visible = (Array.isArray(campaigns) ? campaigns : []).filter((c) => c && c.id && !isHiddenCampaign(c))
+  const byTime = (a, b) => campaignTime(b) - campaignTime(a)
+  return [...visible.filter((c) => c.tool === 'KOL').sort(byTime), ...visible.filter((c) => c.tool !== 'KOL').sort(byTime)]
+}
+
+function pickKey(kol) {
+  return PICK_PREFIX + (nameKey(kol?.name) || 'kol')
+}
+
+/** Remembered pick for this KOL on this device: campaign id, '' for default, or null if never picked. */
+export function loadKolCampaignPick(kol) {
+  try {
+    return window.localStorage.getItem(pickKey(kol))
+  } catch {
+    return null
+  }
+}
+
+export function saveKolCampaignPick(kol, campaignId) {
+  try {
+    window.localStorage.setItem(pickKey(kol), String(campaignId ?? ''))
+  } catch { /* storage unavailable */ }
+}
+
+/**
+ * Initial selection: remembered pick if that campaign is still listed; else the linked KOL campaign
+ * (by name or social link, newest first); else "Tiada / default".
+ */
+export function initialKolCampaignPick(kol = {}, campaigns = []) {
+  const options = templateCampaignOptions(campaigns)
+  const saved = loadKolCampaignPick(kol)
+  if (saved !== null && (saved === KOL_TEMPLATE_DEFAULT_CAMPAIGN || options.some((c) => c.id === saved))) return saved
+  const linked = linkedKolCampaigns(kol, options)[0]
+  return linked ? linked.id : KOL_TEMPLATE_DEFAULT_CAMPAIGN
+}
+
+/** Activities block lines: chosen campaign notes if any, else the previous KOL-notes default. */
+export function kolTemplateActivityLines(kol = {}, campaigns = [], selectedCampaignId) {
+  if (selectedCampaignId === undefined) {
+    // No picker (legacy callers): auto-use the linked KOL campaign, newest with notes first.
+    for (const campaign of linkedKolCampaigns(kol, campaigns)) {
+      const lines = campaignActivityLines(campaign.notes)
+      if (lines.length) return lines
+    }
+  } else if (selectedCampaignId) {
+    const chosen = (Array.isArray(campaigns) ? campaigns : []).find((c) => c && c.id === selectedCampaignId)
+    const lines = chosen ? campaignActivityLines(chosen.notes) : []
     if (lines.length) return lines
   }
   return kolActivityItems(kol.notes).map((item) => `- ${item}`)
@@ -122,7 +174,7 @@ function stripSensitive(message, kol) {
  * Build the approach message.
  * fields: { sender, collab, date, time, place } — empty ones keep their [placeholder].
  */
-export function buildKolApproachMessage(kol = {}, fields = {}, campaigns = []) {
+export function buildKolApproachMessage(kol = {}, fields = {}, campaigns = [], selectedCampaignId) {
   const name = clean(kol.name) || '[Nama KOL]'
   const pick = (key, placeholder) => clean(fields[key]) || placeholder
   const sender = pick('sender', '[Nama kamu]')
@@ -132,7 +184,7 @@ export function buildKolApproachMessage(kol = {}, fields = {}, campaigns = []) {
   const date = pick('date', '[Tarikh]')
   const time = pick('time', '[Jam]')
   const place = pick('place', '[Tempat]')
-  const activities = kolTemplateActivityLines(kol, campaigns)
+  const activities = kolTemplateActivityLines(kol, campaigns, selectedCampaignId)
 
   const blocks = [
     `Hi ${name}! 😊`,

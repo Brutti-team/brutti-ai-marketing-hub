@@ -59,7 +59,6 @@ assert.equal(t.loadKolSenderName(), '')
 t.saveKolSenderName(' Michelle ')
 assert.equal(t.loadKolSenderName(), 'Michelle')
 
-console.log('kol-approach-template smoke: ok')
 
 // BD-82c: activities from the linked KOL campaign's Notes
 const kolA = { name: 'Anthea Peter', instagram: 'https://www.instagram.com/antheapeter/', notes: 'Fit: storytelling. Status: Sudah dihubungi.' }
@@ -80,3 +79,23 @@ const emptyCampaign = { ...checklistCampaign, notes: '' }
 assert.ok(t.buildKolApproachMessage(kolA, {}, [plainCampaign, emptyCampaign]).includes('Datang awal 9am'))
 assert.ok(t.buildKolApproachMessage(kolA, {}, [otherKol, emptyCampaign]).includes('Antara aktiviti yang Brutti akan buat:\n- storytelling'), 'fallback to KOL notes default')
 assert.ok(!t.buildKolApproachMessage({ name: 'Nobody' }, {}, [otherKol]).includes('Antara aktiviti'), 'no link, no notes -> no section')
+
+// BD-82d: Michelle picks the campaign in a dropdown
+const all = [plainCampaign, checklistCampaign, otherKol, bunting, hidden]
+assert.deepEqual(t.templateCampaignOptions(all).map((c) => c.id), ['c3', 'c2', 'c1', 'c4'], 'KOL campaigns first, no Hidden')
+const store = new Map()
+globalThis.window = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) } }
+assert.equal(t.initialKolCampaignPick(kolA, all), 'c2', 'auto-linked campaign preselected')
+assert.equal(t.initialKolCampaignPick({ name: 'Nobody' }, all), '', 'no link -> Tiada / default')
+assert.ok(t.buildKolApproachMessage(kolA, {}, all, 'c2').includes('1. Lawatan bengkel\n2. Demo buat meja\n3. Sesi Q&A'), 'picked checklist -> numbered')
+assert.ok(t.buildKolApproachMessage(kolA, {}, all, 'c1').includes('Antara aktiviti yang Brutti akan buat:\nDatang awal 9am\n- Bawa props\nSesi bergambar'), 'picked plain -> as written')
+assert.ok(t.buildKolApproachMessage(kolA, {}, all, '').includes('Antara aktiviti yang Brutti akan buat:\n- storytelling'), 'Tiada / default -> old default')
+t.saveKolCampaignPick(kolA, 'c1')
+assert.equal(t.initialKolCampaignPick(kolA, all), 'c1', 'remembered pick')
+t.saveKolCampaignPick(kolA, '')
+assert.equal(t.initialKolCampaignPick(kolA, all), '', 'remembered Tiada / default')
+t.saveKolCampaignPick(kolA, 'gone')
+assert.equal(t.initialKolCampaignPick(kolA, all), 'c2', 'remembered campaign removed -> auto link')
+assert.equal(t.initialKolCampaignPick({ name: 'Lala Kerry' }, all), 'c3', 'other KOL unaffected')
+
+console.log('kol-approach-template smoke: ok')
