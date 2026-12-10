@@ -5,14 +5,19 @@
 // The ids are the generator goals in bmCaptionGenerator.js / bmStyleBankCaptions.js.
 // Labels are English; the app language setting translates them (src/lib/uiTranslations.js).
 
+const REMOVED_POST_TYPES = [
+  { id: 'tips', label: 'Tips', product: 'optional' },
+  { id: 'custom', label: 'Custom / other', product: 'hidden' },
+]
+
 export const POST_TYPES = [
   { id: 'highlight', label: 'Product highlight', product: 'required' },
   { id: 'promo', label: 'Promotion', product: 'required' },
   {
     id: 'customer',
-    label: 'Project or customer feedback',
+    label: 'Customer feedback',
     product: 'optional',
-    topicPlaceholder: 'Example: Finished wardrobe project in Kota Kinabalu',
+    topicPlaceholder: 'Example: Customer feedback on the wardrobe in Kota Kinabalu',
     pointsPlaceholder: 'What the client needed, what was built',
   },
   {
@@ -36,24 +41,20 @@ export const POST_TYPES = [
     topicPlaceholder: 'Example: Intern for the wood workshop',
     pointsPlaceholder: 'What the role needs, how to apply',
   },
-  {
-    id: 'tips',
-    label: 'Tips',
-    product: 'optional',
-    topicPlaceholder: 'Example: Caring for wood furniture',
-    pointsPlaceholder: 'The tips themselves, one per line',
-  },
-  {
-    id: 'custom',
-    label: 'Custom / other',
-    product: 'hidden',
-    topicPlaceholder: 'What is this post about?',
-    pointsPlaceholder: 'Facts to include, one per line',
-  },
 ]
 
+// Tips and Custom / other were removed from the dropdown (Michelle, 10 Dec 2026). Their ids stay valid for the
+// generator, but the Studio form treats them, and any unknown saved value, as Product highlight.
+export const REMOVED_POST_TYPE_IDS = ['tips', 'custom']
+
 export function postTypeById(id) {
-  return POST_TYPES.find((item) => item.id === id) || POST_TYPES[0]
+  return [...POST_TYPES, ...REMOVED_POST_TYPES].find((item) => item.id === id) || POST_TYPES[0]
+}
+
+// The Studio form only: a removed or unknown type reads as Product highlight.
+export function studioPostTypeById(id) {
+  if (REMOVED_POST_TYPE_IDS.includes(id)) return POST_TYPES[0]
+  return postTypeById(id)
 }
 
 // What the form needs for a type, given what is typed. Used by the form and by the unit test.
