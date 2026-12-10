@@ -102,7 +102,7 @@
       {
         "id": "short_plus_emoji",
         "share": "about 35%",
-        "how": "A short line that ends with ✨ 😍 🤭 or 😆."
+        "how": "A short line that ends with ✨ 😍 or 🤭."
       },
       {
         "id": "short_hook",
@@ -129,14 +129,11 @@
   "emoji": {
     "posts_with_emoji_pct": 81,
     "average_per_post": 3,
-    "studio_rule": "One or two emoji, at the end of a line, not in a row of four. Prefer ✨ 😍 😆 🤭 🤣 ❤️ 👀.",
+    "studio_rule": "One or two emoji, at the end of a line, not in a row of four. Prefer ✨ 😍 🤭 ❤️ 👀.",
     "common": [
       "✨",
       "😍",
-      "🤣",
-      "😂",
       "🤭",
-      "😆",
       "❤️",
       "👀",
       "🔥",
@@ -269,7 +266,7 @@
       "date": "2025-11-23",
       "platform": "instagram",
       "type": "highlight",
-      "text": "Kiosk Dumowongi?! 🍀\n\nYes, our Dumowongi is back with a new look,\njust a little chubbier this time~ 😆\n\nThe client requested a custom size to perfectly fit their display and products.\nBut as always, foldable is a must! 🥰"
+      "text": "Kiosk Dumowongi?! 🍀\n\nYes, our Dumowongi is back with a new look,\njust a little chubbier this time~\n\nThe client requested a custom size to perfectly fit their display and products.\nBut as always, foldable is a must! 🥰"
     },
     {
       "date": "2025-03-26",
@@ -281,7 +278,7 @@
       "date": "2026-10-04",
       "platform": "instagram",
       "type": "behind",
-      "text": "Custom Wooden Push Cart✨\n\nTime for a reveal! Ni lah projek artisan Brutti bulan lepas.\n\nTeam buat kiosk untuk vendor yang berniaga dalam mall\n\nJadi multifunction dalam 1 piece, kann 😆"
+      "text": "Custom Wooden Push Cart✨\n\nTime for a reveal! Ni lah projek artisan Brutti bulan lepas.\n\nTeam buat kiosk untuk vendor yang berniaga dalam mall\n\nJadi multifunction dalam 1 piece, kann"
     },
     {
       "date": "2025-02-26",
@@ -329,7 +326,7 @@
       "date": "2020-10-31",
       "platform": "facebook",
       "type": "behind",
-      "text": "Honestly... Budak ni punya koordinasi mata & tangan lagi campin dari sa sendiri🤣🤣🤣"
+      "text": "Honestly... Budak ni punya koordinasi mata & tangan lagi campin dari sa sendiri"
     },
     {
       "date": "2026-10-04",
@@ -356,7 +353,7 @@
     "Name the product once, in title case, in the body.",
     "Keep body lines short, 4 or 5 of them, one thought per line.",
     "Put size, material, finishing and price only in Product Details, and only when the user or the library supplied them.",
-    "Use one or two emoji at the end of a line (✨ 😍 😆 🤭).",
+    "Use one or two emoji at the end of a line (✨ 😍 🤭).",
     "Close softly (Hanya di Brutti / kalau kamu mau…) unless the user gave another CTA.",
     "Keep Facebook and Instagram different, with the same real facts."
   ],

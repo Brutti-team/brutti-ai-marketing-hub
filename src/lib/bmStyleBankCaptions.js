@@ -14,7 +14,7 @@ export const RECENT_LINES_KEY = 'brutti-caption-recent-lines-v1'
 const RECENT_LIMIT = 10
 const RECENT_LINES_LIMIT = 40
 export const STYLE_BANK_GOALS = ['highlight', 'promo', 'customer', 'behind', 'tips', 'event', 'hiring', 'custom']
-const EMOJI = (bruttiCaptionStyle.emoji?.common || ['✨', '😍', '🤭', '😆']).slice(0, 6)
+const EMOJI = (bruttiCaptionStyle.emoji?.common || ['✨', '😍', '🤭']).slice(0, 6)
 
 function clean(value = '') {
   return String(value ?? '').replace(/\s+/g, ' ').trim()

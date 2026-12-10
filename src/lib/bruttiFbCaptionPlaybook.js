@@ -45,12 +45,21 @@ export function dropPlaybookBah(text = '') {
   return String(text || '').replace(/\bbah\b/gi, ' ').replace(/[ ]{2,}/g, ' ').replace(/[ ]+([,!.?])/g, '$1')
 }
 
+// Michelle (10 Dec 2026): no laughing emoji in captions. Covers 🤣 😂 😆 😹 😅 😁 😄 😃 😀 😸 and the
+// tongue-out / zany faces, with or without a skin tone or variation selector. Every caption path runs through here.
+const LAUGHING_EMOJI = /(?:\u{1F923}|\u{1F602}|\u{1F606}|\u{1F639}|\u{1F605}|\u{1F601}|\u{1F604}|\u{1F603}|\u{1F600}|\u{1F638}|\u{1F92A}|\u{1F61D}|\u{1F61C}|\u{1F61B})(?:\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF}|\uFE0F)*/gu
+
+export function dropLaughingEmoji(text = '') {
+  return String(text || '').replace(LAUGHING_EMOJI, '')
+}
+
 export function sanitizePlaybookCaption(text = '') {
   let next = String(text || '')
   next = next.replace(DESIGNED_CRAFTED, ' ')
   next = next.replace(POV_OPENER, '$1')
   next = next.replace(HASHTAG, '$1')
   next = dropPlaybookBah(next)
+  next = dropLaughingEmoji(next)
   return next.replace(/[ ]{2,}/g, ' ').replace(/[ ]+([,!.?])/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 

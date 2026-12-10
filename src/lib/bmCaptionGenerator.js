@@ -22,12 +22,12 @@ import { generateStyleBankCaptions } from './bmStyleBankCaptions.js'
 export const USE_STYLE_BANK_TEMPLATES = true
 
 const HUMOUR = {
-  wardrobe: 'Baju banyak, tapi bilik masih boleh nampak kemas. 😆',
-  storage: 'Barang kecil pun kena ada tempat. 😆',
-  display: 'Kalau semua barang sama, teda yang orang nampak. 😆',
-  kiosk: 'Meja jualan yang kemas, barang nampak dari jauh. 😆',
-  bespoke: 'Ruang kecil pun boleh ada piece sendiri. 😆',
-  general: 'Gambar orang lain cantik. Hidup kamu lain. 😆',
+  wardrobe: 'Baju banyak, tapi bilik masih boleh nampak kemas.',
+  storage: 'Barang kecil pun kena ada tempat.',
+  display: 'Kalau semua barang sama, teda yang orang nampak.',
+  kiosk: 'Meja jualan yang kemas, barang nampak dari jauh.',
+  bespoke: 'Ruang kecil pun boleh ada piece sendiri.',
+  general: 'Gambar orang lain cantik. Hidup kamu lain.',
 }
 
 const OPEN = {
@@ -40,7 +40,7 @@ const OPEN = {
     general: ['Barang belum ada tempat kan? ✨', HUMOUR.general, 'Satu sudut dulu, tidak perlu ubah semua sekali. ✨'],
   },
   promo: {
-    wardrobe: ['Baju minggu ni patut ada tempat. ✨', 'Bilik yang baju dia banyak. 😆', 'Tempat gantung dan drawer, dalam satu piece. ✨'],
+    wardrobe: ['Baju minggu ni patut ada tempat. ✨', 'Bilik yang baju dia banyak.', 'Tempat gantung dan drawer, dalam satu piece. ✨'],
     storage: ['Barang banyak, satu tempat dulu. 🌿', 'Barang banyak, tapi setiap satu boleh ada tempat. ✨', 'Storage yang ngam ikut apa yang kamu simpan. 😉'],
     display: ['Barang penting patut nampak. ✨', 'Display yang kemas, mata terus nampak. 😍', 'Barang penting, kasi dia nampak. 😉'],
     kiosk: ['Jualan hari ni, kaunter masih kosong. ✨', 'Kaunter custom untuk jualan kamu. ✨', 'Bukan meja kosong. 😉'],
@@ -304,12 +304,12 @@ const TIP_MID = {
 
 const IG_OPEN = {
   highlight: {
-    wardrobe: ['Drawer untuk baju yang dilipat. ✨', 'Bilik yang baju dia banyak. 😆', 'Satu sudut, satu fungsi. 😍'],
-    storage: ['Setiap barang, satu tempat. ✨', 'Barang kecil pun kena tempat. 😆', 'Ruang rumah, barang masih banyak. 😍'],
-    display: ['Display barang dengan kemas. ✨', 'Kadang semua barang sama kuat. 😆', 'Dari jauh, barang terus nampak. 😍'],
-    kiosk: ['Kaunter untuk jualan. ✨', 'Meja jualan yang kemas. 😆', 'Barang nampak dari jauh. 😍'],
-    bespoke: ['Piece ikut ruang. ✨', 'Ruang kecil, piece sendiri. 😆', 'Custom untuk ruang kamu. 😍'],
-    general: ['Satu sudut dulu. ✨', 'Gambar orang lain, hidup kamu lain. 😆', 'Barang harian ada tempat. 😍'],
+    wardrobe: ['Drawer untuk baju yang dilipat. ✨', 'Bilik yang baju dia banyak.', 'Satu sudut, satu fungsi. 😍'],
+    storage: ['Setiap barang, satu tempat. ✨', 'Barang kecil pun kena tempat.', 'Ruang rumah, barang masih banyak. 😍'],
+    display: ['Display barang dengan kemas. ✨', 'Kadang semua barang sama kuat.', 'Dari jauh, barang terus nampak. 😍'],
+    kiosk: ['Kaunter untuk jualan. ✨', 'Meja jualan yang kemas.', 'Barang nampak dari jauh. 😍'],
+    bespoke: ['Piece ikut ruang. ✨', 'Ruang kecil, piece sendiri.', 'Custom untuk ruang kamu. 😍'],
+    general: ['Satu sudut dulu. ✨', 'Gambar orang lain, hidup kamu lain.', 'Barang harian ada tempat. 😍'],
   },
   promo: {
     wardrobe: ['Untuk baju kamu. ✨', 'Bilik yang mau kemas. 😉', 'Gantung dan drawer, satu piece. 😍'],
@@ -385,7 +385,7 @@ const IG_MID = [
 ]
 
 const TT_OPEN = {
-  wardrobe: ['Baju dengan drawer. ✨', 'Bilik yang kemas. 😆', 'Satu wardrobe. 😍'],
+  wardrobe: ['Baju dengan drawer. ✨', 'Bilik yang kemas.', 'Satu wardrobe. 😍'],
   storage: ['Storage untuk barang kamu. 🌿', 'Setiap barang, satu tempat. ✨', 'Ruang rumah lebih kemas. 😉'],
   display: ['Display yang kemas. ✨', 'Barang nampak dari jauh. 😍', 'Ruang kosong sikit. 😉'],
   kiosk: ['Kaunter untuk jualan. ✨', 'Barang nampak dari jauh. 😍', 'Setup simple. 😉'],
