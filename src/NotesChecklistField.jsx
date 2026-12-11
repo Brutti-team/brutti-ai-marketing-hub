@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import PlannerChecklist from './PlannerChecklist'
 import { checklistToNotes, isChecklistNotes, notesToChecklist, parseChecklist, serializeChecklist } from './lib/notesChecklist'
 
-// A Notes field with a small Notes | Checklist switch. value / onChange are the same plain
-// string the field always had, so the page's existing save path is untouched.
-// Checklist mode reuses the planner's PlannerChecklist (rows, × to delete, New item, Add item).
+// Toggle is the heading (Notes | Checklist | Picture). A separate "Notes" label
+// used to sit beside the Notes chip and look like a duplicate.
 let fieldSeq = 0
 
-export default function NotesChecklistField({ value = '', onChange, label = 'Notes', rows = 3, placeholder, className = '', textareaClassName = '', id, extra = null, textareaProps = {} }) {
+export default function NotesChecklistField({ value = '', onChange, label = '', rows = 3, placeholder, className = '', textareaClassName = '', id, extra = null, textareaProps = {} }) {
   const [mode, setMode] = useState(() => (isChecklistNotes(value) ? 'checklist' : 'notes'))
   const lastSent = useRef(value)
   const pending = useRef('')
@@ -46,8 +45,8 @@ export default function NotesChecklistField({ value = '', onChange, label = 'Not
   return (
     <div className={`nc-field ${className}`.trim()}>
       <div className="nc-head">
-        <label htmlFor={fieldId} className="nc-label">{label}</label>
-        <div className="nc-toggle" role="group" aria-label={`${label} type`}>
+        {label ? <label htmlFor={fieldId} className="nc-label">{label}</label> : null}
+        <div className="nc-toggle" role="group" aria-label={label ? `${label} type` : 'Notes type'}>
           <button type="button" className={!extraOn && mode === 'notes' ? 'active' : ''} aria-pressed={!extraOn && mode === 'notes'} onClick={() => choose('notes')}>Notes</button>
           <button type="button" className={!extraOn && mode === 'checklist' ? 'active' : ''} aria-pressed={!extraOn && mode === 'checklist'} onClick={() => choose('checklist')}>Checklist</button>
           {extra ? <button type="button" className={extraOn ? 'active' : ''} aria-pressed={extraOn} onClick={chooseExtra}>{extra.label}</button> : null}

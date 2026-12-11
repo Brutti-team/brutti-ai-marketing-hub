@@ -51,8 +51,9 @@ import ProductImageGallery, { StoredImageGallery } from './ProductImageGallery'
 import { useGalleryUrls } from './lib/productGallery'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
 import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
-import { DEMOTE_COVER_ID, moveItem, planGalleryReorder } from './lib/photoStripOrder.js'
-import { MAX_GALLERY_IMAGES, blobToDataUrl, dataUrlToBlob, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
+import { moveItem, planGalleryReorder } from './lib/photoStripOrder.js'
+import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareExtraImage, prepareProductImage, resolvePlannedReorder, shrinkKolImage } from './lib/imageUpload.js'
+import { MAX_GALLERY_IMAGES, blobToDataUrl, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
@@ -1009,87 +1010,6 @@ function KolContactLine({ item }) {
   return <small className="mt-kol-contacts">{links.map(([field, label]) => <a key={field} href={item[field]} target="_blank" rel="noreferrer">{label}</a>)}{item.phone ? <a href={`tel:${item.phone.replace(/[^\d+]/g, '')}`}>{item.phone}</a> : null}</small>
 }
 
-// Uploads: accept originals up to 30 MB, then shrink in the browser so the stored
-// data URL stays under the 1.2 MB Apps Script / browser-storage cap. Apps Script is unchanged.
-const UPLOAD_ORIGINAL_MAX_BYTES = 30 * 1024 * 1024
-const STORED_IMAGE_MAX_BYTES = 1200000
-const KOL_IMAGE_MAX_SIDE = 1280
-const PRODUCT_IMAGE_MAX_SIDE = 1920
-const dataUrlBytes = (dataUrl) => Math.ceil(((dataUrl.split(',')[1] || '').length * 3) / 4)
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('This image could not be read.'))
-    reader.readAsDataURL(file)
-  })
-}
-async function shrinkImageToJpeg(file, maxSide) {
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('This image could not be read.')); img.src = objectUrl })
-    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-    const context = canvas.getContext('2d')
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    for (const quality of [0.82, 0.7, 0.55]) {
-      const dataUrl = canvas.toDataURL('image/jpeg', quality)
-      if (dataUrlBytes(dataUrl) <= STORED_IMAGE_MAX_BYTES) return dataUrl
-    }
-    throw new Error('Image is still larger than 1.2 MB after shrinking.')
-  } finally {
-    URL.revokeObjectURL(objectUrl)
-  }
-}
-async function shrinkKolImage(file) {
-  return shrinkImageToJpeg(file, KOL_IMAGE_MAX_SIDE)
-}
-// Keep a small original as-is so GIF animation and PNG transparency are preserved.
-// Larger photos are resized to JPEG so they still fit the 1.2 MB stored cap.
-async function prepareProductImage(file) {
-  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
-  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
-  if (file.size <= STORED_IMAGE_MAX_BYTES) return { dataUrl: await readFileAsDataUrl(file), name: file.name }
-  const dataUrl = await shrinkImageToJpeg(file, PRODUCT_IMAGE_MAX_SIDE)
-  const baseName = file.name.replace(/\.[^.]+$/, '') || 'image'
-  return { dataUrl, name: `${baseName}.jpg` }
-}
-
-async function prepareExtraImage(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
-  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
-  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
-  const dataUrl = file.type === 'image/jpeg' && file.size <= STORED_IMAGE_MAX_BYTES
-    ? await readFileAsDataUrl(file)
-    : await shrinkImageToJpeg(file, maxSide)
-  const base = String(file.name || 'image').replace(/\.[^.]+$/, '') || 'image'
-  const blob = dataUrlToBlob(dataUrl)
-  return { dataUrl, blob, name: `${base}.jpg` }
-}
-
-
-async function resolvePlannedReorder(plan) {
-  let { imageDataUrl, existingImageUrl, imageName, extraImageUrls, extraImageIds, promoteLocal, demoteCoverToLocal } = plan
-  if (demoteCoverToLocal) {
-    const blob = dataUrlToBlob(demoteCoverToLocal.dataUrl)
-    const saved = await saveGalleryImage({ blob, name: demoteCoverToLocal.name || 'photo.jpg', mimeType: blob.type })
-    extraImageIds = extraImageIds.map((entry) => entry.id === DEMOTE_COVER_ID ? saved : entry)
-    if (!extraImageIds.some((entry) => entry.id === saved.id)) extraImageIds = [...extraImageIds, saved]
-  }
-  if (promoteLocal) {
-    const record = await getGalleryImage(promoteLocal.id)
-    if (!record?.blob) throw new Error('This photo is missing. Re-add it or move a different photo.')
-    imageDataUrl = await blobToDataUrl(record.blob)
-    imageName = promoteLocal.name || record.name || imageName
-    existingImageUrl = ''
-    extraImageIds = extraImageIds.filter((entry) => entry.id !== promoteLocal.id)
-  }
-  return { imageDataUrl, existingImageUrl, imageName, extraImageUrls, extraImageIds }
-}
-
 // Browsers block opening data: URLs directly in a new tab, so open those as a blob.
 function openKolImage(event, url) {
   if (!/^data:/i.test(url)) return
@@ -1306,7 +1226,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
                   rows={3}
                   textareaClassName="mt-notes-box"
                   extra={{
-                    label: 'Letak gambar',
+                    label: 'Picture',
                     active: notesMode === 'image',
                     onSelect: () => setNotesMode('image'),
                     onLeave: () => setNotesMode('text'),
