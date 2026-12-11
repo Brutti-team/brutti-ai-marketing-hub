@@ -236,10 +236,10 @@ html[data-theme='dark'] .pcal-chip small, html[data-theme='dark'] .pcal-more { c
   line-height: 1;
 }
 .pcal-my-year {
-  min-width: 0;
-  flex: 1 1 auto;
+  min-width: 48px;
+  flex: 0 0 auto;
   height: 28px;
-  padding: 0 4px;
+  padding: 0 8px;
   border-radius: 999px;
   color: #c5cec9;
   font-size: 12px;

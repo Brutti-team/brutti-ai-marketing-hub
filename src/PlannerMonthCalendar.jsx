@@ -79,6 +79,7 @@ const dayLabel = (key) => formatDisplayWeekdayDate(key)
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const YEAR_FLOOR = 2024
 const YEAR_CEILING = 2030
+const YEAR_WINDOW = 5
 
 export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }) {
   const selected = startOfMonth(monthAnchor)
@@ -100,6 +101,17 @@ export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }
     set.add(viewYear)
     return [...set].sort((a, b) => a - b)
   }, [planYears, selectedYear, viewYear])
+
+  const visibleYears = useMemo(() => {
+    if (!years.length) return []
+    const min = years[0]
+    const max = years[years.length - 1]
+    const span = Math.min(YEAR_WINDOW, max - min + 1)
+    let start = viewYear - Math.floor((span - 1) / 2)
+    if (start < min) start = min
+    if (start + span - 1 > max) start = max - span + 1
+    return years.filter((year) => year >= start && year <= start + span - 1)
+  }, [years, viewYear])
 
   useEffect(() => {
     if (open) setViewYear(selectedYear)
@@ -163,9 +175,9 @@ export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }
       {open ? (
         <div className="pcal-my-popover" ref={popRef} role="dialog" aria-label="Choose month and year">
           <div className="pcal-my-years">
-            <button type="button" className="pcal-my-shift" aria-label="Previous year" onClick={() => setViewYear((year) => year - 1)}>‹</button>
+            <button type="button" className="pcal-my-shift" aria-label="Previous year" onClick={() => setViewYear((year) => Math.max(years[0] ?? year - 1, year - 1))}>‹</button>
             <div className="pcal-my-year-list">
-              {years.map((year) => (
+              {visibleYears.map((year) => (
                 <button
                   type="button"
                   key={year}
@@ -175,7 +187,7 @@ export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }
                 >{year}</button>
               ))}
             </div>
-            <button type="button" className="pcal-my-shift" aria-label="Next year" onClick={() => setViewYear((year) => year + 1)}>›</button>
+            <button type="button" className="pcal-my-shift" aria-label="Next year" onClick={() => setViewYear((year) => Math.min(years[years.length - 1] ?? year + 1, year + 1))}>›</button>
           </div>
           <div className="pcal-my-months">
             {MONTH_SHORT.map((name, index) => {

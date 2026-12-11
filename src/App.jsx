@@ -1174,7 +1174,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
         setCampaigns(saveMarketingCampaign(campaigns, draft))
         const savedDraft = draft
         setDraft(null)
-        if (USE_GITHUB_AUTOSAVE) {
+        if (USE_GITHUB_AUTOSAVE && isGithubAutosaveActive()) {
           toast?.('Saved on this device, waiting for GitHub')
           queueGithubKolPhotos(savedDraft).then((result) => notifyGithubSaveResult(toast, result))
         }

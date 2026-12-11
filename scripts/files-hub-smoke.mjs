@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { webpFileName } from '../src/lib/imageUpload.js'
-import { filesInFolderTree, pickRandomCover, sanitizeFolderName } from '../src/lib/hubFilesStore.js'
+import { filesInFolderTree, folderSheetFileName, pickFolderSlides, pickRandomCover, sanitizeFolderName } from '../src/lib/hubFilesStore.js'
 
 const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
 const cssLaptop = readFileSync(new URL('../src/laptop-bottom-nav.css', import.meta.url), 'utf8')
@@ -32,7 +32,17 @@ assert.equal(filesInFolderTree(tree, 'folder-a').length, 2)
 assert.equal(filesInFolderTree(tree, 'folder-b').length, 1)
 assert.equal(pickRandomCover([]), null)
 assert.ok(pickRandomCover(filesInFolderTree(tree, 'folder-a'))?.id)
-assert.match(filesHub, /previewUrl/)
+assert.equal(pickFolderSlides([]).length, 0)
+assert.equal(pickFolderSlides(filesInFolderTree(tree, 'folder-a')).length, 2)
+assert.match(filesHub, /FolderCoverSlideshow/)
+assert.match(filesHub, /previewUrls/)
+assert.match(store, /coverBlobs/)
+assert.match(filesHub, /Save Folder/)
+assert.doesNotMatch(filesHub, />Open folder</)
+assert.match(filesHub, /composeFolderSheet/)
+assert.match(filesHub, /listHubFolderImages/)
+assert.equal(folderSheetFileName('Star Awards'), 'Star Awards.webp')
+assert.match(store, /export async function composeFolderSheet/)
 assert.match(filesHub, /CardEditButton/)
 assert.match(filesHub, /renameHubFolder/)
 assert.match(store, /coverBlob/)
@@ -41,6 +51,7 @@ assert.match(cssLaptop, /repeat\(7, minmax\(0, 1fr\)\)/)
 assert.match(cssPhone, /repeat\(7, minmax\(0, 1fr\)\)/)
 const filesCss = readFileSync(new URL('../src/files-hub.css', import.meta.url), 'utf8')
 assert.match(filesCss, /repeat\(8, minmax\(0, 1fr\)\)/)
+assert.match(filesCss, /\.files-hub-slides/)
 assert.match(filesHub, /className="files-hub-card is-image"/)
 assert.match(filesHub, /FilesIconButton/)
 assert.match(filesHub, /aria-label="Full view"/)

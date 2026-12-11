@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './key-visibility-toggle.css'
 import {
   githubSaveQueueLength,
@@ -17,9 +17,28 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
   const [sending, setSending] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [feedback, setFeedback] = useState(null)
-  const [verified, setVerified] = useState(false)
+  const [verified, setVerified] = useState(() => isGithubAutosaveActive())
+
+  const collectEditsRef = useRef(onCollectLocalEdits)
+  collectEditsRef.current = onCollectLocalEdits
 
   useEffect(() => subscribeGithubSaveQueue(setPending), [])
+
+  useEffect(() => {
+    if (!isGithubAutosaveActive()) return undefined
+    let cancelled = false
+    const verify = async () => {
+      try {
+        const payload = collectEditsRef.current ? await collectEditsRef.current() : { products: [], deletedIds: [] }
+        const result = await sendAllEditsToGithub(payload)
+        if (!cancelled && result.ok) setVerified(true)
+      } catch {
+        // Stay on Save until the workspace key is confirmed.
+      }
+    }
+    verify()
+    return () => { cancelled = true }
+  }, [])
 
   const saveAndSync = async (event) => {
     event.preventDefault()

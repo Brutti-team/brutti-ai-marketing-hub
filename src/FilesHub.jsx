@@ -4,11 +4,14 @@ import { shrinkImageToWebp } from './lib/imageUpload.js'
 import { CardEditButton } from './CardEditButton.jsx'
 import {
   ROOT_FOLDER_ID,
+  composeFolderSheet,
   createHubFolder,
   deleteHubFile,
   deleteHubFolder,
+  folderSheetFileName,
   getHubFolderPath,
   listHubEntries,
+  listHubFolderImages,
   renameHubFolder,
   saveHubFile,
 } from './lib/hubFilesStore.js'
@@ -29,6 +32,38 @@ function FolderMark() {
     <svg className="files-hub-folder-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
     </svg>
+  )
+}
+
+const SLIDE_MS = 3200
+
+function FolderCoverSlideshow({ urls }) {
+  const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const slideKey = urls.join('|')
+  const count = urls.length
+
+  useEffect(() => { setIndex(0) }, [slideKey])
+
+  useEffect(() => {
+    if (count < 2 || paused) return undefined
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+    const id = window.setInterval(() => setIndex((current) => (current + 1) % count), SLIDE_MS)
+    return () => window.clearInterval(id)
+  }, [slideKey, count, paused])
+
+  if (!urls.length) return <FolderMark />
+  return (
+    <span
+      className="files-hub-slides"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {urls.map((url, slide) => (
+        <img key={url} src={url} alt="" className={slide === index ? 'is-active' : ''} />
+      ))}
+      {urls.length > 1 ? <span className="files-hub-slide-count">{index + 1}/{urls.length}</span> : null}
+    </span>
   )
 }
 
@@ -57,9 +92,15 @@ export default function FilesHub({ toast }) {
     urlsRef.current.forEach((url) => URL.revokeObjectURL(url))
     const next = new Map()
     setFolders(nextFolders.map((folder) => {
-      const previewUrl = folder.coverBlob ? URL.createObjectURL(folder.coverBlob) : ''
-      if (previewUrl) next.set(`folder:${folder.id}`, previewUrl)
-      return { id: folder.id, name: folder.name, previewUrl }
+      const blobs = Array.isArray(folder.coverBlobs) && folder.coverBlobs.length
+        ? folder.coverBlobs
+        : (folder.coverBlob ? [folder.coverBlob] : [])
+      const previewUrls = blobs.map((blob, slide) => {
+        const previewUrl = blob ? URL.createObjectURL(blob) : ''
+        if (previewUrl) next.set(`folder:${folder.id}:${slide}`, previewUrl)
+        return previewUrl
+      }).filter(Boolean)
+      return { id: folder.id, name: folder.name, previewUrls }
     }))
     setItems(files.map((row) => {
       const url = row.blob ? URL.createObjectURL(row.blob) : ''
@@ -185,6 +226,23 @@ export default function FilesHub({ toast }) {
     link.remove()
   }
 
+  const saveFolderImage = async (folder) => {
+    setBusy(true)
+    setError('')
+    try {
+      const files = await listHubFolderImages(folder.id)
+      const blob = await composeFolderSheet(files)
+      const url = URL.createObjectURL(blob)
+      download({ url, name: folderSheetFileName(folder.name) })
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+      toast?.('Folder saved as one image.')
+    } catch (err) {
+      setError(err.message || 'Could not save folder.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const removeFile = async (item) => {
     if (!window.confirm('Delete this image?')) return
     try {
@@ -299,8 +357,8 @@ export default function FilesHub({ toast }) {
           <div className="files-hub-grid">
             {folders.map((folder) => (
               <article key={folder.id} className="files-hub-card is-folder">
-                <button type="button" className={`files-hub-thumb${folder.previewUrl ? ' has-cover' : ''}`} onClick={() => openFolder(folder.id)} aria-label={`Open ${folder.name}`}>
-                  {folder.previewUrl ? <img src={folder.previewUrl} alt="" /> : <FolderMark />}
+                <button type="button" className={`files-hub-thumb${folder.previewUrls.length ? ' has-cover' : ''}`} onClick={() => openFolder(folder.id)} aria-label={`Open ${folder.name}`}>
+                  <FolderCoverSlideshow urls={folder.previewUrls} />
                 </button>
                 <div className="files-hub-meta">
                   {renamingId === folder.id ? (
@@ -320,7 +378,7 @@ export default function FilesHub({ toast }) {
                     <strong title={folder.name}>{folder.name}</strong>
                   )}
                   <div className="files-hub-actions">
-                    <button type="button" className="button secondary small" onClick={() => openFolder(folder.id)}>Open folder</button>
+                    <button type="button" className="button secondary small" disabled={busy} onClick={() => saveFolderImage(folder)}>Save Folder</button>
                     <button type="button" className="button secondary small" onClick={() => removeFolder(folder)}>Delete</button>
                     <CardEditButton label={`Rename ${folder.name}`} onClick={() => startRename(folder)} />
                   </div>

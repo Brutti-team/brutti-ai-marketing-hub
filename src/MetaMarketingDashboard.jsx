@@ -2,6 +2,7 @@ import { formatDisplayDate, formatDisplayDateTime } from './lib/formatDate'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { USE_GITHUB_DATA, dataUrl, loadMetaArchivePosts } from './lib/dataSource.js'
 import { buildSlideModel } from './lib/exportSlidesModel.js'
+import { PlannerMonthYearPicker } from './PlannerMonthCalendar'
 
 // Meta marketing dashboard (read-only). Uses only the post-level fields the
 // existing meta-insights snapshot already returns. Metrics Meta does not sync
@@ -222,10 +223,18 @@ function monthLabel(keyOrTime) {
     : new Date(keyOrTime)
   return date.toLocaleDateString('ms-MY', { month: 'short', year: 'numeric' })
 }
-function fullMonthLabel(key) {
-  const date = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1)
-  return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+function dateFromMonthKey(key) {
+  return new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1)
 }
+function monthKeyFromDate(date) {
+  const value = date instanceof Date ? date : new Date(date)
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`
+}
+const TOP_SORT_METRICS = [
+  { key: 'views', label: 'Views' },
+  { key: 'reach', label: 'Reach' },
+  { key: 'interactions', label: 'Interaksi' },
+]
 function monthRange(key) {
   const from = monthStart(new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).getTime())
   const to = addMonths(from, 1)
@@ -685,13 +694,39 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
 
         <article className="panel mmd-card mmd-full">
           <div className="mmd-card-head">
-            <div><span className="eyebrow">TOP POSTING BY MONTH</span><h4>{fullMonthLabel(topMonthKey)}</h4></div>
-            <select className="mmd-select" value={sortKey} onChange={(e) => setSortKey(e.target.value)} aria-label="Susun ikut">
-              <option value="interactions">Ikut interaksi</option><option value="views">Ikut views</option><option value="reach">Ikut reach</option><option value="time">Terbaru</option>
-            </select>
+            <div>
+              <span className="eyebrow">TOP POSTING BY MONTH</span>
+              <PlannerMonthYearPicker
+                monthAnchor={dateFromMonthKey(topMonthKey)}
+                onChange={(date) => setMonthKey(monthKeyFromDate(date))}
+                planYears={yearsWithData.map((year) => Number(year)).filter((year) => Number.isInteger(year))}
+              />
+            </div>
           </div>
           {topPosts.length ? <div className="mmd-posts">
-            <div className="mmd-post mmd-post-head"><span>Post</span><b>Views</b><b>Reach</b><b>Interaksi</b><span /></div>
+            <div className="mmd-sort-chips" role="group" aria-label="Susun ikut nombor tertinggi">
+              {TOP_SORT_METRICS.map((metric) => (
+                <button
+                  type="button"
+                  key={metric.key}
+                  className={sortKey === metric.key ? 'is-active' : ''}
+                  aria-pressed={sortKey === metric.key}
+                  onClick={() => setSortKey(metric.key)}
+                >{metric.label}</button>
+              ))}
+            </div>
+            <div className="mmd-post mmd-post-head"><span>Post</span>
+              {TOP_SORT_METRICS.map((metric) => (
+                <button
+                  type="button"
+                  key={metric.key}
+                  className={`mmd-sort-col${sortKey === metric.key ? ' is-active' : ''}`}
+                  aria-pressed={sortKey === metric.key}
+                  onClick={() => setSortKey(metric.key)}
+                >{metric.label}</button>
+              ))}
+              <span />
+            </div>
             {topPosts.map((p) => (
               <div className="mmd-post" key={p.id}>
                 <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)} · {p.type}</small></span></span>

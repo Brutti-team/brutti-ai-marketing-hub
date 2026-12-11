@@ -93,9 +93,91 @@ export function filesInFolderTree(rows, folderId) {
   return rows.filter((row) => !isHubFolder(row) && row?.id && row?.blob && ids.has(normalizeParentId(row.parentId)))
 }
 
+export const FOLDER_SLIDE_MAX = 8
+
+export function pickFolderSlides(files, max = FOLDER_SLIDE_MAX) {
+  return [...files]
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, Math.max(0, Number(max) || 0))
+}
+
 export function pickRandomCover(files) {
-  if (!files.length) return null
-  return files[Math.floor(Math.random() * files.length)]
+  const slides = pickFolderSlides(files, 1)
+  return slides[0] || null
+}
+
+function loadBlobImage(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(image)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('This image could not be read.'))
+    }
+    image.src = url
+  })
+}
+
+export function folderSheetFileName(name) {
+  const base = sanitizeFolderName(name).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'folder'
+  return `${base}.webp`
+}
+
+export async function listHubFolderImages(folderId) {
+  const db = await openDb()
+  const rows = await allRecords(db)
+  return filesInFolderTree(rows, folderId)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+}
+
+export async function composeFolderSheet(files) {
+  const images = []
+  for (const file of files || []) {
+    if (!file?.blob) continue
+    images.push(await loadBlobImage(file.blob))
+  }
+  if (!images.length) throw new Error('This folder has no images to save.')
+  const count = images.length
+  const cols = Math.max(1, Math.ceil(Math.sqrt(count)))
+  const rows = Math.ceil(count / cols)
+  const gap = 12
+  const pad = 16
+  const maxSide = 4096
+  const cell = Math.max(160, Math.min(640, Math.floor((maxSide - pad * 2 - gap * (cols - 1)) / cols)))
+  const canvas = document.createElement('canvas')
+  canvas.width = pad * 2 + cols * cell + (cols - 1) * gap
+  canvas.height = pad * 2 + rows * cell + (rows - 1) * gap
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#101613'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  images.forEach((image, index) => {
+    const col = index % cols
+    const row = Math.floor(index / cols)
+    const x = pad + col * (cell + gap)
+    const y = pad + row * (cell + gap)
+    const width = image.naturalWidth || 1
+    const height = image.naturalHeight || 1
+    const scale = Math.max(cell / width, cell / height)
+    const drawW = width * scale
+    const drawH = height * scale
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, y, cell, cell)
+    ctx.clip()
+    ctx.drawImage(image, x + (cell - drawW) / 2, y + (cell - drawH) / 2, drawW, drawH)
+    ctx.restore()
+  })
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((next) => {
+      if (next) resolve(next)
+      else reject(new Error('This folder could not be saved as one image.'))
+    }, 'image/webp', 0.82)
+  })
+  return blob
 }
 
 export async function listHubEntries(parentId = ROOT_FOLDER_ID) {
@@ -106,8 +188,12 @@ export async function listHubEntries(parentId = ROOT_FOLDER_ID) {
     .filter((row) => isHubFolder(row) && normalizeParentId(row.parentId) === parent)
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
     .map((folder) => {
-      const cover = pickRandomCover(filesInFolderTree(rows, folder.id))
-      return { ...folder, coverBlob: cover?.blob || null }
+      const slides = pickFolderSlides(filesInFolderTree(rows, folder.id))
+      return {
+        ...folder,
+        coverBlobs: slides.map((file) => file.blob).filter(Boolean),
+        coverBlob: slides[0]?.blob || null,
+      }
     })
   const files = rows
     .filter((row) => !isHubFolder(row) && row?.id && row?.blob && normalizeParentId(row.parentId) === parent)

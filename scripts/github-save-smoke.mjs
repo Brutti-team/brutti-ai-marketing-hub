@@ -60,6 +60,9 @@ assert.deepEqual(posted, ['Old', 'New'])
 assert.equal(githubSaveQueueLength(), 0)
 const settingsUi = readFileSync(new URL('../src/GithubSaveSettings.jsx', import.meta.url), 'utf8')
 assert.match(settingsUi, /verified \? 'Saved' : 'Save & Sync to GitHub'/)
+assert.match(settingsUi, /useState\(\(\) => isGithubAutosaveActive\(\)\)/)
+assert.match(settingsUi, /isGithubAutosaveActive\(\)/)
+assert.match(settingsUi, /setVerified\(true\)/)
 console.log('PASS: GitHub save connection, failures, privacy and queue retry.')
 
 // Replay a pre-existing browser job through the real Worker with a GitHub

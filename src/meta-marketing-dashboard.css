@@ -34,6 +34,14 @@
 .mmd-daily-graphs .mmd-card { height: 100%; padding: 12px; gap: 8px; grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
 .mmd-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .mmd-card-head h4 { margin: 5px 0 0; font-size: 15px; }
+.mmd-card-head .pcal-my { display: block; margin-top: 5px; }
+.mmd-card-head .pcal-my-button.month-title-big {
+  padding: 2px 8px 2px 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.mmd-card-head .pcal-my-label { font-size: 15px; font-weight: 600; }
 .mmd-chip { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font: 600 11px/1 'Manrope', sans-serif; color: var(--muted); white-space: nowrap; }
 .mmd-chart { width: 100%; height: 190px; display: block; overflow: visible; }
 .mmd-grid line.mmd-grid, .mmd-chart .mmd-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -104,6 +112,24 @@
 .mmd-post b { text-align: right; font-weight: 700; }
 .mmd-post-head { border-top: 0; padding-top: 0; color: var(--muted); font-size: 11px; }
 .mmd-post-head b { font-weight: 600; }
+.mmd-post-head .mmd-sort-col {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: right;
+  cursor: pointer;
+}
+.mmd-post-head .mmd-sort-col.is-active {
+  color: var(--forest, #12372a);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mmd-sort-chips { display: none; }
+html[data-theme='dark'] .mmd-post-head .mmd-sort-col.is-active { color: #A8E6CF; }
 .mmd-post-main { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
 .mmd-post-main > span { display: grid; gap: 3px; min-width: 0; }
 .mmd-post-main strong { color: inherit; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -162,6 +188,28 @@
   .mmd-grid { grid-template-columns: 1fr; }
   .mmd-chart { height: 170px; }
   .mmd-post-head { display: none; }
+  .mmd-sort-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin: 0 0 10px;
+  }
+  .mmd-sort-chips button {
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 12px;
+    background: var(--paper);
+    color: inherit;
+    font: 700 11px/1 'Manrope', sans-serif;
+    cursor: pointer;
+  }
+  .mmd-sort-chips button.is-active {
+    background: #A8E6CF;
+    color: #0B0B0B;
+    border-color: #7FD1B0;
+  }
   .mmd-post { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
   .mmd-post-main { grid-column: 1 / -1; }
   .mmd-post b { text-align: left; display: grid; font-size: 14px; }
