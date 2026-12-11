@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { sendAllEditsToGithub, writeGithubSaveSettings, githubSaveQueueLength, queueGithubProductSave, flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, PRODUCT_RECEIPTS_KEY, DROPPED_JOBS_KEY, QUEUE_KEY, discardParkedGalleryJobs } from '../src/lib/githubAutosave.js'
 import worker from '../worker/github-save/src/index.js'
 import { createIndexedDBFixture } from './github-idb-fixture.mjs'
@@ -57,6 +58,8 @@ assert.equal((await first).ok, true)
 assert.equal((await second).ok, true)
 assert.deepEqual(posted, ['Old', 'New'])
 assert.equal(githubSaveQueueLength(), 0)
+const settingsUi = readFileSync(new URL('../src/GithubSaveSettings.jsx', import.meta.url), 'utf8')
+assert.match(settingsUi, /verified \? 'Saved' : 'Save & Sync to GitHub'/)
 console.log('PASS: GitHub save connection, failures, privacy and queue retry.')
 
 // Replay a pre-existing browser job through the real Worker with a GitHub

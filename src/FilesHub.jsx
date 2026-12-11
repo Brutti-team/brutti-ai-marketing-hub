@@ -14,6 +14,16 @@ import {
 } from './lib/hubFilesStore.js'
 import './files-hub.css'
 
+function FilesIconButton({ label, onClick, children }) {
+  return (
+    <button type="button" className="button secondary card-edit-btn" aria-label={label} onClick={onClick}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {children}
+      </svg>
+    </button>
+  )
+}
+
 function FolderMark() {
   return (
     <svg className="files-hub-folder-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -309,7 +319,6 @@ export default function FilesHub({ toast }) {
                   ) : (
                     <strong title={folder.name}>{folder.name}</strong>
                   )}
-                  <small>Folder</small>
                   <div className="files-hub-actions">
                     <button type="button" className="button secondary small" onClick={() => openFolder(folder.id)}>Open folder</button>
                     <button type="button" className="button secondary small" onClick={() => removeFolder(folder)}>Delete</button>
@@ -324,9 +333,20 @@ export default function FilesHub({ toast }) {
                   {item.url ? <img src={item.url} alt="" /> : <span>WebP</span>}
                 </button>
                 <div className="files-hub-actions">
-                  <button type="button" className="button secondary small" onClick={() => download(item)}>Download</button>
-                  <button type="button" className="button secondary small" onClick={() => removeFile(item)}>Delete</button>
-                  <button type="button" className="button secondary small" onClick={() => setViewing(item)}>Full view</button>
+                  <FilesIconButton label="Download" onClick={() => download(item)}>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <path d="m7 10 5 5 5-5" />
+                    <path d="M12 15V3" />
+                  </FilesIconButton>
+                  <FilesIconButton label="Delete" onClick={() => removeFile(item)}>
+                    <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6" />
+                  </FilesIconButton>
+                  <FilesIconButton label="Full view" onClick={() => setViewing(item)}>
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                    <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                    <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                    <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                  </FilesIconButton>
                 </div>
               </article>
             ))}

@@ -225,12 +225,22 @@
   color: inherit;
   text-align: center;
 }
-.files-hub-card.is-image .files-hub-actions { gap: 4px; }
-.files-hub-card.is-image .files-hub-actions .button {
-  min-width: 0;
-  min-height: 28px;
-  padding-inline: 4px;
-  font-size: 8px;
+.files-hub-card.is-image .files-hub-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.files-hub-card.is-image .files-hub-actions .card-edit-btn {
+  flex: 0 0 33px;
+  width: 33px;
+  min-width: 33px;
+  max-width: 33px;
+  height: 33px;
+  min-height: 33px;
+  max-height: 33px;
+  padding: 0;
 }
 
 @media (max-width: 1100px) {
@@ -250,8 +260,7 @@
   .files-hub-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .files-hub-card { padding: 8px; border-radius: 14px; }
   .files-hub-card.is-folder { grid-column: auto; }
-  .files-hub-actions .button { flex: 1 1 auto; }
-  .files-hub-card.is-image .files-hub-actions .button { min-height: 33px; font-size: 9px; }
+  .files-hub-actions .button:not(.card-edit-btn) { flex: 1 1 auto; }
 }
 
 html[data-theme='dark'] .files-hub-drop { background: #161c19; border-color: #40564a; }

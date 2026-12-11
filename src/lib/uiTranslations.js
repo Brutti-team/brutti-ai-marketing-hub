@@ -405,6 +405,7 @@ export const EXTRA_PAIRS = [
   ['Local campaigns moved to Google Sheet.', 'Kempen tempatan dialihkan ke Google Sheet.'],
   ['Delete', 'Padam'],
   ['Save', 'Simpan'],
+  ['Saved', 'Sudah simpan'],
 
   // ── Files ──
   ['Add images', 'Tambah gambar'],

@@ -17,6 +17,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
   const [sending, setSending] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [verified, setVerified] = useState(false)
 
   useEffect(() => subscribeGithubSaveQueue(setPending), [])
 
@@ -50,6 +51,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       const payload = onCollectLocalEdits ? await onCollectLocalEdits() : { products: [], deletedIds: [] }
       const result = await sendAllEditsToGithub(payload)
       if (!result.ok) throw result.error || new Error('Saved on this device, waiting for GitHub')
+      setVerified(true)
       if (result.flushed) report('Saved to GitHub')
       else report('Worker connected. No edits waiting.')
     } catch (error) {
@@ -68,7 +70,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
           <input
             type="url"
             value={url}
-            onChange={(event) => { setUrl(event.target.value); setFeedback(null) }}
+            onChange={(event) => { setUrl(event.target.value); setFeedback(null); setVerified(false) }}
             disabled={sending}
             autoComplete="off"
             placeholder="https://brutti-github-save.brutti-ai.workers.dev"
@@ -80,7 +82,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
             <input
               type={showKey ? 'text' : 'password'}
               value={key}
-              onChange={(event) => { setKey(event.target.value); setFeedback(null) }}
+              onChange={(event) => { setKey(event.target.value); setFeedback(null); setVerified(false) }}
               disabled={sending}
               autoComplete="new-password"
               autoCapitalize="off"
@@ -116,7 +118,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
         </label>
         <div className="github-save-actions">
           <button className="button primary" type="submit" disabled={sending}>
-            {sending ? 'Syncing…' : 'Save & Sync to GitHub'}
+            {sending ? 'Syncing…' : verified ? 'Saved' : 'Save & Sync to GitHub'}
           </button>
         </div>
       </form>
