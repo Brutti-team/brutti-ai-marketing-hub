@@ -239,6 +239,12 @@ function useStoredState(key, fallback) {
       return fallback
     }
     if (stored.missing) return fallback
+    // Dashboard / planner call .filter / .map on this value. A leftover object
+    // or string in localStorage used to crash the whole hub on launch.
+    if (Array.isArray(fallback) && !Array.isArray(stored.value)) {
+      skipWrite.current = true
+      return fallback
+    }
     return stored.value
   })
 
