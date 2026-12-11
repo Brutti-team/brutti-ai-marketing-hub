@@ -168,7 +168,7 @@ const facebookSamples = []
 
 for (const product of [kaanagan, ahtam, pusma]) {
   for (const goal of goals) {
-    const versions = [0, 1, 2].map((variation) => generateBmCaptions({ product, goal, variation }))
+    const versions = [0, 1, 2].map((variation) => generateBmCaptions({ product, goal, variation, seed: 2026 + variation * 97 }))
     versions.forEach((output) => {
       const combined = `${output.facebook}\n${output.instagram}\n${output.tiktok}`
       assertPlatforms(output)
