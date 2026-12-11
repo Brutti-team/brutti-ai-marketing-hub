@@ -6,6 +6,14 @@ const DB_VERSION = 1
 const STORE_NAME = 'files'
 export const ROOT_FOLDER_ID = ''
 
+function quotaError(error) {
+  const message = String(error?.message || error || '')
+  if (error?.name === 'QuotaExceededError' || /quota/i.test(message)) {
+    return new Error('This device is full. Delete some images to save more.')
+  }
+  return error
+}
+
 function openDb() {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !window.indexedDB) {
@@ -36,7 +44,7 @@ function putRecord(db, record) {
     const tx = db.transaction(STORE_NAME, 'readwrite')
     tx.objectStore(STORE_NAME).put(record)
     tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error || new Error('Could not save file.'))
+    tx.onerror = () => reject(quotaError(tx.error) || new Error('Could not save file.'))
   })
 }
 
@@ -69,6 +77,27 @@ export function newHubFolderId() {
   return `folder-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+export function filesInFolderTree(rows, folderId) {
+  const ids = new Set([normalizeParentId(folderId)])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const row of rows) {
+      if (!isHubFolder(row) || !row?.id || ids.has(row.id)) continue
+      if (ids.has(normalizeParentId(row.parentId))) {
+        ids.add(row.id)
+        grew = true
+      }
+    }
+  }
+  return rows.filter((row) => !isHubFolder(row) && row?.id && row?.blob && ids.has(normalizeParentId(row.parentId)))
+}
+
+export function pickRandomCover(files) {
+  if (!files.length) return null
+  return files[Math.floor(Math.random() * files.length)]
+}
+
 export async function listHubEntries(parentId = ROOT_FOLDER_ID) {
   const parent = normalizeParentId(parentId)
   const db = await openDb()
@@ -76,6 +105,10 @@ export async function listHubEntries(parentId = ROOT_FOLDER_ID) {
   const folders = rows
     .filter((row) => isHubFolder(row) && normalizeParentId(row.parentId) === parent)
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
+    .map((folder) => {
+      const cover = pickRandomCover(filesInFolderTree(rows, folder.id))
+      return { ...folder, coverBlob: cover?.blob || null }
+    })
   const files = rows
     .filter((row) => !isHubFolder(row) && row?.id && row?.blob && normalizeParentId(row.parentId) === parent)
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
@@ -137,6 +170,29 @@ export async function createHubFolder({ name, parentId = ROOT_FOLDER_ID }) {
     createdAt: new Date().toISOString(),
   }
   const db = await openDb()
+  await putRecord(db, record)
+  return record
+}
+
+export async function renameHubFolder({ id, name }) {
+  const folderName = sanitizeFolderName(name)
+  if (!folderName) throw new Error('Folder name is required.')
+  const folderId = normalizeParentId(id)
+  if (!folderId) throw new Error('Could not rename folder.')
+  const db = await openDb()
+  const rows = await allRecords(db)
+  const current = rows.find((row) => row.id === folderId && isHubFolder(row))
+  if (!current) throw new Error('Could not rename folder.')
+  const parent = normalizeParentId(current.parentId)
+  if (rows.some((row) => (
+    isHubFolder(row)
+    && row.id !== folderId
+    && normalizeParentId(row.parentId) === parent
+    && String(row.name || '').toLowerCase() === folderName.toLowerCase()
+  ))) {
+    throw new Error('A folder with this name already exists.')
+  }
+  const record = { ...current, name: folderName }
   await putRecord(db, record)
   return record
 }

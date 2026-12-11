@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatDisplayDateTime } from './lib/formatDate'
 import { filesFromDataTransfer, isLeavingDropTarget, uniqueAcceptedFiles } from './lib/imagePickerFiles.js'
 import { shrinkImageToWebp } from './lib/imageUpload.js'
+import { CardEditButton } from './CardEditButton.jsx'
 import {
   ROOT_FOLDER_ID,
   createHubFolder,
@@ -9,16 +9,10 @@ import {
   deleteHubFolder,
   getHubFolderPath,
   listHubEntries,
+  renameHubFolder,
   saveHubFile,
 } from './lib/hubFilesStore.js'
 import './files-hub.css'
-
-function fmtSize(bytes) {
-  const n = Number(bytes) || 0
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`
-}
 
 function FolderMark() {
   return (
@@ -42,19 +36,27 @@ export default function FilesHub({ toast }) {
   const [dragging, setDragging] = useState(false)
   const [naming, setNaming] = useState(false)
   const [folderName, setFolderName] = useState('')
+  const [viewing, setViewing] = useState(null)
+  const [renamingId, setRenamingId] = useState('')
+  const [renameValue, setRenameValue] = useState('')
+  const renameRef = useRef(null)
 
   folderIdRef.current = folderId
 
-  const showFiles = (rows) => {
+  const showEntries = (nextFolders, files) => {
     urlsRef.current.forEach((url) => URL.revokeObjectURL(url))
     const next = new Map()
-    const mapped = rows.map((row) => {
+    setFolders(nextFolders.map((folder) => {
+      const previewUrl = folder.coverBlob ? URL.createObjectURL(folder.coverBlob) : ''
+      if (previewUrl) next.set(`folder:${folder.id}`, previewUrl)
+      return { id: folder.id, name: folder.name, previewUrl }
+    }))
+    setItems(files.map((row) => {
       const url = row.blob ? URL.createObjectURL(row.blob) : ''
       if (url) next.set(row.id, url)
       return { id: row.id, name: row.name, mimeType: row.mimeType, bytes: row.bytes, createdAt: row.createdAt, url }
-    })
+    }))
     urlsRef.current = next
-    setItems(mapped)
   }
 
   const refresh = async (id = folderIdRef.current) => {
@@ -62,9 +64,8 @@ export default function FilesHub({ toast }) {
       listHubEntries(id),
       getHubFolderPath(id),
     ])
-    setFolders(nextFolders)
     setPath(nextPath)
-    showFiles(files)
+    showEntries(nextFolders, files)
   }
 
   useEffect(() => {
@@ -72,9 +73,8 @@ export default function FilesHub({ toast }) {
     Promise.all([listHubEntries(ROOT_FOLDER_ID), getHubFolderPath(ROOT_FOLDER_ID)])
       .then(([{ folders: nextFolders, files }]) => {
         if (cancelled) return
-        setFolders(nextFolders)
         setPath([])
-        showFiles(files)
+        showEntries(nextFolders, files)
       })
       .catch((err) => { if (!cancelled) setError(err.message || 'Could not read files.') })
     return () => {
@@ -83,6 +83,13 @@ export default function FilesHub({ toast }) {
       urlsRef.current = new Map()
     }
   }, [])
+
+  useEffect(() => {
+    if (!viewing) return undefined
+    const onKey = (event) => { if (event.key === 'Escape') setViewing(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewing])
 
   const openFolder = async (id) => {
     setError('')
@@ -169,13 +176,37 @@ export default function FilesHub({ toast }) {
   }
 
   const removeFile = async (item) => {
-    if (!window.confirm(`Delete “${item.name}”?`)) return
+    if (!window.confirm('Delete this image?')) return
     try {
       await deleteHubFile(item.id)
       await refresh()
       toast?.('File deleted.')
     } catch (err) {
       setError(err.message || 'Could not delete file.')
+    }
+  }
+
+  const startRename = (folder) => {
+    setRenamingId(folder.id)
+    setRenameValue(folder.name)
+    setError('')
+    window.setTimeout(() => renameRef.current?.focus(), 0)
+  }
+
+  const saveRename = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await renameHubFolder({ id: renamingId, name: renameValue })
+      setRenamingId('')
+      setRenameValue('')
+      await refresh()
+      toast?.('Folder renamed.')
+    } catch (err) {
+      setError(err.message || 'Could not rename folder.')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -201,10 +232,7 @@ export default function FilesHub({ toast }) {
         </div>
         <div className="page-actions">
           <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={onPick} />
-          <button type="button" className="button secondary" disabled={busy} onClick={startFolder}>New folder</button>
-          <button type="button" className="button primary" disabled={busy} onClick={() => inputRef.current?.click()}>
-            {busy ? 'Saving…' : 'Add images'}
-          </button>
+          <button type="button" className="button primary" disabled={busy} onClick={startFolder}>New folder</button>
         </div>
       </div>
 
@@ -222,6 +250,11 @@ export default function FilesHub({ toast }) {
 
       <section
         className={`files-hub-drop${dragging ? ' is-dragging' : ''}`}
+        onClick={(event) => {
+          if (busy) return
+          if (event.target.closest('.files-hub-card, .files-hub-new-folder, button, input, a, label')) return
+          inputRef.current?.click()
+        }}
         onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
         onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }}
         onDragLeave={(event) => { if (isLeavingDropTarget(event)) setDragging(false) }}
@@ -250,43 +283,63 @@ export default function FilesHub({ toast }) {
         {empty ? (
           <div className="files-hub-empty">
             <strong>{folderId ? 'This folder is empty.' : 'No files yet.'}</strong>
-            <p>{folderId ? 'Add images or another folder here.' : 'Make a folder, or add images. Each image is stored as WebP.'}</p>
+            <p>{folderId ? 'Drop images here, or tap this box.' : 'Drop images here, or tap this box. Each one is stored as WebP.'}</p>
           </div>
         ) : (
           <div className="files-hub-grid">
             {folders.map((folder) => (
               <article key={folder.id} className="files-hub-card is-folder">
-                <button type="button" className="files-hub-thumb" onClick={() => openFolder(folder.id)} aria-label={`Open ${folder.name}`}>
-                  <FolderMark />
+                <button type="button" className={`files-hub-thumb${folder.previewUrl ? ' has-cover' : ''}`} onClick={() => openFolder(folder.id)} aria-label={`Open ${folder.name}`}>
+                  {folder.previewUrl ? <img src={folder.previewUrl} alt="" /> : <FolderMark />}
                 </button>
                 <div className="files-hub-meta">
-                  <strong title={folder.name}>{folder.name}</strong>
+                  {renamingId === folder.id ? (
+                    <form className="files-hub-rename" onSubmit={saveRename}>
+                      <input
+                        ref={renameRef}
+                        value={renameValue}
+                        onChange={(event) => setRenameValue(event.target.value)}
+                        maxLength={80}
+                        required
+                        aria-label="Folder name"
+                      />
+                      <button type="submit" className="button primary small" disabled={busy}>Save</button>
+                      <button type="button" className="button secondary small" onClick={() => { setRenamingId(''); setRenameValue('') }}>Cancel</button>
+                    </form>
+                  ) : (
+                    <strong title={folder.name}>{folder.name}</strong>
+                  )}
                   <small>Folder</small>
                   <div className="files-hub-actions">
                     <button type="button" className="button secondary small" onClick={() => openFolder(folder.id)}>Open folder</button>
                     <button type="button" className="button secondary small" onClick={() => removeFolder(folder)}>Delete</button>
+                    <CardEditButton label={`Rename ${folder.name}`} onClick={() => startRename(folder)} />
                   </div>
                 </div>
               </article>
             ))}
             {items.map((item) => (
-              <article key={item.id} className="files-hub-card">
-                <button type="button" className="files-hub-thumb" onClick={() => download(item)} aria-label={`Download ${item.name}`}>
+              <article key={item.id} className="files-hub-card is-image">
+                <button type="button" className="files-hub-thumb" onClick={() => setViewing(item)} aria-label="Full view">
                   {item.url ? <img src={item.url} alt="" /> : <span>WebP</span>}
                 </button>
-                <div className="files-hub-meta">
-                  <strong title={item.name}>{item.name}</strong>
-                  <small>WebP · {fmtSize(item.bytes)} · {item.createdAt ? formatDisplayDateTime(item.createdAt) : '—'}</small>
-                  <div className="files-hub-actions">
-                    <button type="button" className="button secondary small" onClick={() => download(item)}>Download</button>
-                    <button type="button" className="button secondary small" onClick={() => removeFile(item)}>Delete</button>
-                  </div>
+                <div className="files-hub-actions">
+                  <button type="button" className="button secondary small" onClick={() => download(item)}>Download</button>
+                  <button type="button" className="button secondary small" onClick={() => removeFile(item)}>Delete</button>
+                  <button type="button" className="button secondary small" onClick={() => setViewing(item)}>Full view</button>
                 </div>
               </article>
             ))}
           </div>
         )}
       </section>
+
+      {viewing?.url ? (
+        <div className="files-hub-lightbox" role="dialog" aria-modal="true" aria-label="Full view" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewing(null) }}>
+          <button type="button" className="icon-button" aria-label="Close" onClick={() => setViewing(null)}>✕</button>
+          <img src={viewing.url} alt="" />
+        </div>
+      ) : null}
     </div>
   )
 }
