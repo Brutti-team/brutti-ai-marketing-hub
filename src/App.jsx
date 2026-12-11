@@ -65,6 +65,7 @@ import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
 import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
+import FilesHub from './FilesHub'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
@@ -112,6 +113,7 @@ const navigation = [
   { id: 'marketing-tools', label: 'Marketing Tools', icon: 'megaphone' },
   { id: 'brand', label: 'Brand Library', icon: 'brand' },
   { id: 'products', label: 'Product Library', icon: 'box' },
+  { id: 'files', label: 'Files', icon: 'image' },
   { id: 'analytics', label: 'Analytics', icon: 'chart' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
@@ -380,6 +382,7 @@ const mobileNavigation = [
   { id: 'studio', label: 'Content', icon: 'notepad' },
   { id: 'planner', label: 'Calendar Planner', icon: 'calendar' },
   { id: 'products', label: 'Product Library', icon: 'box' },
+  { id: 'files', label: 'Files', icon: 'image' },
   { id: 'marketing-tools', label: 'Marketing Tools', icon: 'megaphone' },
 ]
 
@@ -2578,6 +2581,7 @@ function App() {
     'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} openCampaignId={openCampaignId} onOpenCampaignHandled={() => setOpenCampaignId(null)} />,
     brand: <BrandLibrary />,
     products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
+    files: <FilesHub toast={toast} />,
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
     'ai-tools': <AITools onUsePrompt={usePrompt} />,
     analytics: <Analytics content={content} plans={plans} productData={allProductData} integrations={integrations} workspaceActive={workspaceActive} onUseIdea={usePerformanceIdea} toast={toast} />,

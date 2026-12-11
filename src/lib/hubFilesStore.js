@@ -1,0 +1,168 @@
+// Device-only Files page store. Images are WebP blobs in IndexedDB.
+// Folders are records in the same store (kind: 'folder') with a parentId.
+
+const DB_NAME = 'brutti-hub-files-v1'
+const DB_VERSION = 1
+const STORE_NAME = 'files'
+export const ROOT_FOLDER_ID = ''
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB is not available in this browser.'))
+      return
+    }
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: 'id' })
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error || new Error('Could not open file storage.'))
+  })
+}
+
+function allRecords(db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly')
+    const request = tx.objectStore(STORE_NAME).getAll()
+    request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : [])
+    request.onerror = () => reject(request.error || new Error('Could not read files.'))
+  })
+}
+
+function putRecord(db, record) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite')
+    tx.objectStore(STORE_NAME).put(record)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error || new Error('Could not save file.'))
+  })
+}
+
+function deleteRecord(db, id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite')
+    tx.objectStore(STORE_NAME).delete(id)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error || new Error('Could not delete file.'))
+  })
+}
+
+export function normalizeParentId(value) {
+  return String(value || '').trim()
+}
+
+export function sanitizeFolderName(name) {
+  return String(name || '').replace(/\s+/g, ' ').trim()
+}
+
+export function isHubFolder(row) {
+  return String(row?.kind || '') === 'folder'
+}
+
+export function newHubFileId() {
+  return `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function newHubFolderId() {
+  return `folder-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export async function listHubEntries(parentId = ROOT_FOLDER_ID) {
+  const parent = normalizeParentId(parentId)
+  const db = await openDb()
+  const rows = await allRecords(db)
+  const folders = rows
+    .filter((row) => isHubFolder(row) && normalizeParentId(row.parentId) === parent)
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }))
+  const files = rows
+    .filter((row) => !isHubFolder(row) && row?.id && row?.blob && normalizeParentId(row.parentId) === parent)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+  return { folders, files }
+}
+
+export async function listHubFiles() {
+  const { files } = await listHubEntries(ROOT_FOLDER_ID)
+  return files
+}
+
+export async function getHubFolderPath(folderId) {
+  const id = normalizeParentId(folderId)
+  if (!id) return []
+  const db = await openDb()
+  const rows = await allRecords(db)
+  const byId = new Map(rows.filter(isHubFolder).map((row) => [row.id, row]))
+  const path = []
+  const seen = new Set()
+  let current = byId.get(id)
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id)
+    path.unshift({ id: current.id, name: current.name })
+    current = byId.get(normalizeParentId(current.parentId))
+  }
+  return path
+}
+
+export async function saveHubFile({ id, blob, name, mimeType, parentId = ROOT_FOLDER_ID }) {
+  if (!blob) throw new Error('No image to save.')
+  const record = {
+    id: id || newHubFileId(),
+    kind: 'file',
+    blob,
+    name: name || 'image.webp',
+    mimeType: mimeType || blob.type || 'image/webp',
+    bytes: blob.size || 0,
+    parentId: normalizeParentId(parentId),
+    createdAt: new Date().toISOString(),
+  }
+  const db = await openDb()
+  await putRecord(db, record)
+  return { id: record.id, name: record.name, mimeType: record.mimeType, bytes: record.bytes, createdAt: record.createdAt, parentId: record.parentId }
+}
+
+export async function createHubFolder({ name, parentId = ROOT_FOLDER_ID }) {
+  const folderName = sanitizeFolderName(name)
+  if (!folderName) throw new Error('Folder name is required.')
+  const parent = normalizeParentId(parentId)
+  const { folders } = await listHubEntries(parent)
+  if (folders.some((folder) => String(folder.name || '').toLowerCase() === folderName.toLowerCase())) {
+    throw new Error('A folder with this name already exists.')
+  }
+  const record = {
+    id: newHubFolderId(),
+    kind: 'folder',
+    name: folderName,
+    parentId: parent,
+    createdAt: new Date().toISOString(),
+  }
+  const db = await openDb()
+  await putRecord(db, record)
+  return record
+}
+
+export async function deleteHubFile(id) {
+  if (!id) return
+  const db = await openDb()
+  await deleteRecord(db, id)
+}
+
+export async function deleteHubFolder(id) {
+  const folderId = normalizeParentId(id)
+  if (!folderId) return
+  const db = await openDb()
+  const rows = await allRecords(db)
+  const remove = new Set([folderId])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const row of rows) {
+      if (!row?.id || remove.has(row.id)) continue
+      if (remove.has(normalizeParentId(row.parentId))) {
+        remove.add(row.id)
+        grew = true
+      }
+    }
+  }
+  for (const key of remove) await deleteRecord(db, key)
+}

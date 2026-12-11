@@ -57,6 +57,58 @@ export async function prepareProductImage(file) {
   return { dataUrl, name: `${baseName}.jpg` }
 }
 
+export function webpFileName(name) {
+  const base = String(name || 'image').replace(/\.[^.]+$/i, '').trim() || 'image'
+  return `${base}.webp`
+}
+
+function loadImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(image)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('This image could not be read.'))
+    }
+    image.src = url
+  })
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob)
+      else reject(new Error('This image could not be saved as WebP.'))
+    }, type, quality)
+  })
+}
+
+export async function shrinkImageToWebp(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
+  if (!file || !(file.type || '').startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
+  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+  const image = await loadImageFromFile(file)
+  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth || 1, image.naturalHeight || 1))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale))
+  canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale))
+  const context = canvas.getContext('2d')
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  let lastBlob = null
+  for (const quality of [0.82, 0.7, 0.55]) {
+    const blob = await canvasToBlob(canvas, 'image/webp', quality)
+    lastBlob = blob
+    if (blob.type === 'image/webp' && blob.size <= STORED_IMAGE_MAX_BYTES) {
+      return { blob, name: webpFileName(file.name), mimeType: 'image/webp' }
+    }
+  }
+  if (lastBlob?.type === 'image/webp') return { blob: lastBlob, name: webpFileName(file.name), mimeType: 'image/webp' }
+  throw new Error('This browser cannot save WebP. Try Chrome or Safari.')
+}
+
 export async function prepareExtraImage(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
   if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
   if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')

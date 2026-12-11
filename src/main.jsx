@@ -73,6 +73,7 @@ function activePageLabel() {
   const labels = {
     dashboard: 'Dashboard', studio: 'Content Studio', planner: 'Calendar Planner',
     'marketing-tools': 'Marketing Tools', brand: 'Brand Library', products: 'Product Library',
+    files: 'Files',
     analytics: 'Analytics', settings: 'Settings',
   }
   return labels[id] || document.querySelector('#root .nav-link.active span')?.textContent?.trim() || 'Dashboard'
