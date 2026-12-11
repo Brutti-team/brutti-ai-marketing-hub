@@ -16,6 +16,12 @@ import NotesChecklistField from './NotesChecklistField.jsx'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
 
 const PLATFORM_FIELDS = [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']]
+const PLATFORM_LOGOS = {
+  tiktok: 'icons/tiktok-logo.png',
+  instagram: 'icons/instagram-logo.png',
+  facebook: 'icons/facebook-logo.png',
+  youtube: 'icons/youtube-logo.png',
+}
 
 function notesPhotoKey(kol) {
   return `notes:${String(kol?.name || '').trim().toLowerCase()}`
@@ -53,7 +59,10 @@ function KolProfileField({ field, label, value, onChange }) {
   return (
     <div className="kol-profile-block">
       <span className="kol-add-label">
-        <label htmlFor={id}>{label}</label>
+        <label htmlFor={id} className="kol-platform-name" data-brutti-platform-decorated="true">
+          <img className="brutti-platform-icon kol-platform-logo" src={`${import.meta.env.BASE_URL}${PLATFORM_LOGOS[field]}`} alt="" />
+          {label}
+        </label>
       </span>
       <span className="kol-profile-row">
         {editingUrl ? (
