@@ -127,8 +127,7 @@
   color: inherit;
   font: inherit;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 .mmd-sort-chips { display: none; }
 .mmd-post-main { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
