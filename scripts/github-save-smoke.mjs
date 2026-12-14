@@ -63,6 +63,7 @@ assert.match(settingsUi, /verified \? 'Saved' : 'Save & Sync to GitHub'/)
 assert.match(settingsUi, /useState\(\(\) => isGithubAutosaveActive\(\)\)/)
 assert.match(settingsUi, /isGithubAutosaveActive\(\)/)
 assert.match(settingsUi, /setVerified\(true\)/)
+assert.match(settingsUi, /result\.parkedWaiting/)
 console.log('PASS: GitHub save connection, failures, privacy and queue retry.')
 
 // Replay a pre-existing browser job through the real Worker with a GitHub
@@ -653,8 +654,8 @@ assert.ok(busyTries >= 3)
 assert.equal(githubSaveQueueLength(), 0)
 console.log('PASS: Retry sync recovers from a transient 503 by itself.')
 
-// Photo bytes that 409 stay queued, but a follow-up sync inside the retry
-// window must not toast again or flip the button to Retry sync.
+// Photo bytes that 409 stay queued. Background flushes must not toast, and
+// must not rebase parked jobs again until an explicit retry.
 await updateGithubQueue(() => [])
 globalThis.__bruttiParkedRetryMs = 60_000
 stubFetch({
@@ -678,7 +679,7 @@ assert.ok(githubSaveQueueLength() >= 1)
 assert.equal(getGithubSyncStatus().phase, 'waiting')
 const parkedToasts = []
 notifyGithubSaveResult((message) => parkedToasts.push(message), firstPark)
-assert.match(parkedToasts[0] || '', /still queued/)
+assert.deepEqual(parkedToasts, [])
 const secondPark = await flushGithubSaveQueue()
 assert.equal(secondPark.parkedWaiting, true)
 assert.equal(secondPark.parkedAttempted, false)
@@ -686,4 +687,11 @@ assert.notEqual(getGithubSyncStatus().phase, 'error')
 const quietToasts = []
 notifyGithubSaveResult((message) => quietToasts.push(message), secondPark)
 assert.deepEqual(quietToasts, [])
-console.log('PASS: parked photo saves wait quietly until the next retry window.')
+const retriedPark = await flushGithubSaveQueue({ retryParkedPhotos: true })
+assert.equal(retriedPark.parkedWaiting, true)
+assert.equal(retriedPark.parkedAttempted, true)
+assert.notEqual(getGithubSyncStatus().phase, 'error')
+const retryToasts = []
+notifyGithubSaveResult((message) => retryToasts.push(message), retriedPark)
+assert.deepEqual(retryToasts, [])
+console.log('PASS: parked photo saves wait quietly without a queued toast.')

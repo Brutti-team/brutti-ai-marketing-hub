@@ -248,8 +248,8 @@ async function postToWorker(path, body, { retries = 2 } = {}) {
 
 let flushing = null
 
-export function flushGithubSaveQueue() {
-  if (flushing) return flushing.then((result) => result.ok && pendingCount > 0 ? flushGithubSaveQueue() : result)
+export function flushGithubSaveQueue({ retryParkedPhotos = false } = {}) {
+  if (flushing) return flushing.then((result) => result.ok && pendingCount > 0 ? flushGithubSaveQueue({ retryParkedPhotos }) : result)
   flushing = (async () => {
     try {
       const queue = await readQueue()
@@ -262,9 +262,12 @@ export function flushGithubSaveQueue() {
       // restored and retried once. If nothing is restorable, drain returns empty.
       publishSync('syncing')
       // The Web Locks API prevents two open Hub tabs from draining the same jobs.
+      // Background flushes leave parked photo jobs waiting. Only an explicit
+      // sendAllEditsToGithub pass rebases them onto the latest gallery.
+      const drain = () => drainGithubSaveQueue({ retryParkedPhotos })
       const result = typeof navigator !== 'undefined' && navigator.locks
-        ? await navigator.locks.request('brutti-github-save-drain', drainGithubSaveQueue)
-        : await drainGithubSaveQueue()
+        ? await navigator.locks.request('brutti-github-save-drain', drain)
+        : await drain()
       if (result.ok && result.flushed && !result.needsReview) publishSync('saved', '', Date.now())
       else if (result.ok && result.needsReview) publishSync(result.flushed || syncState.lastSaved ? 'saved' : 'idle', '', result.flushed ? Date.now() : syncState.lastSaved)
       else if (result.parkedWaiting) publishSync('waiting', result.error?.message || '', syncState.lastSaved)
@@ -358,7 +361,11 @@ async function resolveParkedGalleryJobs(queue, { retryParkedPhotos = false } = {
   const rebaseIds = new Set()
   for (const job of leftover) {
     const row = catalog ? findCatalogRow(catalog, job) : null
-    if (shouldRebaseGalleryJob(job, row, { catalogAvailable: Boolean(catalog), retryAfterMs: retryParkedPhotos ? PARKED_RETRY_MS : 0 })) rebaseIds.add(job.queueId)
+    if (shouldRebaseGalleryJob(job, row, {
+      catalogAvailable: Boolean(catalog),
+      maxRebases: retryParkedPhotos ? 99 : 1,
+      retryAfterMs: retryParkedPhotos ? PARKED_RETRY_MS : 0,
+    })) rebaseIds.add(job.queueId)
     else if (!jobHasPhotoPayload(job)) archiveIds.add(job.queueId)
   }
   next = await dropQueueJobs(next, archiveIds, 'auto-archived-gallery-conflict')
@@ -441,14 +448,14 @@ async function resolveFreshGalleryConflict(job) {
   return 'review'
 }
 
-async function drainGithubSaveQueue() {
+async function drainGithubSaveQueue({ retryParkedPhotos = false } = {}) {
   resetCatalogForConflict()
   try {
-    return await drainGithubSaveQueuePass()
+    return await drainGithubSaveQueuePass({ retryParkedPhotos })
   } finally { resetCatalogForConflict() }
 }
 
-async function drainGithubSaveQueuePass() {
+async function drainGithubSaveQueuePass({ retryParkedPhotos = false } = {}) {
   let flushed = 0
   const attempted = new Set()
   const failures = []
@@ -473,7 +480,7 @@ async function drainGithubSaveQueuePass() {
     if (!afterDeletes.length) return { ok: true, remaining: 0, flushed: 0, empty: !deleteWins.length, restored, archivedParked: deleteWins.length }
     const initialParked = afterDeletes.filter((job) => job.galleryConflict).length
     // Start of every sync: a parked photo edit that is still unsaved gets another rebase, so it never dead-ends.
-    let queue = await resolveParkedGalleryJobs(afterDeletes, { retryParkedPhotos: true })
+    let queue = await resolveParkedGalleryJobs(afterDeletes, { retryParkedPhotos })
     while (queue.length) {
       const job = queue.find(item => !attempted.has(item.queueId) && !item.galleryConflict)
       if (!job) break
@@ -621,7 +628,7 @@ export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = 
     const queued = await queueGithubProductDelete({ id }, { flush: false })
     if (!queued.queued) recoveryFailures.push(queued.error)
   }
-  const result = await flushGithubSaveQueue()
+  const result = await flushGithubSaveQueue({ retryParkedPhotos: true })
   if (recoveryFailures.length) {
     const error = recoveryFailures[0] || new Error('Some edits could not be queued. Recover them in Settings.')
     return { ...result, ok: false, error }
@@ -649,7 +656,6 @@ export function notifyGithubSaveResult(toast, result, { waitingText, savedText, 
   }
   if (result?.parkedWaiting) {
     if (result.flushed) toast(savedText || 'Saved to GitHub')
-    else if (result.parkedAttempted) toast(failText || waitingText || result.error?.message || 'Saved on this device, waiting for GitHub')
     return result
   }
   if (result?.ok) toast(savedText || (result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.'))

@@ -31,7 +31,7 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       try {
         const payload = collectEditsRef.current ? await collectEditsRef.current() : { products: [], deletedIds: [] }
         const result = await sendAllEditsToGithub(payload)
-        if (!cancelled && result.ok) setVerified(true)
+        if (!cancelled && (result.ok || result.parkedWaiting)) setVerified(true)
       } catch {
         // Stay on Save until the workspace key is confirmed.
       }
@@ -69,6 +69,11 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       }
       const payload = onCollectLocalEdits ? await onCollectLocalEdits() : { products: [], deletedIds: [] }
       const result = await sendAllEditsToGithub(payload)
+      if (result.parkedWaiting) {
+        setVerified(true)
+        if (result.flushed) report('Saved to GitHub')
+        return
+      }
       if (!result.ok) throw result.error || new Error('Saved on this device, waiting for GitHub')
       setVerified(true)
       if (result.flushed) report('Saved to GitHub')
