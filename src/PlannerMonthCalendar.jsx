@@ -79,7 +79,7 @@ const dayLabel = (key) => formatDisplayWeekdayDate(key)
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const YEAR_FLOOR = 2024
 const YEAR_CEILING = 2030
-const YEAR_WINDOW = 5
+const YEAR_WINDOW = 7
 
 export function PlannerMonthYearPicker({ monthAnchor, onChange, planYears = [] }) {
   const selected = startOfMonth(monthAnchor)

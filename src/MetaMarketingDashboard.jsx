@@ -699,7 +699,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
               <PlannerMonthYearPicker
                 monthAnchor={dateFromMonthKey(topMonthKey)}
                 onChange={(date) => setMonthKey(monthKeyFromDate(date))}
-                planYears={yearsWithData.map((year) => Number(year)).filter((year) => Number.isInteger(year))}
+                planYears={[]}
               />
             </div>
           </div>
