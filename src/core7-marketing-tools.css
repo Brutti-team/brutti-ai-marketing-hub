@@ -904,7 +904,7 @@ form.kol-add-modal {
 }
 .kol-add-modal .kol-platform-fields {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   align-items: start;
 }
@@ -996,6 +996,17 @@ form.kol-add-modal {
   flex: 0 0 40px;
 }
 .kol-notes-image { width: 100%; }
+.kol-add-modal .kol-notes-image .photo-strip-item,
+.kol-add-modal .kol-notes-image .photo-strip-add {
+  width: 96px;
+  height: 96px;
+}
+.kol-add-modal .kol-notes-image .photo-strip-add {
+  font-size: 0.74rem;
+}
+.kol-add-modal .kol-notes-image .photo-strip-add span {
+  font-size: 1.35rem;
+}
 .kol-add-modal input,
 .kol-add-modal select { min-height: 34px; }
 .kol-add-modal textarea { min-height: 52px; }
@@ -1039,4 +1050,5 @@ form.kol-add-modal {
     padding: 14px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   }
   .kol-add-modal .two-fields { grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+  .kol-add-modal .kol-platform-fields { grid-template-columns: 1fr 1fr; }
 }

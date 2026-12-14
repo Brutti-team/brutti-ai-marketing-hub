@@ -264,7 +264,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
             <div className="modal-head"><div><h2>{editing ? "Edit KOL" : "Add KOL"}</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={closeDraft}>✕</button></div>
             <div className="kol-add-body">
               <KolField label="KOL name"><input required value={draft.name} onChange={update('name')} placeholder="e.g. Name or @handle"/></KolField>
-              <div className="two-fields"><KolField label="Handle"><input value={draft.handle} onChange={update('handle')} placeholder="e.g. @name"/></KolField><KolField label="Niche"><input value={draft.niche} onChange={update('niche')}/></KolField></div>
+              <KolField label="Handle"><input value={draft.handle} onChange={update('handle')} placeholder="e.g. @name"/></KolField>
               <div className="two-fields"><KolField label="Rate"><input value={draft.rate} onChange={update('rate')} placeholder="e.g. RM1,500 / Barter: 1 Sukod Desk"/></KolField><KolField label="Phone no."><input type="tel" value={draft.businessContact} onChange={update('businessContact')} inputMode="tel" autoComplete="tel"/></KolField></div>
               <div className="kol-platform-fields">{PLATFORM_FIELDS.map(([field, label]) => <KolProfileField key={field} field={field} label={label} value={draft[field]} onChange={update(field)} />)}</div>
               <NotesChecklistField
