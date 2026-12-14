@@ -6,11 +6,11 @@ import { isChecklistNotes, parseChecklist } from './notesChecklist.js'
 export const KOL_SENDER_STORAGE_KEY = 'brutti-kol-approach-sender-v1'
 
 export const KOL_APPROACH_FIELDS = [
-  { key: 'sender', label: 'Nama kamu', placeholder: '[Nama kamu]' },
-  { key: 'collab', label: 'Jenis collab', placeholder: '[jenis collab]' },
-  { key: 'date', label: 'Tarikh', placeholder: '[Tarikh]' },
-  { key: 'time', label: 'Jam', placeholder: '[Jam]' },
-  { key: 'place', label: 'Tempat', placeholder: '[Tempat]' },
+  { key: 'sender', label: 'Your name', placeholder: '[Nama kamu]' },
+  { key: 'collab', label: 'Collab type', placeholder: '[jenis collab]' },
+  { key: 'date', label: 'Date', placeholder: '[Tarikh]' },
+  { key: 'time', label: 'Time', placeholder: '[Jam]' },
+  { key: 'place', label: 'Place', placeholder: '[Tempat]' },
 ]
 
 const COLLAB_LONG = '[jenis collab: review produk / video proses buat perabot / lawatan bengkel / Event]'

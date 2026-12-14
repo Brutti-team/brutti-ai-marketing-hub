@@ -4,6 +4,7 @@ const mem = new Map()
 globalThis.window = { localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } }
 
 const t = await import('../src/lib/kolApproachTemplate.js')
+assert.deepEqual(t.KOL_APPROACH_FIELDS.map((field) => field.label), ['Your name', 'Collab type', 'Date', 'Time', 'Place'], 'Template field labels must be English so hub BM/EN settings can translate them.')
 
 // Michelle's template, untouched placeholders
 const blank = t.buildKolApproachMessage({ name: 'Anthea Peter' })

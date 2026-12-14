@@ -17,7 +17,7 @@ function fallbackCopy(text) {
   return ok
 }
 
-/** BD-82: approach message for one KOL. Copy only; nothing is sent. */
+/** BD-82: approach message for one KOL. Copy only; nothing is sent. Hub language translates the field labels. */
 export function KolApproachTemplateModal({ kol, toast, onClose }) {
   const [fields, setFields] = useState(() => {
     const list = loadMarketingCampaigns()
