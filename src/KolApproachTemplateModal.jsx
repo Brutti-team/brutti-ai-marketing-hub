@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
-import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
+import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 function fallbackCopy(text) {
   const area = document.createElement('textarea')
@@ -19,7 +19,12 @@ function fallbackCopy(text) {
 
 /** BD-82: approach message for one KOL. Copy only; nothing is sent. */
 export function KolApproachTemplateModal({ kol, toast, onClose }) {
-  const [fields, setFields] = useState(() => ({ sender: loadKolSenderName(), collab: '', date: '', time: '', place: '' }))
+  const [fields, setFields] = useState(() => {
+    const list = loadMarketingCampaigns()
+    const pick = initialKolCampaignPick(kol, list)
+    const fill = campaignTemplateFill(list.find((c) => c && c.id === pick))
+    return { sender: loadKolSenderName(), collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }
+  })
   // BD-82c: activities come from the linked KOL campaign's Notes (this device's Marketing Tools list,
   // refreshed from the shared GitHub marketing-tools.json when reachable).
   const [campaigns, setCampaigns] = useState(() => loadMarketingCampaigns())
@@ -42,20 +47,30 @@ export function KolApproachTemplateModal({ kol, toast, onClose }) {
   // BD-82d: Michelle picks the campaign herself. Remembered per KOL; otherwise the linked campaign; else default.
   const [campaignPick, setCampaignPick] = useState(() => initialKolCampaignPick(kol, loadMarketingCampaigns()))
   const [pickTouched, setPickTouched] = useState(false)
+  const fieldsDirty = useRef(false)
   const campaignOptions = useMemo(() => templateCampaignOptions(campaigns), [campaigns])
+  const fillFromCampaign = (campaignId, list = campaigns) => {
+    const chosen = (Array.isArray(list) ? list : []).find((c) => c && c.id === campaignId)
+    const fill = campaignTemplateFill(chosen)
+    setFields((current) => ({ ...current, collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }))
+  }
   useEffect(() => {
-    if (pickTouched) return
-    setCampaignPick(initialKolCampaignPick(kol, campaigns))
+    if (pickTouched || fieldsDirty.current) return
+    const next = initialKolCampaignPick(kol, campaigns)
+    setCampaignPick(next)
+    fillFromCampaign(next, campaigns)
   }, [campaigns, kol, pickTouched])
   const chooseCampaign = (event) => {
     const value = event.target.value
     setPickTouched(true)
     setCampaignPick(value)
     saveKolCampaignPick(kol, value)
+    fillFromCampaign(value)
   }
   const message = useMemo(() => buildKolApproachMessage(kol, fields, campaigns, campaignPick), [kol, fields, campaigns, campaignPick])
   const update = (key) => (event) => {
     const value = event.target.value
+    if (key !== 'sender') fieldsDirty.current = true
     setFields((current) => ({ ...current, [key]: value }))
     if (key === 'sender') saveKolSenderName(value)
   }

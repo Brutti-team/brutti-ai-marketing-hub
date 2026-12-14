@@ -132,6 +132,22 @@ export function saveKolCampaignPick(kol, campaignId) {
   } catch { /* storage unavailable */ }
 }
 
+function formatDateKey(value) {
+  const match = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : ''
+}
+
+/** Template fill-ins stored on the campaign (jenis collab, tarikh, jam, tempat). */
+export function campaignTemplateFill(campaign = {}) {
+  if (!campaign) return { collab: '', date: '', time: '', place: '' }
+  return {
+    collab: clean(campaign.collab),
+    date: clean(campaign.eventDate) || formatDateKey(campaign.startDate),
+    time: clean(campaign.eventTime),
+    place: clean(campaign.place),
+  }
+}
+
 /**
  * Initial selection: remembered pick if that campaign is still listed; else the linked KOL campaign
  * (by name or social link, newest first); else "Tiada / default".
@@ -176,9 +192,13 @@ function stripSensitive(message, kol) {
  */
 export function buildKolApproachMessage(kol = {}, fields = {}, campaigns = [], selectedCampaignId) {
   const name = clean(kol.name) || '[Nama KOL]'
-  const pick = (key, placeholder) => clean(fields[key]) || placeholder
+  const chosen = selectedCampaignId
+    ? (Array.isArray(campaigns) ? campaigns : []).find((c) => c && c.id === selectedCampaignId)
+    : null
+  const fromCampaign = campaignTemplateFill(chosen)
+  const pick = (key, placeholder) => clean(fields[key]) || fromCampaign[key] || placeholder
   const sender = pick('sender', '[Nama kamu]')
-  const collabTyped = clean(fields.collab)
+  const collabTyped = clean(fields.collab) || fromCampaign.collab
   const collabLong = collabTyped || COLLAB_LONG
   const collabShort = collabTyped || '[jenis collab]'
   const date = pick('date', '[Tarikh]')
