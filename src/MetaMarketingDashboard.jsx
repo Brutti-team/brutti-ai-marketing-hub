@@ -414,7 +414,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
   const [monthKey, setMonthKey] = useState('')
   const [yearKey, setYearKey] = useState('')
   const [platform, setPlatform] = useState('all')
-  const [sortKey, setSortKey] = useState('interactions')
+  const [sortKey, setSortKey] = useState('views')
   const [openBreaks, setOpenBreaks] = useState({})
   const [exportState, setExportState] = useState('idle')
   const wasEmpty = useRef(true)
@@ -549,7 +549,11 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
   const topMonth = monthRange(topMonthKey)
   const topMonthPosts = (platform === 'all' ? allPosts : allPosts.filter((p) => p.platform === platform))
     .filter((p) => p.time >= topMonth.from && p.time < topMonth.to)
-  const topPosts = [...topMonthPosts].sort((a, b) => (b[sortKey] ?? -1) - (a[sortKey] ?? -1)).slice(0, 8)
+  const topPosts = [...topMonthPosts].sort((a, b) => {
+    const left = Number(b?.[sortKey])
+    const right = Number(a?.[sortKey])
+    return (Number.isFinite(left) ? left : -1) - (Number.isFinite(right) ? right : -1)
+  }).slice(0, 8)
   // Export slide (BD-89): builds the 5-slide PowerPoint (.pptx) from what the dashboard shows right now.
   // The PowerPoint library is only loaded here, on click.
   const exportSlides = async () => {

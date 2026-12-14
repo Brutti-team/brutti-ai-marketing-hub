@@ -8,6 +8,8 @@ const settings = readFileSync(new URL('../src/GithubSaveSettings.jsx', import.me
 assert.match(dash, /PlannerMonthYearPicker/)
 assert.match(dash, /TOP_SORT_METRICS/)
 assert.match(dash, /setSortKey\(metric\.key\)/)
+assert.match(dash, /useState\('views'\)/)
+assert.match(dash, /Number\(b\?\.\[sortKey\]\)/)
 const picker = readFileSync(new URL('../src/PlannerMonthCalendar.jsx', import.meta.url), 'utf8')
 assert.match(picker, /YEAR_WINDOW = 7/)
 assert.match(picker, /visibleYears/)
