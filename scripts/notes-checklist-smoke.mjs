@@ -64,6 +64,8 @@ assert.ok(read('KolSabahDirectory.jsx').includes('icons/youtube-logo.png'), 'You
 assert.ok(/\.kol-platform-name \{[\s\S]*?flex-direction: row;/.test(read('core7-marketing-tools.css')), 'Platform logo must sit to the left of the name, not above it.')
 assert.ok(/\.kol-add-modal \.kol-platform-fields \{[\s\S]*?grid-template-columns: 1fr 1fr;/.test(read('core7-marketing-tools.css')), 'TikTok sits with Instagram, Facebook with YouTube.')
 assert.ok(/\.kol-add-modal \.kol-notes-image \.photo-strip-add \{[\s\S]*?width: 96px;/.test(read('core7-marketing-tools.css')), 'KOL Picture add tile is a bit bigger than the shared 72px strip.')
+assert.ok(/\.kol-modal \.kol-details dt \{[\s\S]*?text-align: center/.test(read('core7-marketing-tools.css')), 'KOL details labels (PLATFORM, PHONE NO., RATE) must be centred.')
+assert.ok(/\.kol-modal \.kol-details dd \{[\s\S]*?text-align: center/.test(read('core7-marketing-tools.css')), 'KOL details values must be centred.')
 assert.ok(read('KolSabahDirectory.jsx').includes('<ProductPhotoStrip'), 'KOL Picture tab must use the shared photo strip.')
 assert.ok(!read('NotesChecklistField.jsx').includes("label = 'Notes'"), 'Notes label beside the Notes chip would look duplicated.')
 assert.ok(read('App.jsx').includes("label: 'Picture'"), 'Campaign KOL Picture tab is missing.')
