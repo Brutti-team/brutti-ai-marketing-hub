@@ -122,4 +122,14 @@ assert.equal(patrick.rate, 'RM1,500')
 response = await post({ kol: { name: 'X' } }, 'wrong-key')
 assert.equal(response.status, 401)
 
+const picker = s.visibleDirectoryKols([
+  { name: 'Zed KOL', businessContact: '014-955 1880', tiktok: 'https://tiktok.com/@z' },
+  { name: 'Ann KOL' },
+])
+assert.ok(picker.some((kol) => kol.name === 'Ann KOL'))
+assert.ok(picker.every((kol, index) => index === 0 || picker[index - 1].name.localeCompare(kol.name, undefined, { sensitivity: 'base' }) <= 0))
+assert.equal(s.campaignKolName({ phone: '014-955 1880' }, picker), 'Zed KOL')
+assert.equal(s.campaignKolName({ kolName: 'Ann KOL' }, picker), 'Ann KOL')
+assert.equal(s.campaignFieldsFromKol(picker.find((kol) => kol.name === 'Zed KOL')).phone, '014-955 1880')
+
 console.log('PASS: Worker /v1/kol writes kol.json, keeps KOL rate, and drops internal prices.')

@@ -27,6 +27,7 @@ import {
   suggestProductImageMatches,
   confirmProductImageMatch,
   setWorkspaceKey,
+  listGoogleKolSabah,
 } from './lib/googleWorkspace'
 import PlannerMonthCalendar, { PlannerMonthYearPicker } from './PlannerMonthCalendar'
 import HubDatePicker from './HubDatePicker.jsx'
@@ -41,7 +42,7 @@ import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
 import { schedulePlannerSync } from './lib/pushReminders.js'
 import { plannerSync, PLANNER_SYNC_EVENT } from './lib/plannerSync.js'
-import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
+import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubKols, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
@@ -72,6 +73,7 @@ import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from '
 import { OPEN_HUB_ITEM_EVENT, openHubItem } from './lib/hubReminders'
 import { NOT_FOUND_WAIT_MS, startNotificationDeepLink } from './lib/notificationDeepLink'
 import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
+import { campaignFieldsFromKol, campaignKolName, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
 // Hidden for now (Michelle, 24 Nov 2026) because the Meta dashboard replaces them.
@@ -1036,6 +1038,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
   const [draft, setDraft] = useState(null)
   const [view, setView] = useState('campaigns')
   const [addingKol, setAddingKol] = useState(false)
+  const [directoryKols, setDirectoryKols] = useState(() => visibleDirectoryKols())
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
   const imageLock = useRef(false)
@@ -1163,6 +1166,17 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     loadRemoteMarketingCampaigns().then((list) => { if (!cancelled) setCampaigns(list) }).catch((error) => toast?.(error.message || 'Could not load Marketing Tools from Google Sheet.')).finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
   }, [workspaceActive, toast])
+  useEffect(() => {
+    if (!workspaceActive && !USE_GITHUB_DATA) return undefined
+    let cancelled = false
+    ;(workspaceActive ? listGoogleKolSabah() : loadGitHubKols())
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || !rows.length) return
+        setDirectoryKols(visibleDirectoryKols(rows))
+      })
+      .catch(() => { /* keep bundled KOL directory */ })
+    return () => { cancelled = true }
+  }, [workspaceActive])
   const visible = filterMarketingCampaigns(campaigns, filter).filter((item) => item.status !== 'Hidden')
   const update = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }))
   const run = async (task, message) => {
@@ -1193,6 +1207,12 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     run(() => deleteRemoteMarketingCampaign(campaigns, id), 'Campaign deleted from Google Sheet.')
   }
   const moveToSheet = () => run(async () => { const list = await moveLocalCampaignsToSheet(); setLocalCount(0); return list }, 'Local campaigns moved to Google Sheet.')
+  const pickedKolName = draft ? campaignKolName(draft, directoryKols) : ''
+  const pickCampaignKol = (event) => {
+    const name = event.target.value
+    const kol = directoryKols.find((item) => item.name === name)
+    setDraft((current) => ({ ...current, ...(kol ? campaignFieldsFromKol(kol) : { kolName: '', phone: current.phone }) }))
+  }
   return (
     <div className="page marketing-tools-page">
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
@@ -1217,10 +1237,9 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
             {draft.tool === 'KOL' ? null : <label>Location / Platform<input value={draft.location} onChange={update('location')} placeholder="e.g. Jalan Tuaran / Instagram"/></label>}
             <div className="two-fields"><label>Start date<HubDatePicker value={draft.startDate} onChange={(next) => setDraft((current) => ({ ...current, startDate: next }))}/></label><label>End date<HubDatePicker min={draft.startDate || undefined} value={draft.endDate} onChange={(next) => setDraft((current) => ({ ...current, endDate: next }))}/></label></div>
             {draft.tool === 'KOL' ? (<>
-              <div className="two-fields"><label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label><label>Phone number (optional)<input type="tel" value={draft.phone || ''} onChange={update('phone')} placeholder="e.g. 012-345 6789"/></label></div>
-              <label>Jenis collab<input value={draft.collab || ''} onChange={update('collab')} placeholder="review produk / video proses buat perabot / lawatan bengkel / Event"/></label>
-              <div className="two-fields"><label>Tarikh<input value={draft.eventDate || ''} onChange={update('eventDate')} placeholder="cth. Sabtu 13 Dis"/></label><label>Jam<input value={draft.eventTime || ''} onChange={update('eventTime')} placeholder="cth. 9:00 pagi"/></label></div>
-              <label>Tempat<input value={draft.place || ''} onChange={update('place')} placeholder="cth. KKIP, Kota Kinabalu"/></label>
+              <div className="two-fields"><label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label><label>KOL details<select className="mt-kol-picker" size={6} value={pickedKolName} onChange={pickCampaignKol}><option value="">Choose a KOL</option>{directoryKols.map((kol) => <option key={kol.name} value={kol.name}>{kol.name}</option>)}{pickedKolName && !directoryKols.some((kol) => kol.name === pickedKolName) ? <option value={pickedKolName}>{pickedKolName}</option> : null}</select></label></div>
+              <label>Collab type<input value={draft.collab || ''} onChange={update('collab')} placeholder="product review / furniture process video / workshop visit / Event"/></label>
+              <div className="two-fields"><label>Place<input value={draft.place || ''} onChange={update('place')} placeholder="e.g. KKIP, Kota Kinabalu"/></label><label>Time<input value={draft.eventTime || ''} onChange={update('eventTime')} placeholder="e.g. 9:00 AM"/></label></div>
             </>) : (<>
               {SHOW_MT_STATUS_FIELD || SHOW_MT_COST_NUMBER ? <div className="two-fields">{SHOW_MT_COST_NUMBER ? <label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label> : null}{SHOW_MT_STATUS_FIELD ? <label>Status<select value={draft.status} onChange={update('status')}>{MARKETING_TOOL_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label> : null}</div> : null}
               <label>Kos (RM)<input type="text" value={draft.costNote || ''} onChange={update('costNote')} placeholder="e.g. 500 / Barter: 1 Sukod Desk"/></label>

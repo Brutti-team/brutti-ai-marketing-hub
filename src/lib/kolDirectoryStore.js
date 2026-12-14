@@ -2,7 +2,7 @@
 // New and edited rows are saved in this browser, then optionally written to
 // kol.json in brutti-hub-data through the GitHub Worker. The field list is
 // the existing KOL schema (see kolSabah.js); this module does not add fields.
-import { isHiddenKol, KOL_FIELDS, normalizeKol } from './kolSabah.js'
+import { displayPhone, isHiddenKol, KOL_FIELDS, normalizeKol, sampleKolSabah } from './kolSabah.js'
 
 export const KOL_DIRECTORY_STORAGE_KEY = 'brutti-kol-sabah-v1'
 
@@ -45,6 +45,34 @@ export function mergeKols(base, local) {
 
 export function kolNames(list) {
   return new Set((Array.isArray(list) ? list : []).map(nameKey).filter(Boolean))
+}
+
+export function visibleDirectoryKols(remote) {
+  const base = Array.isArray(remote) && remote.length ? remote.map(normalizeKol) : sampleKolSabah()
+  return mergeKols(base, loadLocalKols())
+    .filter((kol) => kol.name && !isHiddenKol(kol))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+}
+
+export function campaignKolName(campaign, kols) {
+  const saved = String(campaign?.kolName || '').trim()
+  if (saved) return saved
+  const phone = displayPhone(campaign?.phone)
+  if (!phone) return ''
+  const hit = (Array.isArray(kols) ? kols : []).find((kol) => displayPhone(kol.businessContact) === phone)
+  return hit ? hit.name : ''
+}
+
+export function campaignFieldsFromKol(kol) {
+  if (!kol?.name) return { kolName: '', phone: '' }
+  return {
+    kolName: kol.name,
+    phone: displayPhone(kol.businessContact),
+    tiktok: String(kol.tiktok || '').trim(),
+    instagram: String(kol.instagram || '').trim(),
+    facebook: String(kol.facebook || '').trim(),
+    youtube: String(kol.youtube || '').trim(),
+  }
 }
 
 export function saveLocalKol(record, existing = []) {

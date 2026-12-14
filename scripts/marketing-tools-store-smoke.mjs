@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 const mem = new Map()
 globalThis.window = { localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) } }
 const s = await import('../src/lib/marketingToolsStore.js')
@@ -122,5 +123,15 @@ const extraLocal = s.backfillLocalCampaignImages([
 assert.equal(extraLocal.length, 2, 'local-only campaigns are not deleted')
 assert.equal(extraLocal[1].notes, 'stay')
 assert.equal(extraLocal[1].imageUrl, '', 'unmatched local campaigns are left unchanged')
+
+list = s.saveMarketingCampaign(list, { name: 'Pick KOL', tool: 'KOL', kolName: ' Anthea Peter ', phone: '014-955 1880' })
+assert.equal(s.loadMarketingCampaigns().find((item) => item.name === 'Pick KOL').kolName, 'Anthea Peter')
+
+const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+assert.ok(app.includes('KOL details'), 'Phone field must become a KOL details picker.')
+assert.ok(app.includes('className="mt-kol-picker"'), 'KOL picker must be a scrollable select of directory names.')
+assert.ok(app.includes('<label>Place'), 'Tarikh must become Place / Tempat.')
+assert.ok(!app.includes('<label>Tarikh'), 'The old Tarikh field must go.')
+assert.ok(!app.includes('Phone number (optional)'), 'Typed phone field is replaced by the KOL picker.')
 
 console.log('marketing tools store smoke: ok')
