@@ -14,6 +14,9 @@
   --ui-alert: #a85f18;
   --ui-alert-soft: #fff2df;
   --ui-alert-line: #e7bd85;
+  --ui-overdue: #c4453a;
+  --ui-overdue-soft: #fdecea;
+  --ui-overdue-line: #e3a39c;
   --ui-radius: 14px;
   --ui-shadow: 0 5px 18px rgba(18, 55, 42, 0.055);
 }
@@ -467,6 +470,14 @@ textarea {
   background: var(--ui-alert);
 }
 
+.brutti-notification-item.is-overdue {
+  background: var(--ui-overdue-soft);
+}
+
+.brutti-notification-item.is-overdue .brutti-notification-dot {
+  background: var(--ui-overdue);
+}
+
 .brutti-notification-item strong {
   display: block;
   font-size: 13px;
@@ -540,6 +551,9 @@ html[data-theme='dark'] {
   --ui-alert: #efb15f;
   --ui-alert-soft: #35291c;
   --ui-alert-line: #6e5230;
+  --ui-overdue: #e05b52;
+  --ui-overdue-soft: #3a1f1e;
+  --ui-overdue-line: #7a3a36;
 }
 
 html[data-theme='dark'] body,
@@ -633,6 +647,11 @@ html[data-theme='dark'] .brutti-notification-item {
 html[data-theme='dark'] .brutti-notification-count {
   border-color: var(--ui-surface);
   background: #c98331;
+}
+
+.brutti-notification-count.is-overdue,
+html[data-theme='dark'] .brutti-notification-count.is-overdue {
+  background: var(--ui-overdue);
 }
 
 /* Tablet */
@@ -835,8 +854,12 @@ html[data-theme='dark'] .brutti-notification-count {
   cursor: pointer;
 }
 
-.brutti-notification-item:not(.is-empty):hover {
+.brutti-notification-item:not(.is-empty):not(.is-overdue):hover {
   background: var(--ui-primary-soft);
+}
+
+.brutti-notification-item.is-overdue:not(.is-empty):hover {
+  background: var(--ui-overdue-soft);
 }
 
 .brutti-notification-copy {

@@ -58,7 +58,7 @@ function alertsMatch(current, next) {
 function NotificationItem({ alert, onSelect, onRead }) {
   return (
     <div
-      className={`brutti-notification-item ${alert.level === 'alert' ? 'is-alert' : ''}`}
+      className={`brutti-notification-item ${alert.level === 'overdue' ? 'is-overdue' : alert.level === 'alert' ? 'is-alert' : ''}`}
       role="button"
       tabIndex={0}
       onClick={() => onSelect(alert)}
@@ -214,7 +214,7 @@ export default function NotificationCenterEnhancer() {
             }}
           >
             <BellIcon />
-            {alerts.length && !prefs.dnd ? <span className="brutti-notification-count">{alerts.length}</span> : null}
+            {alerts.length && !prefs.dnd ? <span className={`brutti-notification-count${alerts.some((alert) => alert.level === 'overdue') ? ' is-overdue' : ''}`}>{alerts.length}</span> : null}
           </button>
           {open ? (
             <div className="brutti-notification-popover" role="dialog" aria-label="Marketing reminders" onClick={(event) => event.stopPropagation()}>

@@ -1,5 +1,6 @@
 // Calendar Planner phone push: due-time rules, Web Push crypto, Worker routes and cron.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { webcrypto } from 'node:crypto'
 import { buildPlannerSnapshot, dueReminders, reminderDueAt, reminderBody, snapshotPlan } from '../src/lib/reminderSchedule.js'
 import { parsePlanObjective, buildPlanObjective, normalizePlanItemType, withPlanItemType, DEFAULT_PLAN_ITEM_TYPE } from '../src/lib/plannerNote.js'
@@ -142,7 +143,7 @@ globalThis.window = { localStorage: { getItem: (k) => storage.get(k) ?? null, se
 const shown = []
 globalThis.Notification = class { static permission = 'granted'; constructor(title, options) { shown.push({ title, ...options }) } }
 globalThis.window.Notification = globalThis.Notification
-const { fireDueSystemNotifications } = await import('../src/lib/calendarReminders.js')
+const { fireDueSystemNotifications, calendarAlerts } = await import('../src/lib/calendarReminders.js')
 const prefs = { enabled: true, calendar: true, dnd: false, systemOptOut: false }
 storage.set('brutti-plans-v2', JSON.stringify([{ id: 1, title: 'Task A', date: '2026-12-05', objective: '' }, { id: 2, title: 'Task B', date: '2026-12-05', objective: '@14:30 note' }]))
 const localWall = (iso) => { const d = new Date(iso); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) }
@@ -158,6 +159,22 @@ storage.set('brutti-push-active-v1', '1')
 fireDueSystemNotifications(prefs, new Date(2026, 11, 5, 14, 31))
 await new Promise((r) => setTimeout(r, 10))
 assert.equal(shown.length, 1, 'phone push on: no duplicate in-app pop-up')
+
+storage.set('brutti-plans-v2', JSON.stringify([
+  { id: 'photo', title: 'Photoshoot pieces', date: '2026-12-14', objective: '@08:30 #Reminder ', noteKind: 'Reminder' },
+]))
+const upcoming = calendarAlerts(new Date(2026, 11, 14, 8, 0))
+assert.equal(upcoming[0]?.title, 'Photoshoot pieces')
+assert.equal(upcoming[0]?.level, 'reminder')
+const overdue = calendarAlerts(new Date(2026, 11, 14, 8, 31))
+assert.equal(overdue[0]?.title, 'Reminder: Photoshoot pieces')
+assert.equal(overdue[0]?.level, 'overdue')
+const enhancer = readFileSync(new URL('../src/NotificationCenterEnhancer.jsx', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../src/responsive-clarity.css', import.meta.url), 'utf8')
+assert.match(enhancer, /level === 'overdue'/)
+assert.match(enhancer, /is-overdue/)
+assert.match(css, /\.brutti-notification-item\.is-overdue \.brutti-notification-dot/)
+assert.match(css, /--ui-overdue: #e05b52/)
 
 await import('./sw-notification-click-smoke.mjs')
 

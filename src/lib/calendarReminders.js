@@ -42,7 +42,7 @@ export function calendarAlerts(now = new Date()) {
     const timeLabel = time ? formatDisplayTimeFromHm(time) : ''
     const detail = [formatDisplayDateFromKey(plan.date), timeLabel].filter(Boolean).join(' · ')
     const base = { level: 'reminder', action: 'Calendar Planner', button: 'Open Calendar', detail, order: when.getTime(), target: { page: 'planner', kind: 'plan', id: plan.id } }
-    if (time && now >= when && now - when < 24 * 3600 * 1000) alerts.push({ ...base, id: `cal-${plan.id}-due`, title: `Reminder: ${plan.title}`, level: 'alert' })
+    if (time && now >= when && now - when < 24 * 3600 * 1000) alerts.push({ ...base, id: `cal-${plan.id}-due`, title: `Reminder: ${plan.title}`, level: 'overdue' })
     else if (plan.date === today && !(time && now >= when)) alerts.push({ ...base, id: `cal-${plan.id}-today`, title: plan.title })
     else if (plan.date === tomorrow) alerts.push({ ...base, id: `cal-${plan.id}-tomorrow`, title: plan.title })
   })
