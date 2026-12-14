@@ -652,3 +652,38 @@ assert.equal(retried.flushed, 1)
 assert.ok(busyTries >= 3)
 assert.equal(githubSaveQueueLength(), 0)
 console.log('PASS: Retry sync recovers from a transient 503 by itself.')
+
+// Photo bytes that 409 stay queued, but a follow-up sync inside the retry
+// window must not toast again or flip the button to Retry sync.
+await updateGithubQueue(() => [])
+globalThis.__bruttiParkedRetryMs = 60_000
+stubFetch({
+  catalog: [{ id: 'BR-200', name: 'Custom Floating Table', imageUrl: 'images/products/BR-200.jpg', extraImageUrls: [] }],
+})
+await queueGithubProductSave({
+  id: 'BR-200',
+  name: 'Custom Floating Table',
+  imageUrl: '',
+  extraImageUrls: [],
+  imageDataUrl: dataUrl,
+  syncProtected: true,
+  syncBaseGallery: { cover: 'images/products/old.jpg', extras: [] },
+  galleryChanged: true,
+}, { flush: false })
+const firstPark = await flushGithubSaveQueue()
+assert.equal(firstPark.ok, false)
+assert.equal(firstPark.parkedWaiting, true)
+assert.equal(firstPark.parkedAttempted, true)
+assert.ok(githubSaveQueueLength() >= 1)
+assert.equal(getGithubSyncStatus().phase, 'waiting')
+const parkedToasts = []
+notifyGithubSaveResult((message) => parkedToasts.push(message), firstPark)
+assert.match(parkedToasts[0] || '', /still queued/)
+const secondPark = await flushGithubSaveQueue()
+assert.equal(secondPark.parkedWaiting, true)
+assert.equal(secondPark.parkedAttempted, false)
+assert.notEqual(getGithubSyncStatus().phase, 'error')
+const quietToasts = []
+notifyGithubSaveResult((message) => quietToasts.push(message), secondPark)
+assert.deepEqual(quietToasts, [])
+console.log('PASS: parked photo saves wait quietly until the next retry window.')

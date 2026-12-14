@@ -427,6 +427,10 @@ function GithubSyncControl({ onSetup, toast }) {
     try {
       const result = await sendAllEditsToGithub()
       const current = getGithubSyncStatus()
+      if (result.parkedWaiting) {
+        notifyGithubSaveResult(toast, result)
+        return
+      }
       if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed. It will retry automatically.')
       else {
         window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))

@@ -267,6 +267,7 @@ export function flushGithubSaveQueue() {
         : await drainGithubSaveQueue()
       if (result.ok && result.flushed && !result.needsReview) publishSync('saved', '', Date.now())
       else if (result.ok && result.needsReview) publishSync(result.flushed || syncState.lastSaved ? 'saved' : 'idle', '', result.flushed ? Date.now() : syncState.lastSaved)
+      else if (result.parkedWaiting) publishSync('waiting', result.error?.message || '', syncState.lastSaved)
       else if (!result.ok) publishSync('error', result.error?.message || 'Sync failed.')
       else publishSync(syncState.lastSaved ? 'saved' : 'idle')
       return result
@@ -556,7 +557,7 @@ async function drainGithubSaveQueuePass() {
       const names = conflictedJobNames(queue)
       const who = names.length ? ` for ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}` : ''
       const lead = flushed ? `${flushed} saved to GitHub. ` : ''
-      return { ok: false, remaining: queue.length, flushed, archivedParked, restored, parkedNames: names, error: new Error(`${lead}Photo save${who} is still queued. It will retry on the next sync.`) }
+      return { ok: false, remaining: queue.length, flushed, archivedParked, restored, parkedNames: names, parkedWaiting: true, parkedAttempted: failures.length > 0, error: new Error(`${lead}Photo save${who} is still queued. It will retry on the next sync.`) }
     }
     return { ok: true, remaining: 0, flushed, archivedParked, restored }
   } catch (error) {
@@ -644,6 +645,11 @@ export function notifyGithubSaveResult(toast, result, { waitingText, savedText, 
   if (!toast) return result
   if (result?.skipped) {
     if (result.remaining) toast(result.offline ? 'Saved on this device — waiting for internet' : 'Waiting to sync — set up GitHub save')
+    return result
+  }
+  if (result?.parkedWaiting) {
+    if (result.flushed) toast(savedText || 'Saved to GitHub')
+    else if (result.parkedAttempted) toast(failText || waitingText || result.error?.message || 'Saved on this device, waiting for GitHub')
     return result
   }
   if (result?.ok) toast(savedText || (result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.'))
