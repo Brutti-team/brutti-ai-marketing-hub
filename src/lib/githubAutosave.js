@@ -248,8 +248,8 @@ async function postToWorker(path, body, { retries = 2 } = {}) {
 
 let flushing = null
 
-export function flushGithubSaveQueue({ retryParkedPhotos = false } = {}) {
-  if (flushing) return flushing.then((result) => result.ok && pendingCount > 0 ? flushGithubSaveQueue({ retryParkedPhotos }) : result)
+export function flushGithubSaveQueue({ retryParkedPhotos = true, forceParkedRetry = false } = {}) {
+  if (flushing) return flushing.then((result) => result.ok && pendingCount > 0 ? flushGithubSaveQueue({ retryParkedPhotos, forceParkedRetry }) : result)
   flushing = (async () => {
     try {
       const queue = await readQueue()
@@ -262,9 +262,9 @@ export function flushGithubSaveQueue({ retryParkedPhotos = false } = {}) {
       // restored and retried once. If nothing is restorable, drain returns empty.
       publishSync('syncing')
       // The Web Locks API prevents two open Hub tabs from draining the same jobs.
-      // Background flushes leave parked photo jobs waiting. Only an explicit
-      // sendAllEditsToGithub pass rebases them onto the latest gallery.
-      const drain = () => drainGithubSaveQueue({ retryParkedPhotos })
+      // Background flushes rebase parked photo jobs after PARKED_RETRY_MS so a
+      // 409 does not dead-end. Retry / Save & Sync passes forceParkedRetry.
+      const drain = () => drainGithubSaveQueue({ retryParkedPhotos, forceParkedRetry })
       const result = typeof navigator !== 'undefined' && navigator.locks
         ? await navigator.locks.request('brutti-github-save-drain', drain)
         : await drain()
@@ -338,7 +338,7 @@ async function dropQueueJobs(queue, dropIds, reason = 'stale-gallery') {
 // by a stale URL-only edit. Valid (non-conflict) jobs stay queued.
 const PARKED_RETRY_MS = Number(globalThis.__bruttiParkedRetryMs) || 45000
 
-async function resolveParkedGalleryJobs(queue, { retryParkedPhotos = false } = {}) {
+async function resolveParkedGalleryJobs(queue, { retryParkedPhotos = false, forceParkedRetry = false } = {}) {
   const parked = queue.filter((job) => job.galleryConflict)
   if (!parked.length) return queue
   const receipts = await updateProductDraft(PRODUCT_RECEIPTS_KEY, []).catch(() => [])
@@ -363,8 +363,8 @@ async function resolveParkedGalleryJobs(queue, { retryParkedPhotos = false } = {
     const row = catalog ? findCatalogRow(catalog, job) : null
     if (shouldRebaseGalleryJob(job, row, {
       catalogAvailable: Boolean(catalog),
-      maxRebases: retryParkedPhotos ? 99 : 1,
-      retryAfterMs: retryParkedPhotos ? PARKED_RETRY_MS : 0,
+      maxRebases: forceParkedRetry ? 99 : 1,
+      retryAfterMs: retryParkedPhotos || forceParkedRetry ? PARKED_RETRY_MS : 0,
     })) rebaseIds.add(job.queueId)
     else if (!jobHasPhotoPayload(job)) archiveIds.add(job.queueId)
   }
@@ -448,14 +448,14 @@ async function resolveFreshGalleryConflict(job) {
   return 'review'
 }
 
-async function drainGithubSaveQueue({ retryParkedPhotos = false } = {}) {
+async function drainGithubSaveQueue({ retryParkedPhotos = true, forceParkedRetry = false } = {}) {
   resetCatalogForConflict()
   try {
-    return await drainGithubSaveQueuePass({ retryParkedPhotos })
+    return await drainGithubSaveQueuePass({ retryParkedPhotos, forceParkedRetry })
   } finally { resetCatalogForConflict() }
 }
 
-async function drainGithubSaveQueuePass({ retryParkedPhotos = false } = {}) {
+async function drainGithubSaveQueuePass({ retryParkedPhotos = true, forceParkedRetry = false } = {}) {
   let flushed = 0
   const attempted = new Set()
   const failures = []
@@ -480,7 +480,7 @@ async function drainGithubSaveQueuePass({ retryParkedPhotos = false } = {}) {
     if (!afterDeletes.length) return { ok: true, remaining: 0, flushed: 0, empty: !deleteWins.length, restored, archivedParked: deleteWins.length }
     const initialParked = afterDeletes.filter((job) => job.galleryConflict).length
     // Start of every sync: a parked photo edit that is still unsaved gets another rebase, so it never dead-ends.
-    let queue = await resolveParkedGalleryJobs(afterDeletes, { retryParkedPhotos })
+    let queue = await resolveParkedGalleryJobs(afterDeletes, { retryParkedPhotos, forceParkedRetry })
     while (queue.length) {
       const job = queue.find(item => !attempted.has(item.queueId) && !item.galleryConflict)
       if (!job) break
@@ -628,7 +628,7 @@ export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = 
     const queued = await queueGithubProductDelete({ id }, { flush: false })
     if (!queued.queued) recoveryFailures.push(queued.error)
   }
-  const result = await flushGithubSaveQueue({ retryParkedPhotos: true })
+  const result = await flushGithubSaveQueue({ forceParkedRetry: true })
   if (recoveryFailures.length) {
     const error = recoveryFailures[0] || new Error('Some edits could not be queued. Recover them in Settings.')
     return { ...result, ok: false, error }

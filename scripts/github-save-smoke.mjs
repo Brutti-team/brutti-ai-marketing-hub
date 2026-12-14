@@ -654,8 +654,8 @@ assert.ok(busyTries >= 3)
 assert.equal(githubSaveQueueLength(), 0)
 console.log('PASS: Retry sync recovers from a transient 503 by itself.')
 
-// Photo bytes that 409 stay queued. Background flushes must not toast, and
-// must not rebase parked jobs again until an explicit retry.
+// Photo bytes that 409 stay queued. Background flushes retry after the wait
+// window without toasting. Retry / Save & Sync rebases immediately, still quiet.
 await updateGithubQueue(() => [])
 globalThis.__bruttiParkedRetryMs = 60_000
 stubFetch({
@@ -687,7 +687,7 @@ assert.notEqual(getGithubSyncStatus().phase, 'error')
 const quietToasts = []
 notifyGithubSaveResult((message) => quietToasts.push(message), secondPark)
 assert.deepEqual(quietToasts, [])
-const retriedPark = await flushGithubSaveQueue({ retryParkedPhotos: true })
+const retriedPark = await flushGithubSaveQueue({ forceParkedRetry: true })
 assert.equal(retriedPark.parkedWaiting, true)
 assert.equal(retriedPark.parkedAttempted, true)
 assert.notEqual(getGithubSyncStatus().phase, 'error')
