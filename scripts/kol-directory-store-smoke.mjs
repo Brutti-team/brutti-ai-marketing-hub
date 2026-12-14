@@ -132,4 +132,21 @@ assert.equal(s.campaignKolName({ phone: '014-955 1880' }, picker), 'Zed KOL')
 assert.equal(s.campaignKolName({ kolName: 'Ann KOL' }, picker), 'Ann KOL')
 assert.equal(s.campaignFieldsFromKol(picker.find((kol) => kol.name === 'Zed KOL')).phone, '014-955 1880')
 
+const liveWithoutJay = [
+  { name: 'Susi Shaundal', tiktok: 'https://www.tiktok.com/@susi_shaundal_official' },
+  { name: 'Anthea Peter' },
+  { name: 'Rolands John (Roland & Ayen)' },
+]
+const bundled = [
+  { name: 'Jay Tamjit', businessContact: '014-955 1880', image: '/brutti-ai-marketing-hub/kol-photos/jay-tamjit.jpg' },
+  { name: 'Anthea Peter', notes: 'sample' },
+]
+const recovered = s.visibleDirectoryKols(liveWithoutJay, bundled)
+assert.ok(recovered.some((kol) => kol.name === 'Jay Tamjit'), 'Jay Tamjit must stay when live kol.json omitted him.')
+assert.ok(recovered.some((kol) => kol.name === 'Susi Shaundal'), 'Live-only KOLs such as Susi Shaundal must stay.')
+assert.ok(!recovered.some((kol) => kol.name === 'Rolands John (Roland & Ayen)'), 'Hidden KOLs must stay hidden.')
+const jay = recovered.find((kol) => kol.name === 'Jay Tamjit')
+assert.equal(kolSabah.displayPhone(jay.businessContact), '014-955 1880')
+assert.ok(jay.image.includes('jay-tamjit'))
+
 console.log('PASS: Worker /v1/kol writes kol.json, keeps KOL rate, and drops internal prices.')

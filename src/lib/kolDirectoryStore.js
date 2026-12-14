@@ -47,8 +47,12 @@ export function kolNames(list) {
   return new Set((Array.isArray(list) ? list : []).map(nameKey).filter(Boolean))
 }
 
-export function visibleDirectoryKols(remote) {
-  const base = Array.isArray(remote) && remote.length ? remote.map(normalizeKol) : sampleKolSabah()
+export function visibleDirectoryKols(remote, bundled) {
+  // Keep bundled sample rows (e.g. Jay Tamjit) when live kol.json omits them.
+  // Remote records still win on a matching name so Susi Shaundal and sheet edits stay.
+  const sample = (Array.isArray(bundled) ? bundled : sampleKolSabah()).map(normalizeKol).filter((kol) => kol.name)
+  const fromRemote = Array.isArray(remote) ? remote.map(normalizeKol).filter((kol) => kol.name) : []
+  const base = fromRemote.length ? mergeKols(sample, fromRemote) : sample
   return mergeKols(base, loadLocalKols())
     .filter((kol) => kol.name && !isHiddenKol(kol))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))

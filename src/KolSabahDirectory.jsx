@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { listGoogleKolSabah } from './lib/googleWorkspace'
 import { USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, loadGitHubKols } from './lib/dataSource.js'
 import { isGithubAutosaveActive, notifyGithubSaveResult, saveKolDirectoryToGithub } from './lib/githubAutosave.js'
-import { blankKol, loadLocalKols, mergeKols, saveLocalKol } from './lib/kolDirectoryStore.js'
-import { displayPhone, filterKols, isHiddenKol, normalizeKol, profileHref, profileLinks, sampleKolSabah } from './lib/kolSabah'
+import { blankKol, mergeKols, saveLocalKol, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
+import { displayPhone, filterKols, isHiddenKol, normalizeKol, profileHref, profileLinks } from './lib/kolSabah'
 import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareExtraImage } from './lib/imageUpload.js'
 import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
 import { moveItem } from './lib/photoStripOrder.js'
@@ -90,7 +90,7 @@ function KolProfileField({ field, label, value, onChange }) {
 }
 
 export default function KolSabahDirectory({ workspaceActive, adding = false, onCloseAdd, toast }) {
-  const [kols, setKols] = useState(() => mergeKols(sampleKolSabah(), loadLocalKols()).filter((kol) => kol.name && !isHiddenKol(kol)))
+  const [kols, setKols] = useState(() => visibleDirectoryKols())
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
   const [draft, setDraft] = useState(null)
@@ -138,8 +138,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
     ;(workspaceActive ? listGoogleKolSabah() : loadGitHubKols())
       .then((rows) => {
         if (cancelled || !Array.isArray(rows) || !rows.length) return
-        const remote = rows.map(normalizeKol).filter((kol) => kol.name && !isHiddenKol(kol))
-        setKols(mergeKols(remote, loadLocalKols()).filter((kol) => kol.name && !isHiddenKol(kol)))
+        setKols(visibleDirectoryKols(rows))
       })
       .catch(() => { /* Apps Script action not deployed yet: keep bundled sample data. */ })
     return () => { cancelled = true }
