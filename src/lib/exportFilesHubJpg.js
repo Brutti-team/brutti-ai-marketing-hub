@@ -42,12 +42,18 @@ export function buildFilesHubExportPlan(rows = []) {
 }
 
 function sanitizeFileName(value) {
-  return String(value || 'image')
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+  const cleaned = [...String(value || 'image')]
+    .map((ch) => {
+      const code = ch.charCodeAt(0)
+      if (code < 32 || '<>:"/\\|?*'.includes(ch)) return '-'
+      return ch
+    })
+    .join('')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^\.+/, '')
-    .slice(0, 80) || 'image'
+    .slice(0, 80)
+  return cleaned || 'image'
 }
 
 export function filesHubJpgFileName(file, folderTitle = '', used = new Set()) {
