@@ -107,9 +107,21 @@
 .mmd-pending li { display: grid; gap: 2px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; }
 .mmd-pending li span { color: var(--muted); font-size: 12px; }
 
-.mmd-posts { display: grid; }
-.mmd-post { display: grid; grid-template-columns: minmax(0, 3fr) repeat(3, minmax(56px, .7fr)) 110px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
-.mmd-post b { text-align: center; font-weight: 700; }
+.mmd-posts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) repeat(3, minmax(56px, .7fr)) max-content;
+  column-gap: 10px;
+}
+.mmd-post {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.mmd-post b { text-align: center; font-weight: 700; justify-self: stretch; display: grid; justify-items: center; }
 .mmd-post-head { border-top: 0; padding-top: 0; color: var(--muted); font-size: 11px; }
 .mmd-post-head b { font-weight: 600; }
 .mmd-post-head .mmd-sort-col {
@@ -120,6 +132,10 @@
   color: inherit;
   font: inherit;
   font-weight: 600;
+  width: 100%;
+  justify-self: stretch;
+  display: grid;
+  justify-items: center;
   text-align: center;
   cursor: pointer;
 }
@@ -129,7 +145,7 @@
   font-weight: 600;
   text-decoration: none;
 }
-.mmd-sort-chips { display: none; }
+.mmd-sort-chips { display: none; grid-column: 1 / -1; }
 .mmd-post-main { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
 .mmd-post-main > span { display: grid; gap: 3px; min-width: 0; }
 .mmd-post-main strong { color: inherit; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -210,9 +226,10 @@
     color: #0B0B0B;
     border-color: #7FD1B0;
   }
-  .mmd-post { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+  .mmd-posts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mmd-post { grid-template-columns: subgrid; row-gap: 8px; }
   .mmd-post-main { grid-column: 1 / -1; }
-  .mmd-post b { text-align: center; display: grid; font-size: 14px; }
+  .mmd-post b { text-align: center; display: grid; justify-items: center; font-size: 14px; }
   .mmd-post b::before { content: attr(data-label); color: var(--muted); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
   .mmd-link, .mmd-view-post { grid-column: 1 / -1; justify-self: start; }
 }
@@ -348,7 +365,7 @@ html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
 
 /* Laptop: View post sits at the far right of the row. Phone keeps the centered pill under the metrics. */
 @media (min-width: 701px) {
-  .mmd-post {
+  .mmd-posts {
     grid-template-columns: minmax(0, 3fr) repeat(3, minmax(56px, .7fr)) max-content;
   }
   .mmd-post .mmd-view-post {

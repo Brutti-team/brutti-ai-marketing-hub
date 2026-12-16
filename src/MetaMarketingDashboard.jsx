@@ -719,7 +719,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
                 >{metric.label}</button>
               ))}
             </div>
-            <div className="mmd-post mmd-post-head"><span>Post</span>
+            <div className="mmd-post mmd-post-head"><span aria-hidden="true" />
               {TOP_SORT_METRICS.map((metric) => (
                 <button
                   type="button"
