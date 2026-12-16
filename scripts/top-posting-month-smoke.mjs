@@ -24,6 +24,9 @@ assert.match(css, /\.mmd-post-head \.mmd-sort-col\.is-active \{[\s\S]*?text-deco
 assert.doesNotMatch(css, /\.mmd-post-head \.mmd-sort-col\.is-active \{[\s\S]*?text-decoration: underline/)
 assert.doesNotMatch(css, /\.mmd-post-head \.mmd-sort-col\.is-active \{[\s\S]*?color: var\(--forest/)
 assert.doesNotMatch(css, /html\[data-theme='dark'\] \.mmd-post-head \.mmd-sort-col\.is-active/)
+assert.match(css, /@media \(min-width: 701px\) \{[\s\S]*?\.mmd-post \.mmd-view-post \{[\s\S]*?justify-self: end/)
+assert.match(css, /@media \(max-width: 700px\) \{[\s\S]*?\.mmd-post \.mmd-view-post \{[\s\S]*?justify-self: center/)
+assert.doesNotMatch(css, /\.mmd-post \.mmd-view-post \{ grid-column: 1 \/ -1; justify-self: center; \}/)
 assert.match(settings, /isGithubAutosaveActive\(\)/)
 assert.match(settings, /setVerified\(true\)/)
 

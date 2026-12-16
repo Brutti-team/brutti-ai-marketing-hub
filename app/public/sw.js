@@ -1,5 +1,5 @@
 const APP_SCOPE = '/brutti-ai-marketing-hub/'
-const CACHE_NAME = 'brutti-hub-shell-v26'
+const CACHE_NAME = 'brutti-hub-shell-v27'
 // Tiny cache that remembers which planner item a notification tap asked for, in case the
 // phone opens the app on its start page instead of the exact URL (older iOS).
 const PENDING_CACHE = 'brutti-pending-open'
