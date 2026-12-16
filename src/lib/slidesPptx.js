@@ -161,56 +161,45 @@ function platformIcon(a, id) { return id === 'instagram' ? a.igIcon : a.fbIcon }
 
 function drawCover(ctx, m, a) {
   background(ctx)
-  const cx = W / 2
-  if (a.logo) {
-    ctx.globalAlpha = 0.08
-    ctx.drawImage(a.logo, cx - 380, 80, 760, 760)
-    ctx.globalAlpha = 1
-  }
-  const logoSize = 240
-  let y = 132
-  if (a.logo) ctx.drawImage(a.logo, cx - logoSize / 2, y, logoSize, logoSize)
-  y += logoSize + 20
-  eyebrow(ctx, 'Brutti', cx, y + 15, 'center')
-  y += 30 + 28
-  ctx.fillStyle = CREAM
-  ctx.font = font(700, 112, SERIF)
-  ctx.textBaseline = 'middle'
+  if (a.logo) { ctx.globalAlpha = 0.1; ctx.drawImage(a.logo, 1180, 120, 900, 900); ctx.globalAlpha = 1 }
+  const logoX = 96
+  const logoSize = 210
+  let y = 156
+  if (a.logo) ctx.drawImage(a.logo, logoX, y, logoSize, logoSize)
+  const logoCx = logoX + logoSize / 2
+  const logoCy = y + logoSize / 2
+  ctx.beginPath()
+  ctx.arc(logoCx, logoCy, 64, 0, Math.PI * 2)
+  ctx.fillStyle = '#0c110e'
+  ctx.fill()
+  ctx.fillStyle = MINT
+  ctx.font = font(700, 34, SERIF)
   ctx.textAlign = 'center'
-  ctx.fillText('Marketing', cx, y + 56)
-  ctx.fillText('Report', cx, y + 164)
-  y += 220 + 28
-  ctx.font = font(700, 40)
-  const names = m.cover.platforms.map((id) => (id === 'instagram' ? 'Instagram' : 'Facebook'))
-  const ampW = ctx.measureText('&').width
-  const nameWs = names.map((name) => ctx.measureText(name).width)
-  const rowW = names.reduce((sum, _name, i) => sum + 52 + 14 + nameWs[i], 0) + (names.length > 1 ? ampW + 44 : 0)
-  let x = cx - rowW / 2
-  names.forEach((name, index) => {
-    const id = m.cover.platforms[index]
+  ctx.textBaseline = 'middle'
+  ctx.fillText('Brutti', logoCx, logoCy)
+  y += logoSize + 36
+  ctx.fillStyle = CREAM; ctx.font = font(700, 128, SERIF); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
+  ctx.fillText('Marketing', 96, y + 64)
+  ctx.fillText('Report', 96, y + 192)
+  y += 256 + 36
+  let x = 96
+  m.cover.platforms.forEach((id, index) => {
     if (index) {
-      ctx.fillStyle = '#5d7167'
-      ctx.textAlign = 'left'
-      ctx.fillText('&', x + 22, y + 26)
-      x += ampW + 44
+      ctx.fillStyle = '#5d7167'; ctx.font = font(700, 40); ctx.fillText('&', x + 22, y + 26)
+      x += ctx.measureText('&').width + 44
     }
     const icon = platformIcon(a, id)
     if (icon) ctx.drawImage(icon, x, y, 52, 52)
-    ctx.fillStyle = CREAM
-    ctx.font = font(700, 40)
-    ctx.textAlign = 'left'
+    ctx.fillStyle = CREAM; ctx.font = font(700, 40)
+    const name = id === 'instagram' ? 'Instagram' : 'Facebook'
     ctx.fillText(name, x + 52 + 14, y + 26)
-    x += 52 + 14 + nameWs[index]
+    x += 52 + 14 + ctx.measureText(name).width
   })
   y += 52 + 36
   ctx.font = font(800, 32)
   const pillW = ctx.measureText(m.cover.period).width + 64
-  roundRect(ctx, cx - pillW / 2, y, pillW, 76, 38)
-  ctx.fillStyle = MINT
-  ctx.fill()
-  ctx.fillStyle = INK
-  ctx.textAlign = 'center'
-  ctx.fillText(m.cover.period, cx, y + 38)
+  roundRect(ctx, 96, y, pillW, 76, 38); ctx.fillStyle = MINT; ctx.fill()
+  ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.fillText(m.cover.period, 96 + 32, y + 38)
   footer(ctx, a)
 }
 
