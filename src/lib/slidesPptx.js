@@ -422,9 +422,10 @@ function drawTops(ctx, m, a) {
 
 function drawNotes(ctx, m, a) {
   background(ctx)
-  eyebrow(ctx, 'Brief notes', 96, 98 + 15)
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = CREAM; ctx.font = font(700, 76, SERIF)
-  ctx.fillText('What stood out', 96, 98 + 30 + 14 + 40)
+  const cx = W / 2
+  eyebrow(ctx, 'Brief notes', cx, 98 + 15, 'center')
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillStyle = CREAM; ctx.font = font(700, 76, SERIF)
+  ctx.fillText('What stood out', cx, 98 + 30 + 14 + 40)
   if (a.logo) ctx.drawImage(a.logo, 1824 - 150, 72, 150, 150)
   let y = 262
   m.notes.forEach((note, i) => {

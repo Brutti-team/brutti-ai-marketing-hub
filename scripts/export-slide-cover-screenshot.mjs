@@ -83,7 +83,7 @@ for (let i = 0; i < names.length; i += 1) {
   writeFileSync(path.join(outDir, `export-slide-${names[i]}.jpg`), Buffer.from(jpeg.split(',')[1], 'base64'))
 }
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
-for (const name of ['cover', 'kpis', 'tops']) {
+for (const name of ['cover', 'kpis', 'tops', 'notes']) {
   const jpeg = images[names.indexOf(name)]
   await phone.setContent(`<!doctype html><html><body style="margin:0;background:#0c110e;display:flex;align-items:flex-start;justify-content:center"><img src="${jpeg}" width="390" alt="${name}"/></body></html>`)
   await phone.screenshot({ path: path.join(outDir, `export-slide-${name}-phone.png`), fullPage: false })

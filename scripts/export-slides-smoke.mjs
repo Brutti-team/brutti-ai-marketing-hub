@@ -98,6 +98,9 @@ assert.match(renderer, /fillText\('Marketing', 96/)
 assert.match(renderer, /eyebrow\(ctx, 'Performance summary', cx/)
 assert.match(renderer, /spaced\(ctx, 'PLATFORM', platformMid/)
 assert.match(renderer, /spaced\(ctx, label, colMid\(i \+ 1\)/)
+assert.match(renderer, /eyebrow\(ctx, 'Brief notes', cx/)
+assert.match(renderer, /fillText\('What stood out', cx/)
+assert.ok(!/NOTA RINGKAS|Perkara yang menonjol|RINGKASAN PRESTASI|Angka utama|Laporan Pemasaran/i.test(renderer), 'slide chrome must stay English')
 assert.ok(!/\b(price|harga|token|secret)\b/i.test(JSON.stringify(all)))
 
 
