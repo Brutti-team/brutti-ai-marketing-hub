@@ -1240,7 +1240,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
       <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => { setView('campaigns'); setAddingKol(false); setAddingBunting(false) }}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => { setView('kol-sabah'); setDraft(null); setAddingBunting(false) }}>KOL Sabah</button><button className={view === 'bunting-billboard' ? 'active' : ''} onClick={() => { setView('bunting-billboard'); setDraft(null); setAddingKol(false) }}>Bunting & Billboard</button><button className="button primary small mt-add-campaign" onClick={() => view === 'kol-sabah' ? setAddingKol(true) : view === 'bunting-billboard' ? setAddingBunting(true) : openDraft(blankMarketingCampaign())}><Icon name="plus"/>{view === 'kol-sabah' ? 'Add KOL' : view === 'bunting-billboard' ? 'Add Bunting' : 'Add campaign'}</button></div>
-      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : view === 'bunting-billboard' ? <BuntingBillboardDirectory campaigns={campaigns} onCampaignsChange={(list) => { setCampaigns(list); setLocalCount(list.length) }} workspaceActive={workspaceActive} adding={addingBunting} onCloseAdd={() => setAddingBunting(false)} toast={toast}/> : (<>)
+      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : view === 'bunting-billboard' ? <BuntingBillboardDirectory campaigns={campaigns} onCampaignsChange={(list) => { setCampaigns(list); setLocalCount(list.length) }} workspaceActive={workspaceActive} adding={addingBunting} onCloseAdd={() => setAddingBunting(false)} toast={toast}/> : <>
       <section className="panel mt-list">
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (
@@ -1249,7 +1249,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
           </div>
         )}
       </section>
-      </>)}
+      </>}
       {draft ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
           <form className="modal plan-modal" onSubmit={save}>
