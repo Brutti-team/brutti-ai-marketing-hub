@@ -31,6 +31,7 @@ select.dd-native { position: absolute !important; width: 1px !important; height:
 .mmd-controls .dd, .mmd-shell .dd { width: auto; min-width: 0; display: inline-block; }
 .app-language-control .dd { flex: 0 0 210px; width: 210px; }
 .kol-controls .dd { flex: 0 1 260px; }
+.marketing-tools-page .modal.plan-modal .mt-kol-picker + .dd { width: 100%; }
 @media (max-width: 720px) {
   .product-library-top .dd { flex: 1 1 100%; width: 100%; max-width: none; }
   .library-toolbar > .dd { width: 100%; }
