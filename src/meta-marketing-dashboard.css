@@ -356,3 +356,14 @@ html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
   padding-left: 22px;
   padding-right: 22px;
 }
+
+
+/* Center the Marketing Dashboard page title. */
+.mmd-shell .page-header {
+  justify-content: center;
+  text-align: center;
+}
+.mmd-shell .page-header > div:first-child {
+  width: 100%;
+  text-align: center;
+}
