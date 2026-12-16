@@ -350,6 +350,11 @@ export async function listHubMeta() {
   return (await allRecords(db)).map(toHubMeta).filter(Boolean)
 }
 
+export async function listHubExportRows() {
+  const db = await openDb()
+  return allRecords(db)
+}
+
 export async function hubFileDataUrl(id) {
   if (!id) return ''
   const db = await openDb()
