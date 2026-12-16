@@ -169,4 +169,6 @@ html[data-theme='dark'] .mt-notes-toggle button.active{background:#2c4a3c;color:
 .marketing-tools-page .modal.plan-modal .modal-head{justify-content:center;position:relative}
 .marketing-tools-page .modal.plan-modal .modal-head .icon-button{position:absolute;right:0;top:0}
 .marketing-tools-page .modal.plan-modal .mt-notes-head{justify-content:center;flex-wrap:wrap;gap:8px}
+.marketing-tools-page .modal.plan-modal .dd,
+.marketing-tools-page .modal.plan-modal .mt-select + .dd,
 .marketing-tools-page .modal.plan-modal .mt-kol-picker + .dd{display:block;width:100%}

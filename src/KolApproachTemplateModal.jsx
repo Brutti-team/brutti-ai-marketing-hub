@@ -98,7 +98,7 @@ export function KolApproachTemplateModal({ kol, toast, onClose }) {
         </div>
         <label className="kol-template-campaign">
           <span className="kol-add-label">Campaign</span>
-          <select value={campaignOptions.some((c) => c.id === campaignPick) ? campaignPick : KOL_TEMPLATE_DEFAULT_CAMPAIGN} onChange={chooseCampaign} aria-label="Campaign">
+          <select className="mt-select" value={campaignOptions.some((c) => c.id === campaignPick) ? campaignPick : KOL_TEMPLATE_DEFAULT_CAMPAIGN} onChange={chooseCampaign} aria-label="Campaign">
             <option value={KOL_TEMPLATE_DEFAULT_CAMPAIGN}>Tiada / default</option>
             {campaignOptions.map((c) => <option key={c.id} value={c.id}>{c.tool === 'KOL' ? c.name : `${c.name} (${c.tool})`}</option>)}
           </select>
