@@ -823,3 +823,13 @@ html[data-theme='dark'] .github-save-form input { background: #161c18; color: #f
 .planner-month-page > .page-header .page-actions {
   justify-content: center;
 }
+
+/* Center the Calendar Planner month/year picker and its dropdown options. */
+.planner-month-page .pcal-my { display:flex; justify-content:center; }
+.planner-month-page .pcal-my-button { justify-content:center; text-align:center; }
+.planner-month-page .pcal-my-popover { text-align:center; }
+.planner-month-page .pcal-my-years,
+.planner-month-page .pcal-my-year-list { justify-content:center; text-align:center; }
+.planner-month-page .pcal-my-months { justify-items:center; text-align:center; }
+.planner-month-page .pcal-my-year,
+.planner-month-page .pcal-my-month { text-align:center; }
