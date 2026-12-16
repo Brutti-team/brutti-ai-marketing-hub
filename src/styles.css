@@ -799,3 +799,27 @@ html[data-theme='dark'] .github-save-form input { background: #161c18; color: #f
 .product-ref-fields .product-ref-notes {
   text-align: center;
 }
+
+
+/* Center the main page titles for Content Studio and Calendar Planner. */
+.content-studio-page > .page-header,
+.planner-month-page > .page-header {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+.content-studio-page > .page-header > div,
+.planner-month-page > .page-header > div {
+  width: 100%;
+  max-width: none;
+}
+.content-studio-page > .page-header p,
+.planner-month-page > .page-header p {
+  margin-left: auto;
+  margin-right: auto;
+}
+.planner-month-page > .page-header .page-actions {
+  justify-content: center;
+}
