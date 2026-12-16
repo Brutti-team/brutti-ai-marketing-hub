@@ -68,6 +68,7 @@ import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
 import './notification-settings.css'
 import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
+import BuntingBillboardDirectory from './BuntingBillboardDirectory'
 import FilesHub from './FilesHub'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
@@ -1046,6 +1047,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
   const [draft, setDraft] = useState(null)
   const [view, setView] = useState('campaigns')
   const [addingKol, setAddingKol] = useState(false)
+  const [addingBunting, setAddingBunting] = useState(false)
   const [directoryKols, setDirectoryKols] = useState(() => visibleDirectoryKols())
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
@@ -1157,6 +1159,7 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     if (!campaign) return
     setView('campaigns')
     setAddingKol(false)
+    setAddingBunting(false)
     openDraft(campaign)
     onOpenCampaignHandled?.()
   }, [openCampaignId, campaigns, onOpenCampaignHandled])
@@ -1225,8 +1228,8 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     <div className="page marketing-tools-page">
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
-      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => { setView('campaigns'); setAddingKol(false) }}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => { setView('kol-sabah'); setDraft(null) }}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => view === 'kol-sabah' ? setAddingKol(true) : openDraft(blankMarketingCampaign())}><Icon name="plus"/>{view === 'kol-sabah' ? 'Add KOL' : 'Add campaign'}</button></div>
-      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : (<>
+      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => { setView('campaigns'); setAddingKol(false); setAddingBunting(false) }}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => { setView('kol-sabah'); setDraft(null); setAddingBunting(false) }}>KOL Sabah</button><button className={view === 'bunting-billboard' ? 'active' : ''} onClick={() => { setView('bunting-billboard'); setDraft(null); setAddingKol(false) }}>Bunting & Billboard</button><button className="button primary small mt-add-campaign" onClick={() => view === 'kol-sabah' ? setAddingKol(true) : view === 'bunting-billboard' ? setAddingBunting(true) : openDraft(blankMarketingCampaign())}><Icon name="plus"/>{view === 'kol-sabah' ? 'Add KOL' : view === 'bunting-billboard' ? 'Add Bunting' : 'Add campaign'}</button></div>
+      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : view === 'bunting-billboard' ? <BuntingBillboardDirectory campaigns={campaigns} onCampaignsChange={(list) => { setCampaigns(list); setLocalCount(list.length) }} workspaceActive={workspaceActive} adding={addingBunting} onCloseAdd={() => setAddingBunting(false)} toast={toast}/> : (<>)
       <section className="panel mt-list">
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (

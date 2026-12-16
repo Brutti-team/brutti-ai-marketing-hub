@@ -30,7 +30,7 @@
     "quality:notes-checklist": "node scripts/notes-checklist-smoke.mjs",
     "quality:files-hub": "node scripts/files-hub-smoke.mjs && node scripts/files-hub-sync-smoke.mjs && node scripts/files-hub-export-smoke.mjs",
     "quality:top-posting": "node scripts/top-posting-month-smoke.mjs",
-    "quality:marketing-tools": "node scripts/marketing-tools-store-smoke.mjs",
+    "quality:marketing-tools": "node scripts/marketing-tools-store-smoke.mjs && node scripts/bunting-billboard-tab-smoke.mjs",
     "quality:kol-directory": "node scripts/kol-directory-store-smoke.mjs",
     "quality:kol-approach": "node scripts/kol-approach-template-smoke.mjs",
     "quality:image-picker": "node scripts/image-picker-files-smoke.mjs",
