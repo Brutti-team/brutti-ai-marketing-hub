@@ -301,3 +301,14 @@ html[data-theme='dark'] .mmd-up { color: #7fe0a8; } html[data-theme='dark'] .mmd
 html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
 @media (min-width: 701px) and (max-width: 1100px) { .mmd-controls { flex-wrap: wrap; } }
 @media (max-width: 700px) { .mmd-controls .mmd-export { grid-column: 1 / -1; width: 100%; min-height: 44px; font-size: 13px; box-sizing: border-box; } }
+
+/* Keep the three date filters on one row on mobile: period, year, month. */
+@media (max-width: 700px) {
+  .mmd-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mmd-month-pickers { display: contents; }
+  .mmd-shell .mmd-controls .mmd-select[aria-label='Tempoh'],
+  .mmd-shell .mmd-controls .mmd-select[aria-label='Pilih tahun'],
+  .mmd-shell .mmd-controls .mmd-select[aria-label='Pilih bulan'] {
+    width: 100%; min-width: 0; max-width: none; box-sizing: border-box;
+  }
+}
