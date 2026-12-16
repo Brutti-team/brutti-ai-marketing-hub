@@ -25,6 +25,8 @@ const SHOW_STUDIO_PRODUCT_DETAILS = true
 const SHOW_STUDIO_DETAIL_CHECKBOX = false
 // Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price).
 const SHOW_STUDIO_DETAIL_REMOVE = true
+// + Add item under Product details, next to Generate caption. Hidden (Michelle, 16 Dec 2026). Set true to show it again.
+const SHOW_STUDIO_DETAIL_ADD = false
 // Caption output (Michelle, 30 Nov 2026). Combined FB & IG, always show a short TikTok box.
 const SHOW_COMBINED_FB_IG_CAPTION = true
 const SHOW_TIKTOK_CAPTION = true
@@ -316,7 +318,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
                 {SHOW_STUDIO_DETAIL_REMOVE ? <button type="button" className="bm-details-remove" aria-label="Remove item" title="Remove item" onClick={() => { setDetailRows((rows) => rows.filter((_, at) => at !== index)); clearResult() }}>×</button> : null}
               </div>
             ))}
-            <button type="button" className="button secondary small bm-details-add" onClick={() => { setDetailRows((rows) => [...rows, { label: '', value: '', done: false }]); clearResult() }}>+ Add item</button>
+            {SHOW_STUDIO_DETAIL_ADD ? <button type="button" className="button secondary small bm-details-add" onClick={() => { setDetailRows((rows) => [...rows, { label: '', value: '', done: false }]); clearResult() }}>+ Add item</button> : null}
           </div>
           ) : null}
 

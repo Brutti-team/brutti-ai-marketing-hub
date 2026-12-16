@@ -150,6 +150,8 @@ const packageJson = fs.readFileSync(new URL('../package.json', import.meta.url),
 assert(!studio.includes('SHOW_STUDIO_TOPIC_FIELD') && studio.includes('POST_TYPES.map') && studio.includes('Key points') && studio.includes('Topic'), 'The form must use the post type list with Topic and Key points.')
 assert(studio.indexOf('Type of post') < studio.indexOf("type=\"text\"\n              list=\"bm-product-suggestions\""), 'Type of post comes before the Product field.')
 assert(studio.includes('SHOW_STUDIO_PRODUCT_DETAILS && !topicMode'), 'Product details checklist stays for product types only.')
+assert(/SHOW_STUDIO_DETAIL_ADD = false/.test(studio), '+ Add item stays hidden on Product details.')
+assert(studio.includes('{SHOW_STUDIO_DETAIL_ADD ?'), '+ Add item must be gated, not always rendered.')
 const studioCss = fs.readFileSync(new URL('../src/bm-caption-studio.css', import.meta.url), 'utf8')
 assert(studioCss.includes('.bm-details-row { display: flex; flex-wrap: nowrap;'), 'Product details rows stay on one line.')
 assert(!/bm-details-value \{ flex: 1 1 100%; order: 3/.test(studioCss), 'Phone must not drop Fill in onto a second line.')
