@@ -4,14 +4,11 @@ import { shrinkImageToWebp } from './lib/imageUpload.js'
 import { CardEditButton } from './CardEditButton.jsx'
 import {
   ROOT_FOLDER_ID,
-  composeFolderSheet,
   createHubFolder,
   deleteHubFile,
   deleteHubFolder,
-  folderSheetFileName,
   getHubFolderPath,
   listHubEntries,
-  listHubFolderImages,
   listHubMeta,
   renameHubFolder,
   saveHubFile,
@@ -244,23 +241,6 @@ export default function FilesHub({ toast }) {
     link.remove()
   }
 
-  const saveFolderImage = async (folder) => {
-    setBusy(true)
-    setError('')
-    try {
-      const files = await listHubFolderImages(folder.id)
-      const blob = await composeFolderSheet(files)
-      const url = URL.createObjectURL(blob)
-      download({ url, name: folderSheetFileName(folder.name) })
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000)
-      toast?.('Folder saved as one image.')
-    } catch (err) {
-      setError(err.message || 'Could not save folder.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const removeFile = async (item) => {
     if (!window.confirm('Delete this image?')) return
     try {
@@ -415,7 +395,6 @@ export default function FilesHub({ toast }) {
                     <strong title={folder.name}>{folder.name}</strong>
                   )}
                   <div className="files-hub-actions">
-                    <button type="button" className="button secondary small" disabled={busy} onClick={() => saveFolderImage(folder)}>Save Folder</button>
                     <button type="button" className="button secondary small" onClick={() => removeFolder(folder)}>Delete</button>
                     <CardEditButton label={`Rename ${folder.name}`} onClick={() => startRename(folder)} />
                   </div>
