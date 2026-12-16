@@ -94,14 +94,9 @@ async function run(name, viewport, extras = {}) {
   })
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 })
   await page.waitForSelector('.mmd-export', { timeout: 20000 })
-  // Paint thumbs the way the dashboard does (no CORS) so a tainted-canvas
-  // export would have failed before this fix.
-  await page.evaluate((src) => new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve()
-    img.onerror = () => resolve()
-    img.src = src
-  }), posts[0].thumbnailUrl)
+  // Dashboard <img> tags load thumbs without CORS. Wait until they are in the
+  // DOM so export hits the same cached images that used to taint the canvas.
+  await page.locator('.mmd-post-thumb img, img.mmd-badge').first().waitFor({ timeout: 10000 })
   const rest = path.join(outDir, `export-slide-${name}.png`)
   await page.screenshot({ path: rest, fullPage: false })
   const downloadP = page.waitForEvent('download', { timeout: 25000 })
