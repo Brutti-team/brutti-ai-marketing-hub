@@ -4,17 +4,21 @@ import { shrinkImageToWebp } from './lib/imageUpload.js'
 import { CardEditButton } from './CardEditButton.jsx'
 import {
   ROOT_FOLDER_ID,
+  applyHubShared,
   composeFolderSheet,
   createHubFolder,
   deleteHubFile,
   deleteHubFolder,
   folderSheetFileName,
   getHubFolderPath,
+  hubFileDataUrl,
   listHubEntries,
   listHubFolderImages,
+  listHubMeta,
   renameHubFolder,
   saveHubFile,
 } from './lib/hubFilesStore.js'
+import { filesSync } from './lib/filesSync.js'
 import './files-hub.css'
 
 function FilesIconButton({ label, onClick, children }) {
@@ -119,6 +123,12 @@ export default function FilesHub({ toast }) {
     showEntries(nextFolders, files)
   }
 
+  const markShared = async () => {
+    try { filesSync().noteLocalChange(await listHubMeta()) } catch { /* sync retries on its own */ }
+  }
+  const refreshRef = useRef(refresh)
+  refreshRef.current = refresh
+
   useEffect(() => {
     let cancelled = false
     Promise.all([listHubEntries(ROOT_FOLDER_ID), getHubFolderPath(ROOT_FOLDER_ID)])
@@ -133,6 +143,18 @@ export default function FilesHub({ toast }) {
       urlsRef.current.forEach((url) => URL.revokeObjectURL(url))
       urlsRef.current = new Map()
     }
+  }, [])
+
+  useEffect(() => {
+    const sync = filesSync()
+    return sync.start({
+      getItems: () => listHubMeta(),
+      applyShared: async (payload) => {
+        await applyHubShared(payload)
+        await refreshRef.current()
+      },
+      readBlob: hubFileDataUrl,
+    })
   }, [])
 
   useEffect(() => {
@@ -169,6 +191,7 @@ export default function FilesHub({ toast }) {
         await saveHubFile({ ...prepared, parentId: folderIdRef.current })
         saved += 1
       }
+      await markShared()
       await refresh()
       toast?.(saved === 1 ? 'Image saved as WebP.' : `${saved} images saved as WebP.`)
     } catch (err) {
@@ -206,6 +229,7 @@ export default function FilesHub({ toast }) {
       await createHubFolder({ name: folderName, parentId: folderIdRef.current })
       setNaming(false)
       setFolderName('')
+      await markShared()
       await refresh()
       toast?.('Folder created.')
     } catch (err) {
@@ -247,6 +271,7 @@ export default function FilesHub({ toast }) {
     if (!window.confirm('Delete this image?')) return
     try {
       await deleteHubFile(item.id)
+      await markShared()
       await refresh()
       toast?.('File deleted.')
     } catch (err) {
@@ -269,6 +294,7 @@ export default function FilesHub({ toast }) {
       await renameHubFolder({ id: renamingId, name: renameValue })
       setRenamingId('')
       setRenameValue('')
+      await markShared()
       await refresh()
       toast?.('Folder renamed.')
     } catch (err) {
@@ -282,6 +308,7 @@ export default function FilesHub({ toast }) {
     if (!window.confirm(`Delete folder “${folder.name}” and everything inside?`)) return
     try {
       await deleteHubFolder(folder.id)
+      await markShared()
       await refresh()
       toast?.('Folder deleted.')
     } catch (err) {
@@ -296,7 +323,7 @@ export default function FilesHub({ toast }) {
       <div className="page-header">
         <div>
           <h1>Files</h1>
-          <p>Save any image here as WebP. It stays on this device for next time.</p>
+          <p>Save any image here as WebP. Folders sync between this phone and laptop.</p>
         </div>
         <div className="page-actions">
           <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={onPick} />

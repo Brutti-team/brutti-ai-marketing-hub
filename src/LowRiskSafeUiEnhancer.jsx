@@ -26,8 +26,8 @@ const PAGE_DESCRIPTIONS = {
     en: 'Use verified Brutti product details from approved internal sources.',
   },
   Files: {
-    bm: 'Simpan gambar apa-apa di sini sebagai WebP untuk digunakan semula kemudian.',
-    en: 'Save any image here as WebP so you can reuse it next time.',
+    bm: 'Simpan gambar apa-apa di sini sebagai WebP. Folder sama pada telefon dan laptop.',
+    en: 'Save any image here as WebP. Folders sync between this phone and laptop.',
   },
   'Asset Library': {
     bm: 'Cari, susun dan pilih visual yang diluluskan tanpa mengubah aliran Content Studio.',

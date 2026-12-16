@@ -421,6 +421,7 @@ export const EXTRA_PAIRS = [
   ['Add images', 'Tambah gambar'],
   ['No files yet.', 'Tiada fail lagi.'],
   ['Save any image here as WebP. It stays on this device for next time.', 'Simpan gambar apa-apa di sini sebagai WebP. Ia kekal pada peranti ini untuk kemudian.'],
+  ['Save any image here as WebP. Folders sync between this phone and laptop.', 'Simpan gambar apa-apa di sini sebagai WebP. Folder sama pada telefon dan laptop.'],
   ['Add or drop images. Each one is stored as WebP.', 'Tambah atau lepas gambar. Setiap satu disimpan sebagai WebP.'],
   ['Image saved as WebP.', 'Gambar disimpan sebagai WebP.'],
   ['File deleted.', 'Fail dipadam.'],

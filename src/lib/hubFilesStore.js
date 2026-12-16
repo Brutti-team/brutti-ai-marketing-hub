@@ -1,5 +1,7 @@
-// Device-only Files page store. Images are WebP blobs in IndexedDB.
+// Files page store. Images are WebP blobs in IndexedDB on this device.
 // Folders are records in the same store (kind: 'folder') with a parentId.
+// filesSync keeps this copy in step with the shared Worker so laptop and phone match.
+import { blobToDataUrl } from './productImageStore.js'
 
 const DB_NAME = 'brutti-hub-files-v1'
 const DB_VERSION = 1
@@ -234,6 +236,7 @@ export async function saveHubFile({ id, blob, name, mimeType, parentId = ROOT_FO
     bytes: blob.size || 0,
     parentId: normalizeParentId(parentId),
     createdAt: new Date().toISOString(),
+    updatedAt: Date.now(),
   }
   const db = await openDb()
   await putRecord(db, record)
@@ -254,6 +257,7 @@ export async function createHubFolder({ name, parentId = ROOT_FOLDER_ID }) {
     name: folderName,
     parentId: parent,
     createdAt: new Date().toISOString(),
+    updatedAt: Date.now(),
   }
   const db = await openDb()
   await putRecord(db, record)
@@ -278,7 +282,7 @@ export async function renameHubFolder({ id, name }) {
   ))) {
     throw new Error('A folder with this name already exists.')
   }
-  const record = { ...current, name: folderName }
+  const record = { ...current, name: folderName, updatedAt: Date.now() }
   await putRecord(db, record)
   return record
 }
@@ -307,4 +311,106 @@ export async function deleteHubFolder(id) {
     }
   }
   for (const key of remove) await deleteRecord(db, key)
+}
+
+function metaUpdatedAt(row) {
+  const stamped = Number(row?.updatedAt)
+  if (Number.isFinite(stamped) && stamped > 0) return stamped
+  const fromCreated = Date.parse(String(row?.createdAt || ''))
+  return Number.isFinite(fromCreated) ? fromCreated : 0
+}
+
+export function toHubMeta(row) {
+  if (!row?.id) return null
+  if (isHubFolder(row)) {
+    return {
+      id: row.id,
+      kind: 'folder',
+      name: row.name || '',
+      parentId: normalizeParentId(row.parentId),
+      createdAt: String(row.createdAt || ''),
+      updatedAt: metaUpdatedAt(row),
+    }
+  }
+  if (!row.blob && !row.mimeType) return null
+  return {
+    id: row.id,
+    kind: 'file',
+    name: row.name || 'image.webp',
+    parentId: normalizeParentId(row.parentId),
+    createdAt: String(row.createdAt || ''),
+    mimeType: row.mimeType || 'image/webp',
+    bytes: Number(row.bytes) || (row.blob?.size) || 0,
+    updatedAt: metaUpdatedAt(row),
+  }
+}
+
+export async function listHubMeta() {
+  const db = await openDb()
+  return (await allRecords(db)).map(toHubMeta).filter(Boolean)
+}
+
+export async function hubFileDataUrl(id) {
+  if (!id) return ''
+  const db = await openDb()
+  const rows = await allRecords(db)
+  const row = rows.find((item) => item.id === id && item.blob)
+  if (!row?.blob) return ''
+  return blobToDataUrl(row.blob)
+}
+
+export async function applyHubShared({ server, pending, blobs }) {
+  const db = await openDb()
+  const current = await allRecords(db)
+  const byId = new Map(current.map((row) => [row.id, row]))
+  const nextItems = []
+  const used = new Set()
+  for (const row of current) {
+    const id = row.id
+    if (!id) continue
+    if (pending?.[id]) {
+      if (!pending[id].deleted) {
+        nextItems.push(row)
+        used.add(id)
+      }
+      continue
+    }
+    const entry = server?.get?.(id)
+    if (entry && !entry.deleted && entry.item) {
+      nextItems.push(entry.item)
+      used.add(id)
+    }
+  }
+  for (const [id, entry] of server || []) {
+    if (used.has(id) || entry.deleted || !entry.item || pending?.[id]?.deleted) continue
+    nextItems.push(entry.item)
+    used.add(id)
+  }
+  const keep = new Set(nextItems.map((item) => item.id))
+  for (const row of current) {
+    if (row.id && !keep.has(row.id)) await deleteRecord(db, row.id)
+  }
+  for (const item of nextItems) {
+    if (item.blob) {
+      await putRecord(db, item)
+      continue
+    }
+    if (item.kind === 'folder') {
+      await putRecord(db, { ...item, kind: 'folder', updatedAt: metaUpdatedAt(item) })
+      continue
+    }
+    const packed = blobs?.[item.id]
+    const previous = byId.get(item.id)
+    let blob = previous?.blob || null
+    if (packed?.buffer) blob = new Blob([packed.buffer], { type: packed.mime || item.mimeType || 'image/webp' })
+    if (!blob) continue
+    await putRecord(db, {
+      ...item,
+      kind: 'file',
+      blob,
+      mimeType: item.mimeType || blob.type || 'image/webp',
+      bytes: blob.size || item.bytes || 0,
+      updatedAt: metaUpdatedAt(item),
+    })
+  }
 }

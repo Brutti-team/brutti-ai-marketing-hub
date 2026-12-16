@@ -285,9 +285,15 @@
   .files-hub-page > .page-header {
     flex-direction: column;
     align-items: center;
-    padding-inline: 96px;
+    padding-inline: 16px;
+    padding-top: 8px;
   }
-  .files-hub-page > .page-header .page-actions,
+  .files-hub-page > .page-header .page-actions {
+    position: static;
+    justify-content: center;
+    width: 100%;
+    margin-top: 10px;
+  }
   .files-hub-page > .page-header .page-actions .button { width: auto; }
   .files-hub-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .files-hub-card { padding: 8px; border-radius: 14px; }
