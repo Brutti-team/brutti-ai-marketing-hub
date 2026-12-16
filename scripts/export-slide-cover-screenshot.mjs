@@ -58,17 +58,20 @@ await page.route('**/*', async (route) => {
   return route.abort()
 })
 await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 })
-const jpeg = await page.evaluate(async ({ model, base }) => {
+const images = await page.evaluate(async ({ model, base }) => {
   const { renderSlideJpegs } = await import('/brutti-ai-marketing-hub/src/lib/slidesPptx.js')
-  const images = await renderSlideJpegs(model, { base })
-  return images[0]
+  return renderSlideJpegs(model, { base })
 }, { model, base: '/brutti-ai-marketing-hub/' })
-assert.ok(jpeg?.startsWith('data:image/jpeg'))
-assert.ok(!/Benua|Sdn Bhd/i.test(jpeg.slice(0, 80)))
-await page.setContent(`<!doctype html><html><body style="margin:0;background:#0c110e"><img src="${jpeg}" width="1920" height="1080" alt="Cover slide"/></body></html>`)
-const file = path.join(outDir, 'export-slide-cover.png')
-await page.screenshot({ path: file, fullPage: false })
-writeFileSync(path.join(outDir, 'export-slide-cover.jpg'), Buffer.from(jpeg.split(',')[1], 'base64'))
+assert.equal(images.length, 5)
+assert.ok(images[0]?.startsWith('data:image/jpeg'))
+const names = ['cover', 'kpis', 'chart', 'tops', 'notes']
+for (let i = 0; i < names.length; i += 1) {
+  const jpeg = images[i]
+  await page.setContent(`<!doctype html><html><body style="margin:0;background:#0c110e"><img src="${jpeg}" width="1920" height="1080" alt="${names[i]}"/></body></html>`)
+  const file = path.join(outDir, `export-slide-${names[i]}.png`)
+  await page.screenshot({ path: file, fullPage: false })
+  writeFileSync(path.join(outDir, `export-slide-${names[i]}.jpg`), Buffer.from(jpeg.split(',')[1], 'base64'))
+}
 await browser.close()
 await server.close()
-console.log(file)
+console.log(path.join(outDir, 'export-slide-kpis.png'))

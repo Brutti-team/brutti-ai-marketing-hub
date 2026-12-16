@@ -84,6 +84,8 @@ assert.ok(renderer.includes('cache: \'no-store\''), 'thumbs must bypass the dash
 assert.ok(renderer.includes('renderSlideImages'), 'export must retry without thumbs if toDataURL is tainted')
 assert.ok(!/Benua Brutti|Sdn Bhd/i.test(renderer), 'cover must not show the company name')
 assert.match(renderer, /eyebrow\(ctx, 'Brutti', cx/)
+assert.match(renderer, /eyebrow\(ctx, 'Performance summary', cx/)
+assert.match(renderer, /spaced\(ctx, 'PLATFORM', platformMid/)
 assert.ok(!/\b(price|harga|token|secret)\b/i.test(JSON.stringify(all)))
 
 

@@ -216,46 +216,64 @@ function drawCover(ctx, m, a) {
 
 function drawKpis(ctx, m, a) {
   background(ctx)
+  const cx = W / 2
   const rowCount = m.rows.length
   const tableH = 66 + rowCount * 88 + 2
   const total = 30 + 14 + 80 + 44 + 322 + 36 + tableH
   let y = 72 + (936 - total) / 2
-  eyebrow(ctx, 'Performance summary', 96, y + 15)
+  eyebrow(ctx, 'Performance summary', cx, y + 15, 'center')
   y += 30 + 14
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-  ctx.font = font(700, 76, SERIF); ctx.fillStyle = CREAM
-  ctx.fillText('Key figures ', 96, y + 40)
-  const lead = ctx.measureText('Key figures ').width
-  ctx.fillStyle = MINT; ctx.fillText(`· ${m.periodTitle}`, 96 + lead, y + 40)
+  ctx.textBaseline = 'middle'
+  ctx.font = font(700, 76, SERIF)
+  const title = 'Key figures '
+  const period = `· ${m.periodTitle}`
+  ctx.fillStyle = CREAM
+  const titleW = ctx.measureText(title).width
+  ctx.fillStyle = MINT
+  const periodW = ctx.measureText(period).width
+  const titleX = cx - (titleW + periodW) / 2
+  ctx.textAlign = 'left'
+  ctx.fillStyle = CREAM
+  ctx.fillText(title, titleX, y + 40)
+  ctx.fillStyle = MINT
+  ctx.fillText(period, titleX + titleW, y + 40)
   y += 80 + 44
   const cw = (1728 - 96) / 5
   m.kpis.forEach((k, i) => {
     const x = 96 + i * (cw + 24)
+    const mid = x + cw / 2
     roundRect(ctx, x, y, cw, 322, 28); ctx.fillStyle = k.tone; ctx.fill()
     let cy = y + 34
-    ctx.fillStyle = '#3e4641'; ctx.font = font(800, 26); ctx.fillText(k.label, x + 32, cy + 18)
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#3e4641'; ctx.font = font(800, 26); ctx.fillText(k.label, mid, cy + 18)
     cy += 36 + 14
     ctx.fillStyle = '#18201b'; ctx.font = font(800, 84); ctx.textBaseline = 'middle'
-    spaced(ctx, k.value, x + 32, cy + 42, -2.5)
+    spaced(ctx, k.value, mid, cy + 42, -2.5, 'center')
     cy += 84 + 14
     ctx.font = font(800, 28); ctx.fillStyle = k.delta === null ? '#6a716c' : k.up ? '#1d7a4c' : '#b3412b'
-    ctx.fillText(k.delta === null ? 'No comparison' : k.delta, x + 32, cy + 19)
+    ctx.textAlign = 'center'
+    ctx.fillText(k.delta === null ? 'No comparison' : k.delta, mid, cy + 19)
     cy += 38 + 14
     ctx.font = font(600, 21); ctx.fillStyle = '#5d655f'
-    wrapWords(ctx, k.note, cw - 64).forEach((line, li) => ctx.fillText(line, x + 32, cy + 14 + li * 28.7))
+    wrapWords(ctx, k.note, cw - 48).forEach((line, li) => ctx.fillText(line, mid, cy + 14 + li * 28.7))
   })
   y += 322 + 36
   card(ctx, 96, y, 1728, tableH)
   const edges = [132, 132 + 473.2, 132 + 473.2 + 295.7, 132 + 473.2 + 2 * 295.7, 132 + 473.2 + 3 * 295.7, 1788]
+  const platformMid = (edges[0] + edges[1]) / 2
   ctx.fillStyle = MINT; ctx.font = font(800, 22); ctx.textBaseline = 'middle'
-  spaced(ctx, 'PLATFORM', 132, y + 33, 22 * 0.12)
+  spaced(ctx, 'PLATFORM', platformMid, y + 33, 22 * 0.12, 'center')
   ;['POSTS', 'VIEWS', 'REACH', 'INTERACTIONS'].forEach((label, i) => spaced(ctx, label, edges[i + 2], y + 33, 22 * 0.12, 'right'))
   m.rows.forEach((row, i) => {
     const ry = y + 66 + i * 88
     ctx.fillStyle = 'rgba(168,230,207,.14)'; ctx.fillRect(97, ry, 1726, 1)
+    ctx.font = font(700, 32)
+    const nameW = ctx.measureText(row.name).width
+    const groupW = 44 + 16 + nameW
+    const gx = platformMid - groupW / 2
     const icon = platformIcon(a, row.id)
-    if (icon) ctx.drawImage(icon, 132, ry + 22, 44, 44)
-    ctx.fillStyle = CREAM; ctx.font = font(700, 32); ctx.textAlign = 'left'; ctx.fillText(row.name, 132 + 44 + 16, ry + 45)
+    if (icon) ctx.drawImage(icon, gx, ry + 22, 44, 44)
+    ctx.fillStyle = CREAM; ctx.textAlign = 'left'; ctx.fillText(row.name, gx + 44 + 16, ry + 45)
     ctx.textAlign = 'right'
     ;[row.posts, row.views, row.reach].forEach((v, c) => ctx.fillText(v, edges[c + 2], ry + 45))
     if (row.share) {
