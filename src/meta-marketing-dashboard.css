@@ -332,3 +332,15 @@ html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
 @media (max-width: 700px) {
   .mmd-kpi { min-height: 96px; }
 }
+
+
+/* Center the Top Posting by Month section heading and month selector. */
+.mmd-card:has(> .mmd-posts) > .mmd-card-head {
+  justify-content: center;
+  text-align: center;
+}
+.mmd-card:has(> .mmd-posts) > .mmd-card-head > div {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
