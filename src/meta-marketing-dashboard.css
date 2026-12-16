@@ -348,3 +348,11 @@ html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
 
 /* Center the View Post link beneath each post's metrics. */
 .mmd-post .mmd-view-post { grid-column: 1 / -1; justify-self: center; }
+
+
+/* Give the centered View Post action a little more width. */
+.mmd-post .mmd-view-post {
+  min-width: 140px;
+  padding-left: 22px;
+  padding-right: 22px;
+}
