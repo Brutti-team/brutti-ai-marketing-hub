@@ -612,7 +612,7 @@ export async function saveKolDirectoryToGithub(kol) {
   }
 }
 
-export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = {}) {
+export async function sendAllEditsToGithub({ products = [], deletedIds = [], clearParkedIfWaiting = false } = {}) {
   if (!isGithubAutosaveActive()) return { ok: false, error: new Error('GitHub save is not set up yet.') }
   const recoveryFailures = []
   for (const product of products) {
@@ -633,6 +633,20 @@ export async function sendAllEditsToGithub({ products = [], deletedIds = [] } = 
     const error = recoveryFailures[0] || new Error('Some edits could not be queued. Recover them in Settings.')
     return { ...result, ok: false, error }
   }
+  if (result.parkedWaiting && clearParkedIfWaiting) {
+    const discarded = await discardParkedGalleryJobs({ reason: 'cleared-from-sync-button' })
+    if (discarded.discarded) {
+      return {
+        ok: true,
+        remaining: 0,
+        flushed: result.flushed || 0,
+        archivedParked: (result.archivedParked || 0) + discarded.discarded,
+        restored: result.restored || 0,
+        parkedCleared: discarded.discarded,
+        parkedNames: result.parkedNames || [],
+      }
+    }
+  }
   if (result.ok && !result.flushed) {
     // Empty sync authenticates against the existing Worker without writing data.
     try {
@@ -652,6 +666,15 @@ export function notifyGithubSaveResult(toast, result, { waitingText, savedText, 
   if (!toast) return result
   if (result?.skipped) {
     if (result.remaining) toast(result.offline ? 'Saved on this device — waiting for internet' : 'Waiting to sync — set up GitHub save')
+    return result
+  }
+  if (result?.parkedCleared) {
+    const who = result.parkedNames?.length
+      ? ` for ${result.parkedNames.slice(0, 3).join(', ')}${result.parkedNames.length > 3 ? ` and ${result.parkedNames.length - 3} more` : ''}`
+      : ''
+    toast(result.flushed
+      ? `Saved to GitHub. Queued photos${who} were set aside on this device.`
+      : `Queued photos${who} were set aside on this device.`)
     return result
   }
   if (result?.parkedWaiting) {

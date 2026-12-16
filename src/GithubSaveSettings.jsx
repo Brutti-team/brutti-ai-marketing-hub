@@ -68,7 +68,14 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
         throw new Error('GitHub save settings could not be stored.')
       }
       const payload = onCollectLocalEdits ? await onCollectLocalEdits() : { products: [], deletedIds: [] }
-      const result = await sendAllEditsToGithub(payload)
+      const result = await sendAllEditsToGithub({ ...payload, clearParkedIfWaiting: true })
+      if (result.parkedCleared) {
+        setVerified(true)
+        report(result.flushed
+          ? 'Saved to GitHub. Queued photos were set aside on this device.'
+          : 'Queued photos were set aside on this device.')
+        return
+      }
       if (result.parkedWaiting) {
         setVerified(true)
         if (result.flushed) report('Saved to GitHub')

@@ -421,14 +421,20 @@ function GithubSyncControl({ onSetup, toast }) {
   const waiting = status.pending > 0 || !status.online
   const saved = status.phase === 'saved' && !waiting && status.configured
   const label = !status.ready && !failed ? 'Checking…' : !status.configured ? 'Set up sync' : syncing ? 'Syncing…' : failed ? (status.needsRecovery ? 'Recover edits' : 'Retry sync') : waiting ? (status.pending ? `Pending ${status.pending}` : 'Offline') : saved ? 'Synced' : 'Sync'
-  const detail = !status.configured ? 'Set up GitHub save in Settings. Edits remain on this device until synced.' : failed ? status.error : syncing ? 'Sending changes to GitHub' : waiting ? 'Changes will retry when online' : saved ? 'GitHub confirmed sync' : 'Sync pending edits and check the GitHub connection'
+  const parkedOnly = status.pending > 0 && status.parked === status.pending
+  const detail = !status.configured ? 'Set up GitHub save in Settings. Edits remain on this device until synced.' : failed ? status.error : syncing ? 'Sending changes to GitHub' : parkedOnly ? 'Tap to set aside queued photos on this device. GitHub is not overwritten.' : waiting ? 'Changes will retry when online' : saved ? 'GitHub confirmed sync' : 'Sync pending edits and check the GitHub connection'
   const syncNow = async () => {
     if (!status.configured) { onSetup(); toast('Open GitHub save in Settings to connect this browser.'); return }
     if (status.needsRecovery) { onSetup(); toast('Open GitHub save in Settings to recover the local edits.'); return }
     if (!status.online) { toast('Offline — changes will sync when you reconnect.'); return }
     try {
-      const result = await sendAllEditsToGithub()
+      const result = await sendAllEditsToGithub({ clearParkedIfWaiting: true })
       const current = getGithubSyncStatus()
+      if (result.parkedCleared) {
+        notifyGithubSaveResult(toast, result)
+        window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
+        return
+      }
       if (result.parkedWaiting) {
         notifyGithubSaveResult(toast, result)
         return
