@@ -113,7 +113,7 @@ async function run(name, viewport, extras = {}) {
   assert.equal(errors.filter((text) => /Export slide failed|tainted|SecurityError/i.test(text)).length, 0, errors.join('\n'))
   assert.doesNotMatch(label, /Cuba lagi|Try again/i)
   assert.match(fileName, /\.pptx$/i)
-  assert.ok(fileName.startsWith('Brutti-Laporan-Pemasaran-'))
+  assert.ok(fileName.startsWith('Brutti-Marketing-Report-'))
   const header = Buffer.alloc(4)
   const fd = await import('node:fs')
   const fh = fd.openSync(dest, 'r')

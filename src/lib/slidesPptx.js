@@ -161,34 +161,56 @@ function platformIcon(a, id) { return id === 'instagram' ? a.igIcon : a.fbIcon }
 
 function drawCover(ctx, m, a) {
   background(ctx)
-  if (a.logo) { ctx.globalAlpha = 0.1; ctx.drawImage(a.logo, 1180, 120, 900, 900); ctx.globalAlpha = 1 }
-  let y = 156
-  if (a.logo) ctx.drawImage(a.logo, 96, y, 210, 210)
-  y += 210 + 36
-  eyebrow(ctx, 'Brutti · Benua Brutti Sdn Bhd', 96, y + 15)
-  y += 30 + 36
-  ctx.fillStyle = CREAM; ctx.font = font(700, 128, SERIF); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-  ctx.fillText('Laporan', 96, y + 64)
-  ctx.fillText('Pemasaran', 96, y + 192)
-  y += 256 + 36
-  let x = 96
-  m.cover.platforms.forEach((id, index) => {
+  const cx = W / 2
+  if (a.logo) {
+    ctx.globalAlpha = 0.08
+    ctx.drawImage(a.logo, cx - 380, 80, 760, 760)
+    ctx.globalAlpha = 1
+  }
+  const logoSize = 240
+  let y = 132
+  if (a.logo) ctx.drawImage(a.logo, cx - logoSize / 2, y, logoSize, logoSize)
+  y += logoSize + 20
+  eyebrow(ctx, 'Brutti', cx, y + 15, 'center')
+  y += 30 + 28
+  ctx.fillStyle = CREAM
+  ctx.font = font(700, 112, SERIF)
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'center'
+  ctx.fillText('Marketing', cx, y + 56)
+  ctx.fillText('Report', cx, y + 164)
+  y += 220 + 28
+  ctx.font = font(700, 40)
+  const names = m.cover.platforms.map((id) => (id === 'instagram' ? 'Instagram' : 'Facebook'))
+  const ampW = ctx.measureText('&').width
+  const nameWs = names.map((name) => ctx.measureText(name).width)
+  const rowW = names.reduce((sum, _name, i) => sum + 52 + 14 + nameWs[i], 0) + (names.length > 1 ? ampW + 44 : 0)
+  let x = cx - rowW / 2
+  names.forEach((name, index) => {
+    const id = m.cover.platforms[index]
     if (index) {
-      ctx.fillStyle = '#5d7167'; ctx.font = font(700, 40); ctx.fillText('&', x + 22, y + 26)
-      x += ctx.measureText('&').width + 44
+      ctx.fillStyle = '#5d7167'
+      ctx.textAlign = 'left'
+      ctx.fillText('&', x + 22, y + 26)
+      x += ampW + 44
     }
     const icon = platformIcon(a, id)
     if (icon) ctx.drawImage(icon, x, y, 52, 52)
-    ctx.fillStyle = CREAM; ctx.font = font(700, 40)
-    const name = id === 'instagram' ? 'Instagram' : 'Facebook'
+    ctx.fillStyle = CREAM
+    ctx.font = font(700, 40)
+    ctx.textAlign = 'left'
     ctx.fillText(name, x + 52 + 14, y + 26)
-    x += 52 + 14 + ctx.measureText(name).width
+    x += 52 + 14 + nameWs[index]
   })
   y += 52 + 36
   ctx.font = font(800, 32)
   const pillW = ctx.measureText(m.cover.period).width + 64
-  roundRect(ctx, 96, y, pillW, 76, 38); ctx.fillStyle = MINT; ctx.fill()
-  ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.fillText(m.cover.period, 96 + 32, y + 38)
+  roundRect(ctx, cx - pillW / 2, y, pillW, 76, 38)
+  ctx.fillStyle = MINT
+  ctx.fill()
+  ctx.fillStyle = INK
+  ctx.textAlign = 'center'
+  ctx.fillText(m.cover.period, cx, y + 38)
   footer(ctx, a)
 }
 
@@ -198,12 +220,12 @@ function drawKpis(ctx, m, a) {
   const tableH = 66 + rowCount * 88 + 2
   const total = 30 + 14 + 80 + 44 + 322 + 36 + tableH
   let y = 72 + (936 - total) / 2
-  eyebrow(ctx, 'Ringkasan prestasi', 96, y + 15)
+  eyebrow(ctx, 'Performance summary', 96, y + 15)
   y += 30 + 14
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
   ctx.font = font(700, 76, SERIF); ctx.fillStyle = CREAM
-  ctx.fillText('Angka utama ', 96, y + 40)
-  const lead = ctx.measureText('Angka utama ').width
+  ctx.fillText('Key figures ', 96, y + 40)
+  const lead = ctx.measureText('Key figures ').width
   ctx.fillStyle = MINT; ctx.fillText(`· ${m.periodTitle}`, 96 + lead, y + 40)
   y += 80 + 44
   const cw = (1728 - 96) / 5
@@ -217,7 +239,7 @@ function drawKpis(ctx, m, a) {
     spaced(ctx, k.value, x + 32, cy + 42, -2.5)
     cy += 84 + 14
     ctx.font = font(800, 28); ctx.fillStyle = k.delta === null ? '#6a716c' : k.up ? '#1d7a4c' : '#b3412b'
-    ctx.fillText(k.delta === null ? 'Tiada perbandingan' : k.delta, x + 32, cy + 19)
+    ctx.fillText(k.delta === null ? 'No comparison' : k.delta, x + 32, cy + 19)
     cy += 38 + 14
     ctx.font = font(600, 21); ctx.fillStyle = '#5d655f'
     wrapWords(ctx, k.note, cw - 64).forEach((line, li) => ctx.fillText(line, x + 32, cy + 14 + li * 28.7))
@@ -227,7 +249,7 @@ function drawKpis(ctx, m, a) {
   const edges = [132, 132 + 473.2, 132 + 473.2 + 295.7, 132 + 473.2 + 2 * 295.7, 132 + 473.2 + 3 * 295.7, 1788]
   ctx.fillStyle = MINT; ctx.font = font(800, 22); ctx.textBaseline = 'middle'
   spaced(ctx, 'PLATFORM', 132, y + 33, 22 * 0.12)
-  ;['SIARAN', 'TONTONAN', 'JANGKAUAN', 'INTERAKSI'].forEach((label, i) => spaced(ctx, label, edges[i + 2], y + 33, 22 * 0.12, 'right'))
+  ;['POSTS', 'VIEWS', 'REACH', 'INTERACTIONS'].forEach((label, i) => spaced(ctx, label, edges[i + 2], y + 33, 22 * 0.12, 'right'))
   m.rows.forEach((row, i) => {
     const ry = y + 66 + i * 88
     ctx.fillStyle = 'rgba(168,230,207,.14)'; ctx.fillRect(97, ry, 1726, 1)
@@ -249,9 +271,9 @@ function drawKpis(ctx, m, a) {
 function drawChart(ctx, m, a) {
   background(ctx)
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  eyebrow(ctx, 'Graf', W / 2, 71, 'center')
+  eyebrow(ctx, 'Chart', W / 2, 71, 'center')
   ctx.fillStyle = CREAM; ctx.font = font(700, 76, SERIF); ctx.textAlign = 'center'
-  ctx.fillText('Interaksi', W / 2, 138)
+  ctx.fillText('Interactions', W / 2, 138)
   // centred legend: coloured line, name, total
   ctx.font = font(800, 30)
   const items = m.chart.series.map((line) => {
@@ -313,27 +335,27 @@ function drawTops(ctx, m, a) {
   y += 30 + 14
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
   ctx.font = font(700, 76, SERIF); ctx.fillStyle = CREAM
-  ctx.fillText('Siaran terbaik ', 96, y + 40)
-  const lead = ctx.measureText('Siaran terbaik ').width
+  ctx.fillText('Top posts ', 96, y + 40)
+  const lead = ctx.measureText('Top posts ').width
   ctx.fillStyle = MINT; ctx.fillText(`· ${m.tops.monthTitle}`, 96 + lead, y + 40)
   y += 80 + 8
   ctx.font = font(600, 26); ctx.fillStyle = '#b8c7bf'
-  ctx.fillText('Disusun ikut interaksi, sama seperti senarai Top Posting di dashboard', 96, y + 18)
+  ctx.fillText('Ranked by interactions, same as Top posting on the dashboard', 96, y + 18)
   y += 36 + 30
   const items = m.tops.items
   if (!items.length) {
     card(ctx, 96, y, 1728, 150)
-    ctx.fillStyle = '#b8c7bf'; ctx.font = font(600, 30); ctx.fillText('Tiada post dalam tempoh ini.', 132, y + 75)
+    ctx.fillStyle = '#b8c7bf'; ctx.font = font(600, 30); ctx.fillText('No posts in this period.', 132, y + 75)
     footer(ctx, a); return
   }
   const rowH = 155
   card(ctx, 96, y, 1728, 66 + items.length * rowH + 1)
   const right = { views: 1388, reach: 1578, inter: 1788 }
   ctx.fillStyle = MINT; ctx.font = font(800, 22)
-  spaced(ctx, 'SIARAN', 202, y + 33, 22 * 0.12)
-  spaced(ctx, 'TONTONAN', right.views, y + 33, 22 * 0.12, 'right')
-  spaced(ctx, 'JANGKAUAN', right.reach, y + 33, 22 * 0.12, 'right')
-  spaced(ctx, 'INTERAKSI', right.inter, y + 33, 22 * 0.12, 'right')
+  spaced(ctx, 'POST', 202, y + 33, 22 * 0.12)
+  spaced(ctx, 'VIEWS', right.views, y + 33, 22 * 0.12, 'right')
+  spaced(ctx, 'REACH', right.reach, y + 33, 22 * 0.12, 'right')
+  spaced(ctx, 'INTERACTIONS', right.inter, y + 33, 22 * 0.12, 'right')
   items.forEach((it, i) => {
     const ry = y + 66 + i * rowH
     ctx.fillStyle = 'rgba(168,230,207,.14)'; ctx.fillRect(97, ry, 1726, 1)
@@ -366,9 +388,9 @@ function drawTops(ctx, m, a) {
 
 function drawNotes(ctx, m, a) {
   background(ctx)
-  eyebrow(ctx, 'Nota ringkas', 96, 98 + 15)
+  eyebrow(ctx, 'Brief notes', 96, 98 + 15)
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = CREAM; ctx.font = font(700, 76, SERIF)
-  ctx.fillText('Perkara yang menonjol', 96, 98 + 30 + 14 + 40)
+  ctx.fillText('What stood out', 96, 98 + 30 + 14 + 40)
   if (a.logo) ctx.drawImage(a.logo, 1824 - 150, 72, 150, 150)
   let y = 262
   m.notes.forEach((note, i) => {
@@ -413,7 +435,7 @@ export async function buildSlidesPptx(images, { PptxGenJS } = {}) {
   const pptx = new Lib()
   pptx.defineLayout({ name: 'BD89_16x9', width: 13.333, height: 7.5 })
   pptx.layout = 'BD89_16x9'
-  pptx.title = 'Brutti Laporan Pemasaran'
+  pptx.title = 'Brutti Marketing Report'
   pptx.author = 'Brutti AI Marketing Hub'
   images.forEach((data) => {
     const slide = pptx.addSlide()
@@ -438,11 +460,9 @@ function renderSlideImages(canvas, ctx, model, assets) {
   return images
 }
 
-export async function exportSlidesPptx(model, { base = '/', onProgress } = {}) {
-  // Start loading the library while the slide images are drawn.
-  const libPromise = import('pptxgenjs')
+export async function renderSlideJpegs(model, { base = '/', onProgress } = {}) {
   await ensureFonts()
-  onProgress?.('Menyediakan gambar…')
+  onProgress?.('Preparing slides…')
   const [logo, fbIcon, igIcon] = await Promise.all([
     loadLogo(base),
     loadRaster(`${base}icons/facebook-logo.png`),
@@ -455,6 +475,12 @@ export async function exportSlidesPptx(model, { base = '/', onProgress } = {}) {
   let images = renderSlideImages(canvas, ctx, model, { logo, fbIcon, igIcon, thumbs })
   if (!images) images = renderSlideImages(canvas, ctx, model, { logo, fbIcon, igIcon, thumbs: [] })
   if (!images) throw new Error('Export slide could not render')
+  return images
+}
+
+export async function exportSlidesPptx(model, { base = '/', onProgress } = {}) {
+  const libPromise = import('pptxgenjs')
+  const images = await renderSlideJpegs(model, { base, onProgress })
   const mod = await libPromise
   const PptxGenJS = mod?.default || mod
   const pptx = await buildSlidesPptx(images, { PptxGenJS })
