@@ -21,8 +21,9 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
+  position: relative;
   width: 100%;
   min-height: 38px;
   margin: 0;
@@ -43,7 +44,14 @@
   color: #7e8b83;
 }
 
+.hub-date-picker-text {
+  width: 100%;
+  text-align: center;
+}
+
 .hub-date-picker-icon {
+  position: absolute;
+  right: 11px;
   flex: none;
   color: currentColor;
   opacity: .7;
