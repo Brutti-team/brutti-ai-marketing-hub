@@ -157,9 +157,6 @@ function triggerDownload(blob, fileName) {
   document.body.appendChild(link); link.click(); link.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
-function wait(ms) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms))
-}
 
 export async function exportFilesHubJpg() {
   const rows = await listHubExportRows()
