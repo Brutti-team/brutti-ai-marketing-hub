@@ -1740,11 +1740,11 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const selectedIndex = selected ? Math.max(0, visible.findIndex((product) => (product.id || product.name) === (selected.id || selected.name))) : 0
   const modalVisualRef = useRef(null)
   const [modalPhotoSrc, setModalPhotoSrc] = useState('')
-  const [lightboxSrc, setLightboxSrc] = useState('')
+  const [lightbox, setLightbox] = useState(null)
   useEffect(() => {
     if (!selected) {
       setModalPhotoSrc('')
-      setLightboxSrc('')
+      setLightbox(null)
       return undefined
     }
     let observer
@@ -1769,11 +1769,11 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     }
   }, [selected, selectedImage])
   useEffect(() => {
-    if (!lightboxSrc) return undefined
-    const onKey = (event) => { if (event.key === 'Escape') setLightboxSrc('') }
+    if (!lightbox) return undefined
+    const onKey = (event) => { if (event.key === 'Escape') setLightbox(null) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lightboxSrc])
+  }, [lightbox])
 
   return (
     <div className="page product-library-page">
@@ -1809,15 +1809,15 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={selected.galleryCleared || photoOverrideFor(selected) ? '1' : undefined}>
             <div className="modal-head"><div>{SHOW_PRODUCT_MODAL_EYEBROW ? <span className="eyebrow">PRODUCT LIBRARY</span> : null}<h2>{selected.name}</h2>{SHOW_PRODUCT_ID_BADGE || selected.category ? <span className="product-modal-category">{[SHOW_PRODUCT_ID_BADGE ? selected.id : '', selected.category].filter(Boolean).join(' · ')}</span> : null}</div><button type="button" className="icon-button" aria-label="Close" onClick={() => setSelected(null)}>✕</button></div>
-            <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc || SHOW_PRODUCT_EDIT_BUTTON ? <div className="product-photo-actions">{modalPhotoSrc ? <><button type="button" className="button secondary small" onClick={() => setLightboxSrc(modalPhotoSrc)}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}</div>
+            <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc || SHOW_PRODUCT_EDIT_BUTTON ? <div className="product-photo-actions">{modalPhotoSrc ? <><button type="button" className="button secondary small" onClick={() => { const gallery = modalVisualRef.current?.querySelector(".product-gallery"); const sources = JSON.parse(gallery?.dataset.gallerySources || "[]"); setLightbox({ sources, index: Number(gallery?.dataset.galleryIndex || 0) }) }}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}</div>
             <div className="product-modal-body">{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}{(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}</div>
           </div>
         </div>
         ) : null}
-        {lightboxSrc ? (
-        <div className="product-lightbox" role="dialog" aria-modal="true" aria-label="Full picture" onMouseDown={(event) => event.target === event.currentTarget && setLightboxSrc('')}>
-          <button type="button" className="icon-button" aria-label="Close" onClick={() => setLightboxSrc('')}>✕</button>
-          <img src={lightboxSrc} alt={selected?.name || 'Product photo'} />
+        {lightbox?.sources?.length ? (
+        <div className="product-lightbox" role="dialog" aria-modal="true" aria-label="Full picture" onMouseDown={(event) => event.target === event.currentTarget && setLightbox(null)}>
+          <button type="button" className="icon-button product-lightbox-close" aria-label="Close" onClick={() => setLightbox(null)}>✕</button>
+          <ProductImageGallery sources={lightbox.sources.map((src, index) => ({ src, id: `lightbox-${index}` }))} initialIndex={lightbox.index} alt={selected?.name || 'Product photo'} fit="contain" className="product-lightbox-gallery" showArrows showDots/>
         </div>
         ) : null}
       {!visible.length ? <div className="empty-list">No products match this search.</div> : null}</div>
