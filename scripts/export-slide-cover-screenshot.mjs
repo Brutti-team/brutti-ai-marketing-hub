@@ -26,10 +26,20 @@ const model = buildSlideModel({
   before: { views: 137337, reach: 78976, interactions: 1156, posts: 137, rate: 1.46 },
   fb: { posts: 69, views: 26754, reach: 17645, interactions: 330 },
   ig: { posts: 69, views: 31294, reach: 17859, interactions: 589 },
-  topPosts: [],
+  topPosts: [
+    { platform: 'facebook', time: day(7), type: 'Gambar', title: 'Fourth place post', views: 410, reach: 180, interactions: 12, thumbnailUrl: '' },
+    { platform: 'instagram', time: day(6), type: 'Carousel', title: 'Highest interactions this month', views: 2800, reach: 1148, interactions: 89, thumbnailUrl: '' },
+    { platform: 'facebook', time: day(9), type: 'Video', title: 'Third by interactions', views: 980, reach: 620, interactions: 31, thumbnailUrl: '' },
+    { platform: 'instagram', time: day(4), type: 'Reel', title: 'Second strongest post', views: 1940, reach: 870, interactions: 64, thumbnailUrl: '' },
+  ],
   syncedAt: '2026-12-09T09:03:39.343Z', rangeFrom: day(11), rangeTo: new Date(2026, 11, 10).getTime(),
 })
 assert.ok(!/Benua|Sdn/i.test(JSON.stringify(model)))
+assert.equal(model.tops.items[0].rank, 1)
+assert.equal(model.tops.items[0].title, 'Highest interactions this month')
+assert.equal(model.tops.items[1].title, 'Second strongest post')
+assert.equal(model.tops.items[2].title, 'Third by interactions')
+assert.equal(model.tops.items[3].title, 'Fourth place post')
 
 const srcLink = path.join(repoRoot, 'app/src')
 if (!existsSync(srcLink)) symlinkSync(path.join(repoRoot, 'src'), srcLink)
@@ -72,6 +82,13 @@ for (let i = 0; i < names.length; i += 1) {
   await page.screenshot({ path: file, fullPage: false })
   writeFileSync(path.join(outDir, `export-slide-${names[i]}.jpg`), Buffer.from(jpeg.split(',')[1], 'base64'))
 }
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 } })
+for (const name of ['cover', 'kpis', 'tops']) {
+  const jpeg = images[names.indexOf(name)]
+  await phone.setContent(`<!doctype html><html><body style="margin:0;background:#0c110e;display:flex;align-items:flex-start;justify-content:center"><img src="${jpeg}" width="390" alt="${name}"/></body></html>`)
+  await phone.screenshot({ path: path.join(outDir, `export-slide-${name}-phone.png`), fullPage: false })
+}
+await phone.close()
 await browser.close()
 await server.close()
-console.log(path.join(outDir, 'export-slide-cover.png'))
+console.log(path.join(outDir, 'export-slide-tops.png'))

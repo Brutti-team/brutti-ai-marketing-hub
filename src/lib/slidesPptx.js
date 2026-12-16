@@ -347,37 +347,53 @@ function drawChart(ctx, m, a) {
 
 function drawTops(ctx, m, a) {
   background(ctx)
+  const cx = W / 2
   let y = 72
-  eyebrow(ctx, 'Top posting by month', 96, y + 15)
+  eyebrow(ctx, 'Top posting by month', cx, y + 15, 'center')
   y += 30 + 14
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-  ctx.font = font(700, 76, SERIF); ctx.fillStyle = CREAM
-  ctx.fillText('Top posts ', 96, y + 40)
-  const lead = ctx.measureText('Top posts ').width
-  ctx.fillStyle = MINT; ctx.fillText(`· ${m.tops.monthTitle}`, 96 + lead, y + 40)
+  ctx.textBaseline = 'middle'
+  ctx.font = font(700, 76, SERIF)
+  const title = 'Top posts '
+  const period = `· ${m.tops.monthTitle}`
+  ctx.fillStyle = CREAM
+  const titleW = ctx.measureText(title).width
+  ctx.fillStyle = MINT
+  const periodW = ctx.measureText(period).width
+  const titleX = cx - (titleW + periodW) / 2
+  ctx.textAlign = 'left'
+  ctx.fillStyle = CREAM
+  ctx.fillText(title, titleX, y + 40)
+  ctx.fillStyle = MINT
+  ctx.fillText(period, titleX + titleW, y + 40)
   y += 80 + 8
-  ctx.font = font(600, 26); ctx.fillStyle = '#b8c7bf'
-  ctx.fillText('Ranked by interactions, same as Top posting on the dashboard', 96, y + 18)
+  ctx.font = font(600, 26); ctx.fillStyle = '#b8c7bf'; ctx.textAlign = 'center'
+  ctx.fillText('Ranked by interactions, highest first', cx, y + 18)
   y += 36 + 30
   const items = m.tops.items
   if (!items.length) {
     card(ctx, 96, y, 1728, 150)
-    ctx.fillStyle = '#b8c7bf'; ctx.font = font(600, 30); ctx.fillText('No posts in this period.', 132, y + 75)
+    ctx.fillStyle = '#b8c7bf'; ctx.font = font(600, 30); ctx.textAlign = 'center'
+    ctx.fillText('No posts in this period.', cx, y + 75)
     footer(ctx, a); return
   }
   const rowH = 155
   card(ctx, 96, y, 1728, 66 + items.length * rowH + 1)
-  const right = { views: 1388, reach: 1578, inter: 1788 }
+  const viewsMid = 1293
+  const reachMid = 1483
+  const interMid = 1683
+  const postMid = 760
   ctx.fillStyle = MINT; ctx.font = font(800, 22)
-  spaced(ctx, 'POST', 202, y + 33, 22 * 0.12)
-  spaced(ctx, 'VIEWS', right.views, y + 33, 22 * 0.12, 'right')
-  spaced(ctx, 'REACH', right.reach, y + 33, 22 * 0.12, 'right')
-  spaced(ctx, 'INTERACTIONS', right.inter, y + 33, 22 * 0.12, 'right')
+  spaced(ctx, 'POST', postMid, y + 33, 22 * 0.12, 'center')
+  spaced(ctx, 'VIEWS', viewsMid, y + 33, 22 * 0.12, 'center')
+  spaced(ctx, 'REACH', reachMid, y + 33, 22 * 0.12, 'center')
+  spaced(ctx, 'INTERACTIONS', interMid, y + 33, 22 * 0.12, 'center')
   items.forEach((it, i) => {
     const ry = y + 66 + i * rowH
     ctx.fillStyle = 'rgba(168,230,207,.14)'; ctx.fillRect(97, ry, 1726, 1)
     const mid = ry + 18 + 59
-    ctx.fillStyle = MINT; ctx.font = font(800, 40); ctx.textAlign = 'left'; ctx.fillText(String(it.rank), 132, mid)
+    ctx.beginPath(); ctx.arc(156, mid, 28, 0, Math.PI * 2); ctx.fillStyle = MINT; ctx.fill()
+    ctx.fillStyle = INK; ctx.font = font(800, 28); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillText(String(it.rank), 156, mid)
     const tx = 202; const ty = ry + 19
     ctx.save(); roundRect(ctx, tx, ty, 118, 118, 20); ctx.clip()
     const thumb = a.thumbs[i]
@@ -392,12 +408,13 @@ function drawTops(ctx, m, a) {
       ctx.drawImage(icon, tx + 86, ty + 86, 42, 42); ctx.restore()
       ctx.beginPath(); ctx.arc(tx + 86 + 21, ty + 86 + 21, 22.5, 0, Math.PI * 2); ctx.strokeStyle = '#121a16'; ctx.lineWidth = 3; ctx.stroke()
     }
+    ctx.textAlign = 'left'
     ctx.fillStyle = CREAM; ctx.font = font(700, 32)
     ctx.fillText(fitText(ctx, it.title, 852), 346, mid - 20)
     ctx.fillStyle = '#9fb3a8'; ctx.font = font(600, 24); ctx.fillText(fitText(ctx, it.meta, 852), 346, mid + 22)
-    ctx.textAlign = 'right'; ctx.fillStyle = CREAM; ctx.font = font(700, 36)
-    ctx.fillText(it.views, right.views, mid); ctx.fillText(it.reach, right.reach, mid)
-    ctx.fillStyle = MINT; ctx.font = font(700, 40); ctx.fillText(it.inter, right.inter, mid)
+    ctx.textAlign = 'center'; ctx.fillStyle = CREAM; ctx.font = font(700, 36)
+    ctx.fillText(it.views, viewsMid, mid); ctx.fillText(it.reach, reachMid, mid)
+    ctx.fillStyle = MINT; ctx.font = font(700, 40); ctx.fillText(it.inter, interMid, mid)
     ctx.textAlign = 'left'
   })
   footer(ctx, a)

@@ -115,7 +115,8 @@ export function buildSlideModel(input) {
   const series = (input.series || []).map((line) => ({ ...line, total: line.values.reduce((t, v) => t + v, 0) }))
   const maxValue = Math.max(0, ...series.flatMap((line) => line.values))
 
-  const tops = (input.topPosts || []).slice(0, 4).map((post, index) => ({
+  const rankedTops = [...(input.topPosts || [])].sort((a, b) => (Number(b?.interactions) || -1) - (Number(a?.interactions) || -1))
+  const tops = rankedTops.slice(0, 4).map((post, index) => ({
     rank: index + 1,
     platform: post.platform,
     platformName: NAMES[post.platform] || 'Facebook',
