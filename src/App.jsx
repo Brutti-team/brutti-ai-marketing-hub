@@ -43,6 +43,7 @@ import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
 import { schedulePlannerSync } from './lib/pushReminders.js'
 import { plannerSync, PLANNER_SYNC_EVENT } from './lib/plannerSync.js'
 import { filesSync, FILES_SYNC_EVENT } from './lib/filesSync.js'
+import { campaignSync, CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
 import { applyHubShared, hubFileDataUrl, listHubMeta } from './lib/hubFilesStore.js'
 import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubKols, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
@@ -75,7 +76,7 @@ import { CardEditButton } from './CardEditButton.jsx'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
 import { OPEN_HUB_ITEM_EVENT, openHubItem } from './lib/hubReminders'
 import { NOT_FOUND_WAIT_MS, startNotificationDeepLink } from './lib/notificationDeepLink'
-import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
+import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, applyCampaignShared, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, readCampaignPhotos, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
 import { campaignFieldsFromKol, campaignKolName, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
@@ -1164,6 +1165,16 @@ function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaign
     onOpenCampaignHandled?.()
   }, [openCampaignId, campaigns, onOpenCampaignHandled])
   useEffect(() => {
+    const onSync = () => {
+      if (workspaceActive) return
+      const list = loadMarketingCampaigns()
+      setCampaigns(list)
+      setLocalCount(list.length)
+    }
+    window.addEventListener(CAMPAIGN_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(CAMPAIGN_SYNC_EVENT, onSync)
+  }, [workspaceActive])
+  useEffect(() => {
     let cancelled = false
     setLocalCount(loadMarketingCampaigns().length)
     if (!workspaceActive) {
@@ -2130,6 +2141,11 @@ function App() {
     getItems: () => listHubMeta(),
     applyShared: (payload) => applyHubShared(payload),
     readBlob: hubFileDataUrl,
+  }), [])
+  useEffect(() => campaignSync().start({
+    getItems: () => loadMarketingCampaigns(),
+    applyShared: applyCampaignShared,
+    readPhotos: readCampaignPhotos,
   }), [])
 
   const toast = useCallback((message) => {

@@ -5,6 +5,7 @@ import { handleReadGet, handleReadMerge } from './readStore.js'
 import { handlePlannerSync, handlePushConfig, handlePushMute, handlePushSubscribe, handlePushTest, handlePushUnsubscribe, runReminderCron } from './reminders.js'
 import { handlePlannerGet, handlePlannerMerge } from './plannerStore.js'
 import { handleFilesBlobGet, handleFilesBlobPut, handleFilesGet, handleFilesMerge } from './filesStore.js'
+import { handleCampaignsBlobGet, handleCampaignsBlobPut, handleCampaignsGet, handleCampaignsMerge } from './campaignsStore.js'
 
 const ALLOWED_ORIGIN = 'https://brutti-team.github.io'
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -587,6 +588,23 @@ export default {
           })
         }
         return json(await handleFilesBlobPut(env, fileId, await request.json().catch(() => ({}))))
+      }
+      if (path === '/v1/data/campaigns' || path.startsWith('/v1/data/campaigns/blob/')) {
+        if (!['GET', 'PUT', 'POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405)
+        await authorize(request, env)
+        if (path === '/v1/data/campaigns') {
+          if (request.method === 'GET') return json(await handleCampaignsGet(env))
+          return json(await handleCampaignsMerge(env, await request.json().catch(() => ({}))))
+        }
+        const photoId = decodeURIComponent(path.slice('/v1/data/campaigns/blob/'.length))
+        if (request.method === 'GET') {
+          const blob = await handleCampaignsBlobGet(env, photoId)
+          return new Response(blob.bytes, {
+            status: 200,
+            headers: { 'Content-Type': blob.mime || 'image/webp', 'Cache-Control': 'no-store', ...corsHeaders() },
+          })
+        }
+        return json(await handleCampaignsBlobPut(env, photoId, await request.json().catch(() => ({}))))
       }
       // Shared Calendar Planner: GET reads it, PUT (or POST) merges changes item by item.
       if (path === '/v1/data/planner') {
