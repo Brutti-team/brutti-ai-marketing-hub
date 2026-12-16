@@ -833,3 +833,52 @@ html[data-theme='dark'] .github-save-form input { background: #161c18; color: #f
 .planner-month-page .pcal-my-months { justify-items:center; text-align:center; }
 .planner-month-page .pcal-my-year,
 .planner-month-page .pcal-my-month { text-align:center; }
+
+
+/* Add Content Plan: center the form content and action buttons. */
+.modal.plan-modal .modal-head {
+  position: relative;
+  justify-content: center;
+  text-align: center;
+}
+.modal.plan-modal .modal-head > div { text-align: center; }
+.modal.plan-modal .modal-head .icon-button {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.modal.plan-modal > label,
+.modal.plan-modal > .two-fields,
+.modal.plan-modal .two-fields > label {
+  text-align: center;
+  align-items: center;
+}
+.modal.plan-modal > label > input,
+.modal.plan-modal > label > textarea,
+.modal.plan-modal .two-fields input,
+.modal.plan-modal .two-fields select {
+  text-align: center;
+}
+.modal.plan-modal .pcal-checklist {
+  text-align: center;
+}
+.modal.plan-modal .pcal-checklist-title {
+  display: block;
+  text-align: center;
+}
+.modal.plan-modal .pcal-check-row {
+  justify-content: center;
+}
+.modal.plan-modal .pcal-check-row input[type="text"],
+.modal.plan-modal .pcal-check-add input {
+  text-align: center;
+}
+.modal.plan-modal .pcal-check-add {
+  justify-content: center;
+}
+.modal.plan-modal .modal-actions {
+  justify-content: center;
+}
+.modal.plan-modal .modal-actions > div {
+  justify-content: center;
+}
