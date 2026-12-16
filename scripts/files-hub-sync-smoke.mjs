@@ -145,4 +145,20 @@ ghost.sync.setHooks({ getItems: () => ghost.items, applyShared: async () => {} }
 const skipped = await ghost.sync.sync()
 assert.equal(skipped.skipped, 'unsupported')
 
+const methodGhost = device('method-ghost', [folder('folder-ghost-2', 'Ghost 2')])
+const methodFetch = async (url, init = {}) => {
+  if (String(url).includes('/v1/data/files') && !String(url).includes('/blob/')) {
+    return new Response(JSON.stringify({ error: 'Method not allowed.' }), { status: 405, headers: { 'Content-Type': 'application/json' } })
+  }
+  return fetchImpl(url, init)
+}
+methodGhost.sync = createFilesSync({
+  storage: { getItem: () => null, setItem() {}, removeItem() {} },
+  fetchImpl: methodFetch,
+  settings: () => ({ url: 'https://w.example', key: 'test-key' }),
+  now: () => clock + UNSUPPORTED_RETRY_MS + 1,
+})
+methodGhost.sync.setHooks({ getItems: () => methodGhost.items, applyShared: async () => {} })
+assert.equal((await methodGhost.sync.sync()).skipped, 'unsupported')
+
 console.log('PASS: Files Hub syncs folders between laptop and phone.')

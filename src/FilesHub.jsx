@@ -4,21 +4,19 @@ import { shrinkImageToWebp } from './lib/imageUpload.js'
 import { CardEditButton } from './CardEditButton.jsx'
 import {
   ROOT_FOLDER_ID,
-  applyHubShared,
   composeFolderSheet,
   createHubFolder,
   deleteHubFile,
   deleteHubFolder,
   folderSheetFileName,
   getHubFolderPath,
-  hubFileDataUrl,
   listHubEntries,
   listHubFolderImages,
   listHubMeta,
   renameHubFolder,
   saveHubFile,
 } from './lib/hubFilesStore.js'
-import { filesSync } from './lib/filesSync.js'
+import { FILES_SYNC_EVENT, filesSync } from './lib/filesSync.js'
 import './files-hub.css'
 
 function FilesIconButton({ label, onClick, children }) {
@@ -138,6 +136,7 @@ export default function FilesHub({ toast }) {
         showEntries(nextFolders, files)
       })
       .catch((err) => { if (!cancelled) setError(err.message || 'Could not read files.') })
+    listHubMeta().then((items) => { if (!cancelled) return filesSync().noteLocalChange(items) }).catch(() => {})
     return () => {
       cancelled = true
       urlsRef.current.forEach((url) => URL.revokeObjectURL(url))
@@ -146,15 +145,9 @@ export default function FilesHub({ toast }) {
   }, [])
 
   useEffect(() => {
-    const sync = filesSync()
-    return sync.start({
-      getItems: () => listHubMeta(),
-      applyShared: async (payload) => {
-        await applyHubShared(payload)
-        await refreshRef.current()
-      },
-      readBlob: hubFileDataUrl,
-    })
+    const onSync = () => { refreshRef.current().catch(() => {}) }
+    window.addEventListener(FILES_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(FILES_SYNC_EVENT, onSync)
   }, [])
 
   useEffect(() => {
@@ -378,7 +371,7 @@ export default function FilesHub({ toast }) {
         {empty ? (
           <div className="files-hub-empty">
             <strong>{folderId ? 'This folder is empty.' : 'No files yet.'}</strong>
-            <p>{folderId ? 'Drop images here, or tap this box.' : 'Drop images here, or tap this box. Each one is stored as WebP.'}</p>
+            <p>{folderId ? 'Drop images here, or tap this box.' : 'Open Files on the laptop first. Folders from there appear here after they sync.'}</p>
           </div>
         ) : (
           <div className="files-hub-grid">

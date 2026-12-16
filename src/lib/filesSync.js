@@ -208,7 +208,7 @@ export function createFilesSync({
         ? await request('PUT', '/v1/data/files', { changes: await changesWithPhotos(pendingRows) })
         : await request('GET', '/v1/data/files')
     } catch (error) {
-      if (error.status === 404) { state.unsupportedAt = Math.max(now(), 1); state.lastError = ''; save(); announce(); return { skipped: 'unsupported' } }
+      if (error.status === 404 || error.status === 405) { state.unsupportedAt = Math.max(now(), 1); state.lastError = ''; save(); announce(); return { skipped: 'unsupported' } }
       state.lastError = error.message || 'Files sync failed.'
       save()
       announce()

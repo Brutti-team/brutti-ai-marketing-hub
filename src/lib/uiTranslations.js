@@ -449,6 +449,8 @@ export const EXTRA_PAIRS = [
   ['Make a folder, or add images. Each image is stored as WebP.', 'Buat folder, atau tambah gambar. Setiap gambar disimpan sebagai WebP.'],
   ['Drop images here, or tap this box.', 'Lepas gambar di sini, atau ketik kotak ini.'],
   ['Drop images here, or tap this box. Each one is stored as WebP.', 'Lepas gambar di sini, atau ketik kotak ini. Setiap satu disimpan sebagai WebP.'],
+  ['Open Files on the laptop first. Folders from there appear here after they sync.', 'Buka Files di laptop dulu. Folder dari situ muncul di sini lepas sync.'],
+  ['Files belum sempat dikongsi ke semua device. Buka Files di laptop, lepas tu di phone.', 'Files belum sempat dikongsi ke semua device. Buka Files di laptop, lepas tu di phone.'],
   ['Folder name is required.', 'Nama folder diperlukan.'],
   ['A folder with this name already exists.', 'Folder dengan nama ini sudah ada.'],
   ['e.g. Kiosk photos', 'cth. Gambar kiosk'],

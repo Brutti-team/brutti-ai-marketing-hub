@@ -42,6 +42,8 @@ import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
 import { schedulePlannerSync } from './lib/pushReminders.js'
 import { plannerSync, PLANNER_SYNC_EVENT } from './lib/plannerSync.js'
+import { filesSync, FILES_SYNC_EVENT } from './lib/filesSync.js'
+import { applyHubShared, hubFileDataUrl, listHubMeta } from './lib/hubFilesStore.js'
 import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubKols, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
@@ -2113,6 +2115,12 @@ function App() {
   const plansRef = useRef(plans)
   useEffect(() => { plansRef.current = plans; plannerSync(initialPlans).noteLocalChange(plans) }, [plans])
   useEffect(() => plannerSync(initialPlans).start({ getPlans: () => plansRef.current, applyPlans: (update) => setPlans(update) }), [setPlans])
+  // Shared Files Hub: start on any page so laptop folders upload even if Files is not open.
+  useEffect(() => filesSync().start({
+    getItems: () => listHubMeta(),
+    applyShared: (payload) => applyHubShared(payload),
+    readBlob: hubFileDataUrl,
+  }), [])
 
   const toast = useCallback((message) => {
     setToastMessage(message)
@@ -2129,6 +2137,16 @@ function App() {
     }
     window.addEventListener(PLANNER_SYNC_EVENT, onSync)
     return () => window.removeEventListener(PLANNER_SYNC_EVENT, onSync)
+  }, [toast])
+  useEffect(() => {
+    let last = ''
+    const onSync = () => {
+      const error = filesSync().state().lastError || ''
+      if (error && error !== last) toast('Files belum sempat dikongsi ke semua device. Buka Files di laptop, lepas tu di phone.')
+      last = error
+    }
+    window.addEventListener(FILES_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(FILES_SYNC_EVENT, onSync)
   }, [toast])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
