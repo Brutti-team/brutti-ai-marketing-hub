@@ -24,6 +24,31 @@ function loadImage(src, { cors = false, timeout = 9000 } = {}) {
   })
 }
 
+// Fetch as a blob (cache: no-store) so dashboard <img> tags that already loaded
+// the same URL without CORS cannot taint the slide canvas. That taint is what
+// turned Export slide into "Cuba lagi" / "Try again" (Michelle, 16 Dec 2026).
+async function loadRaster(src, { timeout = 9000 } = {}) {
+  if (!src) return null
+  if (/^(data:|blob:)/i.test(src)) return loadImage(src, { timeout })
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), timeout)
+    const response = await fetch(src, { mode: 'cors', cache: 'no-store', credentials: 'omit', signal: ctrl.signal })
+    clearTimeout(timer)
+    if (!response.ok) return null
+    const blob = await response.blob()
+    if (typeof createImageBitmap === 'function') {
+      try { return await createImageBitmap(blob) } catch { /* use object URL */ }
+    }
+    const url = URL.createObjectURL(blob)
+    const img = await loadImage(url, { timeout })
+    URL.revokeObjectURL(url)
+    return img
+  } catch {
+    return null
+  }
+}
+
 async function loadLogo(base) {
   try {
     const response = await fetch(`${base}icons/brutti-official-logo.svg`)
@@ -36,7 +61,10 @@ async function loadLogo(base) {
 async function ensureFonts() {
   if (!document.fonts?.load) return
   const wanted = ['500 24px Manrope', '600 24px Manrope', '700 24px Manrope', '800 24px Manrope', '700 80px "Playfair Display"']
-  await Promise.all(wanted.map((spec) => document.fonts.load(spec, 'Brutti 0123456789').catch(() => null)))
+  await Promise.race([
+    Promise.all(wanted.map((spec) => document.fonts.load(spec, 'Brutti 0123456789').catch(() => null))),
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+  ])
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -394,26 +422,41 @@ export async function buildSlidesPptx(images, { PptxGenJS } = {}) {
   return pptx
 }
 
+function renderSlideImages(canvas, ctx, model, assets) {
+  const images = []
+  for (const draw of [drawCover, drawKpis, drawChart, drawTops, drawNotes]) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.setLineDash([])
+    draw(ctx, model, assets)
+    try {
+      images.push(canvas.toDataURL('image/jpeg', 0.93))
+    } catch {
+      return null
+    }
+  }
+  return images
+}
+
 export async function exportSlidesPptx(model, { base = '/', onProgress } = {}) {
   // Start loading the library while the slide images are drawn.
   const libPromise = import('pptxgenjs')
   await ensureFonts()
   onProgress?.('Menyediakan gambar…')
   const [logo, fbIcon, igIcon] = await Promise.all([
-    loadLogo(base), loadImage(`${base}icons/facebook-logo.png`), loadImage(`${base}icons/instagram-logo.png`),
+    loadLogo(base),
+    loadRaster(`${base}icons/facebook-logo.png`),
+    loadRaster(`${base}icons/instagram-logo.png`),
   ])
-  const thumbs = await Promise.all(model.tops.items.map((it) => loadImage(it.thumbnailUrl, { cors: true })))
-  const assets = { logo, fbIcon, igIcon, thumbs }
+  const thumbs = await Promise.all(model.tops.items.map((it) => loadRaster(it.thumbnailUrl)))
   const canvas = document.createElement('canvas')
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')
-  const images = []
-  ;[drawCover, drawKpis, drawChart, drawTops, drawNotes].forEach((draw) => {
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.setLineDash([])
-    draw(ctx, model, assets)
-    images.push(canvas.toDataURL('image/jpeg', 0.93))
-  })
-  const { default: PptxGenJS } = await libPromise
+  let images = renderSlideImages(canvas, ctx, model, { logo, fbIcon, igIcon, thumbs })
+  if (!images) images = renderSlideImages(canvas, ctx, model, { logo, fbIcon, igIcon, thumbs: [] })
+  if (!images) throw new Error('Export slide could not render')
+  const mod = await libPromise
+  const PptxGenJS = mod?.default || mod
   const pptx = await buildSlidesPptx(images, { PptxGenJS })
   const blob = await pptx.write({ outputType: 'blob' })
   return { blob, fileName: model.fileName }

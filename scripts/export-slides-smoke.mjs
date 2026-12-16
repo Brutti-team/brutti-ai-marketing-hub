@@ -78,6 +78,8 @@ assert.ok(!/from 'pptxgenjs'/.test(dashboard) && !/from '\.\/lib\/slidesPptx/.te
 assert.ok(dashboard.includes("import('./lib/slidesPptx.js')"))
 const renderer = readFileSync(new URL('../src/lib/slidesPptx.js', import.meta.url), 'utf8')
 assert.ok(!/^import .*pptxgenjs/m.test(renderer) && renderer.includes("import('pptxgenjs')"))
+assert.ok(renderer.includes('cache: \'no-store\''), 'thumbs must bypass the dashboard image cache so the canvas is not tainted')
+assert.ok(renderer.includes('renderSlideImages'), 'export must retry without thumbs if toDataURL is tainted')
 assert.ok(!/\b(price|harga|token|secret)\b/i.test(JSON.stringify(all)))
 
 
