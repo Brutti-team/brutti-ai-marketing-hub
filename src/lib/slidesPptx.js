@@ -249,10 +249,11 @@ function drawKpis(ctx, m, a) {
   y += 322 + 36
   card(ctx, 96, y, 1728, tableH)
   const edges = [132, 132 + 473.2, 132 + 473.2 + 295.7, 132 + 473.2 + 2 * 295.7, 132 + 473.2 + 3 * 295.7, 1788]
-  const platformMid = (edges[0] + edges[1]) / 2
+  const colMid = (i) => (edges[i] + edges[i + 1]) / 2
+  const platformMid = colMid(0)
   ctx.fillStyle = MINT; ctx.font = font(800, 22); ctx.textBaseline = 'middle'
   spaced(ctx, 'PLATFORM', platformMid, y + 33, 22 * 0.12, 'center')
-  ;['POSTS', 'VIEWS', 'REACH', 'INTERACTIONS'].forEach((label, i) => spaced(ctx, label, edges[i + 2], y + 33, 22 * 0.12, 'right'))
+  ;['POSTS', 'VIEWS', 'REACH', 'INTERACTIONS'].forEach((label, i) => spaced(ctx, label, colMid(i + 1), y + 33, 22 * 0.12, 'center'))
   m.rows.forEach((row, i) => {
     const ry = y + 66 + i * 88
     ctx.fillStyle = 'rgba(168,230,207,.14)'; ctx.fillRect(97, ry, 1726, 1)
@@ -263,13 +264,22 @@ function drawKpis(ctx, m, a) {
     const icon = platformIcon(a, row.id)
     if (icon) ctx.drawImage(icon, gx, ry + 22, 44, 44)
     ctx.fillStyle = CREAM; ctx.textAlign = 'left'; ctx.fillText(row.name, gx + 44 + 16, ry + 45)
-    ctx.textAlign = 'right'
-    ;[row.posts, row.views, row.reach].forEach((v, c) => ctx.fillText(v, edges[c + 2], ry + 45))
+    ctx.textAlign = 'center'
+    ;[row.posts, row.views, row.reach].forEach((v, c) => ctx.fillText(v, colMid(c + 1), ry + 45))
     if (row.share) {
-      ctx.font = font(700, 22); ctx.fillStyle = '#8fa399'; ctx.fillText(row.share, edges[5], ry + 47)
-      const sw = ctx.measureText(row.share).width + 8
-      ctx.font = font(700, 32); ctx.fillStyle = CREAM; ctx.fillText(row.inter, edges[5] - sw, ry + 45)
-    } else { ctx.fillStyle = CREAM; ctx.font = font(700, 32); ctx.fillText(row.inter, edges[5], ry + 45) }
+      ctx.font = font(700, 32)
+      const interW = ctx.measureText(row.inter).width
+      ctx.font = font(700, 22)
+      const shareW = ctx.measureText(row.share).width
+      const pairX = colMid(4) - (interW + 8 + shareW) / 2
+      ctx.font = font(700, 32); ctx.fillStyle = CREAM; ctx.textAlign = 'left'
+      ctx.fillText(row.inter, pairX, ry + 45)
+      ctx.font = font(700, 22); ctx.fillStyle = '#8fa399'
+      ctx.fillText(row.share, pairX + interW + 8, ry + 47)
+    } else {
+      ctx.fillStyle = CREAM; ctx.font = font(700, 32); ctx.textAlign = 'center'
+      ctx.fillText(row.inter, colMid(4), ry + 45)
+    }
     ctx.textAlign = 'left'
   })
   footer(ctx, a)
