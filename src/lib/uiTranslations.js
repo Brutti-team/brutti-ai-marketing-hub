@@ -444,6 +444,8 @@ export const EXTRA_PAIRS = [
   ['Export files', 'Eksport fail'],
   ['No files to export.', 'Tiada fail untuk dieksport.'],
   ['Files exported as JPG.', 'Fail dieksport sebagai JPG.'],
+  ['Exported 1 JPG.', '1 JPG dieksport.'],
+  ['Each image exported as its own JPG.', 'Setiap gambar dieksport sebagai JPG sendiri.'],
   ['Could not export files.', 'Tidak dapat eksport fail.'],
   ['JPG export needs a browser window', 'Eksport JPG perlukan tetingkap pelayar'],
   ['PDF export needs a browser window', 'Eksport PDF perlukan tetingkap pelayar'],
