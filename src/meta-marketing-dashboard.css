@@ -312,3 +312,23 @@ html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
     width: 100%; min-width: 0; max-width: none; box-sizing: border-box;
   }
 }
+
+
+/* KPI cards: center all text and keep identical sizing across metrics. */
+.mmd-kpis { grid-auto-rows: 1fr; align-items: stretch; }
+.mmd-kpi {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.mmd-kpi-label, .mmd-kpi strong { text-align: center; }
+.mmd-kpi .mmd-delta { justify-content: center; text-align: center; }
+.mmd-kpi .mmd-delta em { text-align: center; }
+@media (max-width: 700px) {
+  .mmd-kpi { min-height: 96px; }
+}
