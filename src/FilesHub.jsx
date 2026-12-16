@@ -333,7 +333,6 @@ export default function FilesHub({ toast }) {
       <div className="page-header">
         <div>
           <h1>Files</h1>
-          <p>Save any image here as WebP. Folders sync between this phone and laptop.</p>
         </div>
         <div className="page-actions">
           <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={onPick} />
