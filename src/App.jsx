@@ -1817,7 +1817,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         {lightbox?.sources?.length ? (
         <div className="product-lightbox" role="dialog" aria-modal="true" aria-label="Full picture" onMouseDown={(event) => event.target === event.currentTarget && setLightbox(null)}>
           <button type="button" className="icon-button product-lightbox-close" aria-label="Close" onClick={() => setLightbox(null)}>✕</button>
-          <ProductImageGallery sources={lightbox.sources.map((src, index) => ({ src, id: `lightbox-${index}` }))} initialIndex={lightbox.index} alt={selected?.name || 'Product photo'} fit="contain" className="product-lightbox-gallery" showArrows showDots/>
+          <ProductImageGallery sources={lightbox.sources.map((src, index) => ({ src, id: `lightbox-${index}` }))} initialIndex={lightbox.index} alt={selected?.name || 'Product photo'} fit="contain" className="product-lightbox-gallery" showArrows showDots plainImg/>
         </div>
         ) : null}
       {!visible.length ? <div className="empty-list">No products match this search.</div> : null}</div>
