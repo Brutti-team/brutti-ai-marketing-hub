@@ -402,6 +402,16 @@ html[data-theme='dark'] .product-modal .product-modal-visual .product-visual-con
   flex: 1 1 0;
   min-width: 0;
 }
+.product-modal .product-modal-visual .product-details-block {
+  margin-top: 14px;
+  width: 100%;
+}
+@media (max-width: 700px) {
+  .product-modal .product-modal-visual .product-visual img,
+  .product-modal .product-modal-visual .product-real-image {
+    max-height: min(220px, 36vh);
+  }
+}
 .product-lightbox {
   position: fixed;
   inset: 0;

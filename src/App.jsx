@@ -1486,9 +1486,9 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const [confirmedImages, setConfirmedImages] = useState({})
   const [metaPosts, setMetaPosts] = useState([])
   const [selected, setSelected] = useState(null)
-  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(true)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  useEffect(() => { setDetailsOpen(false) }, [selected])
+  useEffect(() => { setDetailsOpen(true) }, [selected])
   useEffect(() => {
     if (!workspaceActive && !USE_GITHUB_DATA) {
       setMetaPosts([])
@@ -1829,8 +1829,10 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
               try { sources = JSON.parse(gallery?.dataset.gallerySources || '[]') } catch { sources = [] }
               if (!Array.isArray(sources) || !sources.length) sources = [modalPhotoSrc].filter(Boolean)
               setLightbox({ sources, index: Number(gallery?.dataset.galleryIndex || 0) })
-            }}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}</div>
-            <div className="product-modal-body">{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}{(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}</div>
+            }}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}
+            {(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}
+            </div>
+            <div className="product-modal-body">{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}</div>
           </div>
         </div>
         ) : null}
