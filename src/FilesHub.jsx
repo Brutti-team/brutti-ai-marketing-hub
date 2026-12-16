@@ -170,6 +170,11 @@ export default function FilesHub({ toast }) {
     }
   }
 
+  const goBack = () => {
+    const parentId = path.length > 1 ? path[path.length - 2].id : ROOT_FOLDER_ID
+    openFolder(parentId)
+  }
+
   const addFiles = async (picked) => {
     const { files } = uniqueAcceptedFiles(picked, 'image/*')
     if (!files.length) {
@@ -331,6 +336,11 @@ export default function FilesHub({ toast }) {
   return (
     <div className="page files-hub-page">
       <div className="page-header">
+        {path.length ? (
+          <div className="page-actions files-hub-back">
+            <button type="button" className="button secondary" onClick={goBack}>Back</button>
+          </div>
+        ) : null}
         <div>
           <h1>Files</h1>
           <p>Save any image here as WebP. Folders sync between this phone and laptop.</p>
