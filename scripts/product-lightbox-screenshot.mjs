@@ -79,7 +79,7 @@ async function openLightbox(viewport, name) {
   const photo = lightbox.locator('img.product-lightbox-photo, img.product-real-image, img').first()
   await photo.waitFor({ timeout: 10000 })
   const stats = await photo.evaluate((img) => {
-    const style = window.getComputedStyle(img)
+    const style = img.ownerDocument.defaultView.getComputedStyle(img)
     const box = img.getBoundingClientRect()
     return {
       src: img.currentSrc || img.src,
