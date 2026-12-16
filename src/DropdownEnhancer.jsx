@@ -8,15 +8,14 @@ import { attachSearchClear } from './lib/attachSearchClear.js'
 // To keep a native select somewhere, give it the attribute data-dd-native.
 
 // Search box (magnifier + "Search…") inside the shared dropdown panel.
-// Hidden on Settings, Content Studio and Dashboard (Michelle, 26 Nov 2026). Set true to show again.
+// Short lists stay a mint pill. Long scroll-down lists get search on every page
+// (Content Studio Product, Product Library category, KOL picker, Dashboard month).
 const SHOW_SETTINGS_SEARCH = false
-const SHOW_STUDIO_SEARCH = false
-const SHOW_DASHBOARD_SEARCH = false
+const LONG_LIST_SEARCH = 8
 
 function showDropdownSearch(select) {
+  if (select.options.length <= LONG_LIST_SEARCH) return false
   if (select.closest('.settings-page')) return SHOW_SETTINGS_SEARCH
-  if (select.closest('.content-studio-page, .bm-caption-studio, .bm-caption-form, .content-library')) return SHOW_STUDIO_SEARCH
-  if (select.closest('.mmd-shell, .dashboard-page')) return SHOW_DASHBOARD_SEARCH
   return true
 }
 

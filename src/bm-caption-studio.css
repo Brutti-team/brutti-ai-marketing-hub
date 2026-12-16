@@ -15,6 +15,8 @@
 .bm-caption-form .bm-caption-row > label { text-align: center; }
 .bm-caption-form .bm-caption-row > label input,
 .bm-caption-form .bm-caption-row > label select { text-align: start; }
+.bm-caption-form .dd,
+.bm-caption-form .bm-caption-row .dd { display: block; width: 100%; }
 @media (max-width: 600px) {
   .bm-caption-form .bm-caption-row { grid-template-columns: 1fr; }
 }

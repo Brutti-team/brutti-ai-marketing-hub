@@ -26,6 +26,8 @@ select.dd-native { position: absolute !important; width: 1px !important; height:
 
 /* Where the old native select had its own width */
 .product-library-top .dd { flex: 0 0 220px; width: 220px; min-width: 180px; max-width: 260px; }
+.bm-caption-form .dd,
+.bm-caption-form .bm-caption-row .dd { display: block; width: 100%; }
 .library-toolbar > .dd { width: 170px; flex: 0 0 auto; }
 .notif-controls .dd { width: auto; min-width: 150px; }
 .mmd-controls .dd, .mmd-shell .dd { width: auto; min-width: 0; display: inline-block; }

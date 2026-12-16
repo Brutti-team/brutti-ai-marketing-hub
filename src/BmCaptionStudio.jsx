@@ -14,8 +14,8 @@ const SHOW_STUDIO_STEP_HEADER = false
 const SHOW_STUDIO_TIKTOK_CHECKBOX = false
 const SHOW_STUDIO_GEMINI_NOTE = false
 const SHOW_STUDIO_EMPTY_RESULT = false
-// Product field is a free-text box with the Product Library as suggestions (Michelle, 26 Nov). Set true for the old dropdown.
-const SHOW_STUDIO_PRODUCT_DROPDOWN = false
+// Product field is the same mint pill dropdown as Type of post (Michelle, 16 Dec). Set false for the old type-a-name box.
+const SHOW_STUDIO_PRODUCT_DROPDOWN = true
 // Hidden (Michelle, 26 Nov): the 'Generate another variation' button and the 'Choose a product first.' hint. Set true to bring them back.
 const SHOW_STUDIO_VARIATION_BUTTON = false
 const SHOW_STUDIO_PRODUCT_HINT = false
@@ -251,14 +251,14 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           <div className={`bm-caption-row${state.productShown ? '' : ' is-single'}`}>
           <label>
             Type of post
-            <select value={postType.id} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
+            <select aria-label="Type of post" value={postType.id} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
               {POST_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </label>
           {state.productShown ? (SHOW_STUDIO_PRODUCT_DROPDOWN ? (
           <label>
             {postType.product === 'optional' ? 'Product (optional)' : 'Product'}
-            <select value={productId} onChange={(event) => { setProductId(event.target.value); clearResult() }}>
+            <select aria-label="Product" value={productId} onChange={(event) => { setProductId(event.target.value); clearResult() }}>
               <option value={NO_PRODUCT}>Choose a product</option>
               {productOptions.filter((item) => item?.name).map((item) => (
                 <option key={optionValue(item)} value={optionValue(item)}>{item.name}</option>
