@@ -775,3 +775,27 @@ html[data-theme='dark'] .export-edits-panel button:focus-visible { background: #
 .github-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .github-save-pending { margin-top: 12px; }
 html[data-theme='dark'] .github-save-form input { background: #161c18; color: #f4f1ea; }
+
+
+/* Product Library add/edit form: center field labels and entered text. */
+.product-ref-fields .form-label-center,
+.product-ref-fields .form-label-center > label,
+.product-ref-fields .photo-field-heading {
+  text-align: center;
+  align-items: center;
+}
+.product-ref-fields input,
+.product-ref-fields select,
+.product-ref-fields textarea {
+  text-align: center;
+}
+.product-ref-fields .price-input {
+  width: 100%;
+  text-align: center;
+}
+.product-ref-fields .price-input input {
+  text-align: center;
+}
+.product-ref-fields .product-ref-notes {
+  text-align: center;
+}
