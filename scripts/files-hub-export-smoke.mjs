@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { buildFilesHubExportPlan, buildFilesHubPdfBytes, filesHubPdfFileName } from '../src/lib/exportFilesHubPdf.js'
+import { buildFilesHubExportPlan, filesHubJpgFileName, layoutFilesHubJpg } from '../src/lib/exportFilesHubJpg.js'
+import { readFileSync } from 'node:fs'
 
 const empty = buildFilesHubExportPlan([])
 assert.equal(empty.folderCount, 0)
@@ -22,19 +23,22 @@ assert.equal(plan.sections[2].title, 'Kiosk photos / Star Awards')
 assert.equal(plan.sections[2].files[0].name, 'stage.webp')
 
 const now = new Date('2026-12-16T03:00:00Z')
-assert.equal(filesHubPdfFileName(now), 'brutti-files-2026-12-16.pdf')
+assert.equal(filesHubJpgFileName(now), 'brutti-files-2026-12-16.jpg')
 
-const bytes = buildFilesHubPdfBytes({
-  title: 'Brutti Files',
-  dateLine: '16 December 2026',
-  summary: '2 folders · 2 images',
-  sections: plan.sections.map((section) => ({ title: section.title, files: [] })),
-})
-const text = new TextDecoder('latin1').decode(bytes)
-assert.ok(text.startsWith('%PDF-1.4'))
-assert.ok(text.includes('Brutti Files'))
-assert.ok(text.includes('Kiosk photos / Star Awards'))
-assert.ok(text.includes('%%EOF'))
-assert.ok(text.includes('/Root '))
+const layout = layoutFilesHubJpg(plan.sections)
+assert.equal(layout.width, 1600)
+assert.ok(layout.height > 200)
+assert.ok(layout.blocks.some((block) => block.kind === 'section' && block.title === 'Kiosk photos / Star Awards'))
+assert.ok(layout.blocks.some((block) => block.kind === 'empty'))
+assert.ok(layout.blocks.some((block) => block.kind === 'image'))
+
+const source = readFileSync(new URL('../src/lib/exportFilesHubJpg.js', import.meta.url), 'utf8')
+assert.doesNotMatch(source, /%PDF|application\/pdf|\.pdf/)
+assert.match(source, /image\/jpeg/)
+assert.match(source, /\.jpg/)
+
+const hub = readFileSync(new URL('../src/FilesHub.jsx', import.meta.url), 'utf8')
+assert.match(hub, /exportFilesHubJpg/)
+assert.doesNotMatch(hub, /exportFilesHubPdf/)
 
 console.log('files-hub export smoke ok')

@@ -17,7 +17,7 @@ import {
   saveHubFile,
 } from './lib/hubFilesStore.js'
 import { FILES_SYNC_EVENT, filesSync } from './lib/filesSync.js'
-import { exportFilesHubPdf } from './lib/exportFilesHubPdf.js'
+import { exportFilesHubJpg } from './lib/exportFilesHubJpg.js'
 import './files-hub.css'
 
 function FilesIconButton({ label, onClick, children }) {
@@ -303,7 +303,7 @@ export default function FilesHub({ toast }) {
     setBusy(true)
     setError('')
     try {
-      const result = await exportFilesHubPdf()
+      const result = await exportFilesHubJpg()
       toast?.(result.message)
     } catch (err) {
       const message = err.message || 'Could not export files.'
