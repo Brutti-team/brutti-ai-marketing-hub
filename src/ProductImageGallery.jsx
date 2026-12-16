@@ -17,17 +17,18 @@ export default function ProductImageGallery({
   referrerPolicy,
   onImageError,
   plainImg = false,
+  initialIndex = 0,
 }) {
   const slides = Array.isArray(sources) ? sources.filter((item) => item?.src) : []
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(initialIndex)
   const startX = useRef(null)
   const safeIndex = slides.length ? Math.min(index, slides.length - 1) : 0
   const current = slides[safeIndex]
   const slideKey = slides.map((item) => item.src).join('|')
 
   useEffect(() => {
-    setIndex(0)
-  }, [slideKey])
+    setIndex(Math.max(0, Math.min(initialIndex, slides.length - 1)))
+  }, [slideKey, initialIndex])
 
   const go = (next) => {
     if (slides.length < 2) return
@@ -56,6 +57,7 @@ export default function ProductImageGallery({
     <div
       className={`product-gallery ${className}`.trim()}
       data-gallery-index={safeIndex}
+      data-gallery-sources={JSON.stringify(slides.map((item) => item.src))}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
