@@ -233,6 +233,21 @@ export default function BuntingBillboardDirectory({
                 <div className="kol-photo">{photo ? <PreferWebpImg src={photo} alt={item.name} loading="lazy"/> : <span>{initials(item.name)}</span>}</div>
                 <footer className="card-actions-row">
                   <button type="button" className="button secondary small" onClick={() => setSelected(item)}>Details</button>
+                  <a
+                    className="button secondary small"
+                    href={`https://wa.me/?text=${encodeURIComponent([
+                      `Hi Brutti, saya ingin bertanya tentang ${item.name || item.tool || 'campaign'}.`,
+                      item.tool ? `Jenis: ${item.tool}` : '',
+                      item.location ? `Lokasi: ${item.location}` : '',
+                    ].filter(Boolean).join('\n'))}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`WhatsApp about ${item.name}`}
+                    title="WhatsApp"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.2A8 8 0 1 1 21 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>
+                    WhatsApp
+                  </a>
                   <CardEditButton label={`Edit ${item.name}`} onClick={() => openDraft(item, true)} />
                 </footer>
               </article>
