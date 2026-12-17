@@ -186,7 +186,7 @@ const retryStarted = Date.now()
 while (Date.now() - retryStarted < 12000 && workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length < panelSaveStart + 2) {
   await page.waitForTimeout(200)
 }
-assert.ok(workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length >= panelSaveStart + 2, 'photo save should retry after 409')
+assert.ok(workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length >= panelSaveStart + 2, `photo save should retry after 409; conflictOnce=${conflictOnce}; calls=${JSON.stringify(workerCalls.map((call) => ({ path: call.path, body: call.body })))}`)
 assert.equal(await page.getByText('Older edit needs review — open and save again').count(), 0)
 assert.equal(await page.getByText('Old photo edit set aside on this device.').count(), 0)
 assert.equal(await page.getByText('Open the latest product and save').count(), 0)
