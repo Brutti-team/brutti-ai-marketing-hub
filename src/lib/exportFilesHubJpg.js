@@ -1,4 +1,4 @@
-import { isHubFolder, listHubExportRows, normalizeParentId } from './hubFilesStore.js'
+import { filesInFolderTree, isHubFolder, listHubExportRows, normalizeParentId } from './hubFilesStore.js'
 
 function sortName(a, b) {
   return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })
@@ -182,4 +182,31 @@ export async function exportFilesHubJpg() {
   const archive = await createZipBlob(entries)
   triggerDownload(archive, 'Brutti-Files-JPG.zip')
   return { ok: true, fileNames, message: `Exported ${fileNames.length} JPG image${fileNames.length === 1 ? '' : 's'} in one ZIP file.` }
+}
+
+export async function exportFilesHubFolderJpg(folderId, folderName = 'Folder') {
+  const rows = await listHubExportRows()
+  const folders = rows.filter(isHubFolder)
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const root = byId.get(normalizeParentId(folderId))
+  if (!root) throw new Error('Could not find this folder.')
+  const files = filesInFolderTree(rows, root.id).sort(sortNewest)
+  if (!files.length) return { ok: false, fileNames: [], message: 'This folder has no images to save.' }
+
+  const rootPath = folderPath(root, byId).split(' / ')
+  const used = new Set()
+  const entries = []
+  const fileNames = []
+  for (const file of files) {
+    const parent = byId.get(normalizeParentId(file.parentId))
+    const parentPath = parent ? folderPath(parent, byId).split(' / ') : rootPath
+    const relativeFolder = parentPath.slice(rootPath.length).join('/')
+    const fileName = filesHubJpgFileName(file, '', used)
+    const jpeg = await blobToJpeg(file.blob)
+    entries.push({ path: [relativeFolder, fileName].filter(Boolean).join('/'), blob: jpeg, createdAt: file.createdAt })
+    fileNames.push(fileName)
+  }
+  const archive = await createZipBlob(entries)
+  triggerDownload(archive, `${sanitizeFileName(folderName)}.zip`)
+  return { ok: true, fileNames, message: `Saved ${fileNames.length} JPG image${fileNames.length === 1 ? '' : 's'} from ${folderName} in one ZIP file.` }
 }
