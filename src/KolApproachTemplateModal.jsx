@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
 import { CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
+import { displayPhone } from './lib/kolSabah.js'
 import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, loadKolSenderName, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 /** BD-82: approach message for one KOL. WhatsApp opens with the message prefilled; the user chooses the recipient and sends manually. */
@@ -83,7 +84,10 @@ export function KolApproachTemplateModal({ kol, onClose }) {
     setFields((current) => ({ ...current, [key]: value }))
     if (key === 'sender') saveKolSenderName(value)
   }
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`
+  const phone = displayPhone(kol?.businessContact)
+  const phoneDigits = phone.replace(/\D/g, '')
+  const whatsappNumber = phoneDigits.startsWith('0') ? `6${phoneDigits}` : phoneDigits
+  const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="modal plan-modal kol-modal kol-template-modal" role="dialog" aria-modal="true" aria-label={`Template mesej untuk ${kol.name}`}>
