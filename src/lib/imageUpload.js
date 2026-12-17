@@ -141,40 +141,29 @@ export async function resolvePlannedReorder(plan) {
 
 const BRUTTI_PRODUCT_CANVAS_WIDTH = 1080
 const BRUTTI_PRODUCT_CANVAS_HEIGHT = 1350
-const BRUTTI_PRODUCT_FOOTER_HEIGHT = 150
+const BRUTTI_PRODUCT_FOOTER_HEIGHT = 324
 
 function drawBruttiProductFooter(context, width, top) {
   const height = BRUTTI_PRODUCT_FOOTER_HEIGHT
-  const gradient = context.createLinearGradient(0, top, width, top + height)
-  gradient.addColorStop(0, '#073d32')
-  gradient.addColorStop(0.5, '#0b4b3b')
-  gradient.addColorStop(1, '#06372e')
+  const gradient = context.createLinearGradient(0, top, 0, top + height)
+  gradient.addColorStop(0, '#07513d')
+  gradient.addColorStop(0.52, '#064632')
+  gradient.addColorStop(1, '#063d2e')
   context.fillStyle = gradient
   context.fillRect(0, top, width, height)
-  context.fillStyle = 'rgba(255,255,255,0.13)'
-  context.fillRect(0, top, width, 4)
-  context.fillStyle = 'rgba(0,0,0,0.18)'
-  context.fillRect(0, top + height - 7, width, 7)
   context.textBaseline = 'middle'
-  context.fillStyle = '#fff'
   context.textAlign = 'left'
-  context.font = 'italic 76px Georgia, serif'
-  context.fillText('Brutti', 48, top + 77)
-  context.strokeStyle = '#fff'
-  context.lineWidth = 2
-  context.beginPath()
-  context.moveTo(50, top + 118)
-  context.quadraticCurveTo(135, top + 128, 260, top + 113)
-  context.stroke()
-  context.textAlign = 'right'
-  context.fillStyle = '#f1d9ad'
-  context.font = 'bold 39px Arial, sans-serif'
-  context.fillText('ANAK', width - 38, top + 75)
-  context.fillText('BANGSA', width - 38, top + 117)
-  context.textAlign = 'right'
   context.fillStyle = '#fff'
-  context.font = 'italic 34px Georgia, serif'
-  context.fillText('Karya', width - 40, top + 31)
+  context.font = 'italic 118px "Brush Script MT", "Segoe Script", cursive'
+  context.fillText('Brutti', 48, top + height * 0.55)
+  context.textAlign = 'right'
+  context.fillStyle = '#f0d7a8'
+  context.font = '900 58px Impact, "Arial Narrow", sans-serif'
+  context.fillText('ANAK', width - 44, top + height * 0.48)
+  context.fillText('BANGSA', width - 44, top + height * 0.76)
+  context.fillStyle = '#fff'
+  context.font = 'italic 53px "Brush Script MT", "Segoe Script", cursive'
+  context.fillText('Karya', width - 47, top + height * 0.18)
 }
 
 export async function prepareBruttiProductImage(file) {
@@ -185,10 +174,14 @@ export async function prepareBruttiProductImage(file) {
   canvas.width = BRUTTI_PRODUCT_CANVAS_WIDTH
   canvas.height = BRUTTI_PRODUCT_CANVAS_HEIGHT
   const context = canvas.getContext('2d')
-  context.fillStyle = '#fff'
-  context.fillRect(0, 0, canvas.width, canvas.height)
-
   const photoHeight = canvas.height - BRUTTI_PRODUCT_FOOTER_HEIGHT
+  const coverScale = Math.max(canvas.width / image.naturalWidth, photoHeight / image.naturalHeight)
+  const coverWidth = image.naturalWidth * coverScale
+  const coverHeight = image.naturalHeight * coverScale
+  context.save()
+  context.filter = 'blur(28px)'
+  context.drawImage(image, (canvas.width - coverWidth) / 2, (photoHeight - coverHeight) / 2, coverWidth, coverHeight)
+  context.restore()
   const scale = Math.min(canvas.width / image.naturalWidth, photoHeight / image.naturalHeight)
   const drawWidth = Math.round(image.naturalWidth * scale)
   const drawHeight = Math.round(image.naturalHeight * scale)
