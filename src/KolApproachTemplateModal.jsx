@@ -36,7 +36,12 @@ export function KolApproachTemplateModal({ kol, onClose }) {
   const fieldsDirty = useRef(false)
   const campaignOptions = useMemo(() => templateCampaignOptions(campaigns), [campaigns])
   const fillFromCampaign = (campaignId, list = campaigns) => {
-    const chosen = (Array.isArray(list) ? list : []).find((c) => c && c.id === campaignId)
+    // Campaign details are saved in this device's shared-sync working copy.
+    // Read localStorage at selection time instead of relying only on the modal's
+    // initial React snapshot, which can be older than the Campaigns screen.
+    const latest = loadMarketingCampaigns()
+    const chosen = latest.find((item) => item && item.id === campaignId)
+      || (Array.isArray(list) ? list : []).find((item) => item && item.id === campaignId)
     const fill = campaignTemplateFill(chosen)
     setFields((current) => ({ ...current, collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }))
   }
