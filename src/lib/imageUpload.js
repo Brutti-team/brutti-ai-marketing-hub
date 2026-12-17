@@ -138,3 +138,72 @@ export async function resolvePlannedReorder(plan) {
   }
   return { imageDataUrl, existingImageUrl, imageName, extraImageUrls, extraImageIds }
 }
+
+const BRUTTI_PRODUCT_CANVAS_WIDTH = 1080
+const BRUTTI_PRODUCT_CANVAS_HEIGHT = 1350
+const BRUTTI_PRODUCT_FOOTER_HEIGHT = 150
+
+function drawBruttiProductFooter(context, width, top) {
+  const height = BRUTTI_PRODUCT_FOOTER_HEIGHT
+  const gradient = context.createLinearGradient(0, top, width, top + height)
+  gradient.addColorStop(0, '#073d32')
+  gradient.addColorStop(0.5, '#0b4b3b')
+  gradient.addColorStop(1, '#06372e')
+  context.fillStyle = gradient
+  context.fillRect(0, top, width, height)
+  context.fillStyle = 'rgba(255,255,255,0.13)'
+  context.fillRect(0, top, width, 4)
+  context.fillStyle = 'rgba(0,0,0,0.18)'
+  context.fillRect(0, top + height - 7, width, 7)
+  context.textBaseline = 'middle'
+  context.fillStyle = '#fff'
+  context.textAlign = 'left'
+  context.font = 'italic 76px Georgia, serif'
+  context.fillText('Brutti', 48, top + 77)
+  context.strokeStyle = '#fff'
+  context.lineWidth = 2
+  context.beginPath()
+  context.moveTo(50, top + 118)
+  context.quadraticCurveTo(135, top + 128, 260, top + 113)
+  context.stroke()
+  context.textAlign = 'right'
+  context.fillStyle = '#f1d9ad'
+  context.font = 'bold 39px Arial, sans-serif'
+  context.fillText('ANAK', width - 38, top + 75)
+  context.fillText('BANGSA', width - 38, top + 117)
+  context.textAlign = 'right'
+  context.fillStyle = '#fff'
+  context.font = 'italic 34px Georgia, serif'
+  context.fillText('Karya', width - 40, top + 31)
+}
+
+export async function prepareBruttiProductImage(file) {
+  if (!file || !(file.type || '').startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
+  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+  const image = await loadImageFromFile(file)
+  const canvas = document.createElement('canvas')
+  canvas.width = BRUTTI_PRODUCT_CANVAS_WIDTH
+  canvas.height = BRUTTI_PRODUCT_CANVAS_HEIGHT
+  const context = canvas.getContext('2d')
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+
+  const photoHeight = canvas.height - BRUTTI_PRODUCT_FOOTER_HEIGHT
+  const scale = Math.min(canvas.width / image.naturalWidth, photoHeight / image.naturalHeight)
+  const drawWidth = Math.round(image.naturalWidth * scale)
+  const drawHeight = Math.round(image.naturalHeight * scale)
+  const x = Math.round((canvas.width - drawWidth) / 2)
+  const y = Math.round((photoHeight - drawHeight) / 2)
+  context.drawImage(image, x, y, drawWidth, drawHeight)
+  drawBruttiProductFooter(context, canvas.width, photoHeight)
+
+  let dataUrl = ''
+  for (const quality of [0.86, 0.78, 0.68, 0.58]) {
+    dataUrl = canvas.toDataURL('image/jpeg', quality)
+    if (dataUrlBytes(dataUrl) <= STORED_IMAGE_MAX_BYTES) break
+  }
+  const blob = dataUrlToBlob(dataUrl)
+  if (blob.size > STORED_IMAGE_MAX_BYTES) throw new Error('Image is still larger than 1.2 MB after adding the Brutti footer.')
+  const baseName = String(file.name || 'product').replace(/\.[^.]+$/, '') || 'product'
+  return { dataUrl, blob, name: `${baseName}-brutti.jpg` }
+}
