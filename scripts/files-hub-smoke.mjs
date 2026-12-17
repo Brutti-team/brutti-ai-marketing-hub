@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { webpFileName } from '../src/lib/imageUpload.js'
-import { filesInFolderTree, folderSheetFileName, pickFolderSlides, pickRandomCover, sanitizeFolderName } from '../src/lib/hubFilesStore.js'
+import { filesInFolderTree, pickFolderSlides, pickRandomCover, sanitizeFolderName } from '../src/lib/hubFilesStore.js'
 
 const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
 const cssLaptop = readFileSync(new URL('../src/laptop-bottom-nav.css', import.meta.url), 'utf8')
@@ -54,8 +54,7 @@ assert.doesNotMatch(filesHub, /Save Folder/)
 assert.doesNotMatch(filesHub, />Open folder</)
 assert.doesNotMatch(filesHub, /composeFolderSheet/)
 assert.doesNotMatch(filesHub, /listHubFolderImages/)
-assert.equal(folderSheetFileName('Star Awards'), 'Star Awards.webp')
-assert.match(store, /export async function composeFolderSheet/)
+assert.doesNotMatch(store, /folderSheetFileName|listHubFolderImages|composeFolderSheet|loadBlobImage/)
 assert.match(filesHub, /CardEditButton/)
 assert.match(filesHub, /renameHubFolder/)
 assert.match(store, /coverBlob/)
