@@ -210,7 +210,7 @@ export function buildKolApproachMessage(kol = {}, fields = {}, campaigns = [], s
     `Hi ${name}! 😊`,
     `Saya ${sender}, Vibe Marketer dari Brutti, syarikat custom perabot dari KKIP, Kota Kinabalu.`,
     `Kami berminat mau bekerjasama dengan ${name} untuk ${collabLong}.`,
-    `${collabShort} ini akan berlangsung pada ${date} dari ${time} bertempatkan di ${place}.`,
+    `${clean(chosen?.name) || collabShort} ini akan berlangsung pada ${date} dari ${time} bertempatkan di ${place}.`,
   ]
   if (activities.length) {
     blocks.push(['Antara aktiviti yang Brutti akan buat:', ...activities].join('\n'))
