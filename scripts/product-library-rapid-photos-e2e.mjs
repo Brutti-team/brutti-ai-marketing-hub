@@ -10,8 +10,7 @@ import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 import worker from '../worker/github-save/src/index.js'
 
-const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64')
-const photo = (n) => { const p = `/tmp/bd79b-photo-${n}.jpg`; writeFileSync(p, Buffer.concat([JPEG, Buffer.from(`bd79b-${n}-padding-xxxxxxxxxxxxxxxxxxxx`)])); return p }
+const photo = (n) => `/tmp/bd79b-photo-${n}.png`
 const LAT = Number(process.env.GH_LATENCY_MS || 300)
 const PORT = Number(process.env.E2E_PORT || 4181)
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -68,6 +67,11 @@ await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] })
 const context = await browser.newContext({ viewport: { width: Number(process.env.E2E_W || 1280), height: Number(process.env.E2E_H || 900) } })
 const page = await context.newPage()
+// Prepare valid, distinct browser-generated PNG files for every upload scenario.
+for (const [index, name] of ['h-0','i-0','j-0','k-0','a-0','b-0','b-1','c-0','d-0','e-0','e-1','f-0','g-0','p-0','q-0'].entries()) {
+  await page.setContent(`<div style="width:320px;height:240px;background:hsl(${index * 29},55%,42%)"></div>`)
+  await page.screenshot({ path: photo(name) })
+}
 // Prepare valid, distinct browser-generated PNG files for every upload scenario.
 for (const [index, name] of ['h-0','i-0','j-0','k-0','a-0','b-0','b-1','c-0','d-0','e-0','e-1','f-0','g-0','p-0','q-0'].entries()) {
   await page.setContent(`<div style="width:320px;height:240px;background:hsl(${index * 29},55%,42%)"></div>`)
