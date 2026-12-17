@@ -39,6 +39,16 @@ export function KolApproachTemplateModal({ kol, onClose }) {
     const latest = loadMarketingCampaigns()
     const chosen = latest.find((item) => item && item.id === campaignId)
       || (Array.isArray(list) ? list : []).find((item) => item && item.id === campaignId)
+    if (chosen) {
+      // Keep the selected campaign's latest Notes in the same state used by the message preview.
+      setCampaigns((current) => {
+        const merged = Array.isArray(current) ? [...current] : []
+        const index = merged.findIndex((item) => item?.id === campaignId)
+        if (index >= 0) merged[index] = { ...merged[index], ...chosen }
+        else merged.push(chosen)
+        return merged
+      })
+    }
     const fill = campaignTemplateFill(chosen)
     setFields((current) => ({ ...current, collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }))
   }
