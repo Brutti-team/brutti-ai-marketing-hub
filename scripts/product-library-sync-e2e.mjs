@@ -3,12 +3,9 @@ import { existsSync, rmSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
-const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64')
-const jpegPath = '/tmp/brutti-e2e-photo.jpg'
-writeFileSync(jpegPath, TINY_JPEG)
+const jpegPath = '/tmp/brutti-e2e-photo.png'
 
 const PORT = 4178
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -58,6 +55,8 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
 })
 const page = await browser.newPage()
+// Use a browser-generated PNG fixture so the upload test exercises a decodable image.
+await page.screenshot({ path: jpegPath })
 const consoleErrors = []
 page.on('pageerror', (error) => consoleErrors.push(String(error)))
 page.on('requestfailed', (req) => consoleErrors.push(`requestfailed ${req.url()} ${req.failure()?.errorText || ''}`))
