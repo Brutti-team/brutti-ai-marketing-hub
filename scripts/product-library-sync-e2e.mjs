@@ -83,7 +83,7 @@ await page.route('**/*', async (route) => {
       failBusy -= 1
       return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'busy' }) })
     }
-    if (conflictOnce > 0 && path.includes('/v1/product') && !path.includes('delete')) {
+    if (conflictOnce > 0 && path.includes('/v1/product') && !path.includes('delete') && /Panel/i.test(raw)) {
       conflictOnce -= 1
       return route.fulfill({
         status: 409,
