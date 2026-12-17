@@ -4,17 +4,14 @@
 // product whose photo was kept on this device, reorders photos, saves, and
 // checks that the save is accepted and no unsafe URL reaches the Worker.
 import assert from 'node:assert/strict'
-import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, symlinkSync }
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { chromium } from 'playwright-core'
 
-const JPEG_A = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64')
-const photoA = '/tmp/bd79-photo-a.jpg'
-const photoB = '/tmp/bd79-photo-b.jpg'
-writeFileSync(photoA, JPEG_A)
-writeFileSync(photoB, Buffer.concat([JPEG_A, Buffer.from('bd79-second-photo-padding-to-differ')]))
+const photoA = '/tmp/bd79-photo-a.png'
+const photoB = '/tmp/bd79-photo-b.png'
 
 const PORT = Number(process.env.E2E_PORT || 4179)
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -53,6 +50,11 @@ const context = process.env.E2E_USERDATA
   : await (await chromium.launch({ channel: 'chrome', args: launchArgs })).newContext({ viewport })
 const browser = { close: () => context.browser()?.close() ?? context.close() }
 const page = context.pages()[0] || await context.newPage()
+// Generate two valid, distinct PNG uploads in Chromium rather than relying on a tiny hand-built JPEG.
+await page.setContent('<div style="width:320px;height:240px;background:#174f3e"></div>')
+await page.screenshot({ path: photoA })
+await page.setContent('<div style="width:320px;height:240px;background:#d7b36a"></div>')
+await page.screenshot({ path: photoB })
 const consoleErrors = []
 page.on('pageerror', (error) => consoleErrors.push(String(error)))
 
