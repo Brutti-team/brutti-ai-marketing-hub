@@ -14,7 +14,7 @@ import {
   saveHubFile,
 } from './lib/hubFilesStore.js'
 import { FILES_SYNC_EVENT, filesSync } from './lib/filesSync.js'
-import { exportFilesHubJpg } from './lib/exportFilesHubJpg.js'
+import { exportFilesHubFolderJpg, exportFilesHubJpg } from './lib/exportFilesHubJpg.js'
 import './files-hub.css'
 
 function FilesIconButton({ label, onClick, children }) {
@@ -307,6 +307,22 @@ export default function FilesHub({ toast }) {
     }
   }
 
+  const saveFolderArchive = async (folder) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await exportFilesHubFolderJpg(folder.id, folder.name)
+      toast?.(result.message)
+    } catch (err) {
+      const message = err.message || 'Could not save this folder.'
+      setError(message)
+      toast?.(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const removeFolder = async (folder) => {
     if (!window.confirm(`Delete folder “${folder.name}” and everything inside?`)) return
     try {
@@ -408,6 +424,7 @@ export default function FilesHub({ toast }) {
                     <strong title={folder.name}>{folder.name}</strong>
                   )}
                   <div className="files-hub-actions">
+                    <button type="button" className="button secondary small" disabled={busy} onClick={() => saveFolderArchive(folder)}>Save</button>
                     <button type="button" className="button secondary small" onClick={() => removeFolder(folder)}>Delete</button>
                     <CardEditButton label={`Rename ${folder.name}`} onClick={() => startRename(folder)} />
                   </div>
