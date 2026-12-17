@@ -235,11 +235,11 @@ export default function BuntingBillboardDirectory({
                   <button type="button" className="button secondary small" onClick={() => setSelected(item)}>Details</button>
                   <a
                     className="button secondary small"
-                    href={`https://wa.me/?text=${encodeURIComponent([
-                      `Hi Brutti, saya ingin bertanya tentang ${item.name || item.tool || 'campaign'}.`,
-                      item.tool ? `Jenis: ${item.tool}` : '',
-                      item.location ? `Lokasi: ${item.location}` : '',
-                    ].filter(Boolean).join('\n'))}`}
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      item.tool === 'Billboard'
+                        ? `Hi ${item.name || '[Nama]'}, boleh tanya ada tapak yang kosong untuk Billboard di area ${item.location || '[Area]'}?`
+                        : `Hi ${item.name || '[Nama]'}, boleh tanya kalau tempah ${item.tool === 'Bunting' ? 'Bunting/Banner' : '[Bunting/Banner]'} berapa harga ya?`
+                    )}`}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={`WhatsApp about ${item.name}`}
