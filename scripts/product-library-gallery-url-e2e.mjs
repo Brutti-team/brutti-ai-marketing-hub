@@ -4,7 +4,7 @@
 // product whose photo was kept on this device, reorders photos, saves, and
 // checks that the save is accepted and no unsafe URL reaches the Worker.
 import assert from 'node:assert/strict'
-import { existsSync, rmSync, symlinkSync }
+import { existsSync, rmSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
