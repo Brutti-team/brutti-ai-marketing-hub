@@ -730,6 +730,11 @@ export const TEMPLATES = [
   ['Hello, {1}.', 'Helo, {1}.'],
   ['+{1} more', '+{1} lagi'],
   ['Show {1} more notes', 'Tunjuk {1} nota lagi'],
+  ['Saved {1} JPG image from {2} in one ZIP file.', '{1} imej JPG daripada {2} berjaya disimpan dalam satu fail ZIP.'],
+  ['Saved {1} JPG images from {2} in one ZIP file.', '{1} imej JPG daripada {2} berjaya disimpan dalam satu fail ZIP.'],
+  ['Template mesej untuk {1}', 'Message template for {1}'],
+  ['Open WhatsApp with message for {1}', 'Buka WhatsApp dengan mesej untuk {1}'],
+  ['Photo {1}', 'Foto {1}'],
 ]
 
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
