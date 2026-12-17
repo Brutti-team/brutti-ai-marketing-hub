@@ -3,7 +3,7 @@
 // every photo save lands by itself: no "Photo save is still queued" toast, no stuck Retry sync.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, rmSync, symlinkSync }
+import { existsSync, rmSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
