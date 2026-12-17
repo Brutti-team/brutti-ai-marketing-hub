@@ -173,7 +173,7 @@ const panelSaveStart = workerCalls.filter((call) => call.path.includes('/v1/prod
 conflictOnce = 1
 const panel = page.locator('article.product-card').filter({ has: page.getByRole('heading', { name: 'Panel', exact: true }) }).first()
 await panel.getByRole('button', { name: /Edit Panel/i }).click()
-const photoInput = page.locator('input[type="file"][accept*="image"]').first()
+const photoInput = page.locator('form').filter({ has: page.locator('.product-ref-actions') }).locator('input[type="file"][accept*="image"]').first()
 await photoInput.setInputFiles(jpegPath)
 await page.getByRole('button', { name: /^Save$/ }).click()
 const panelSaveStarted = Date.now()
