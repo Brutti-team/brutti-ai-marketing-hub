@@ -116,10 +116,10 @@ assert.deepEqual(t.campaignTemplateFill(openDay), { collab: 'Event', date: 'Sabt
 assert.equal(t.campaignTemplateFill({ startDate: '2026-12-13' }).date, '13/12/2026', 'start date fills tarikh when eventDate is empty')
 const auto = t.buildKolApproachMessage(kolA, { sender: 'Michelle' }, [openDay], 'c2')
 assert.ok(auto.includes('bekerjasama dengan Anthea Peter untuk Event.'))
-assert.ok(auto.includes('Event ini akan berlangsung pada Sabtu 13 Dis dari 9:00 pagi bertempatkan di KKIP.'))
+assert.ok(auto.includes('Brutti Open Day ini akan berlangsung pada Sabtu 13 Dis dari 9:00 pagi bertempatkan di KKIP.'))
 const override = t.buildKolApproachMessage(kolA, { sender: 'Michelle', collab: 'lawatan bengkel', time: '2 petang' }, [openDay], 'c2')
 assert.ok(override.includes('untuk lawatan bengkel.'))
-assert.ok(override.includes('lawatan bengkel ini akan berlangsung pada Sabtu 13 Dis dari 2 petang bertempatkan di KKIP.'))
+assert.ok(override.includes('Brutti Open Day ini akan berlangsung pada Sabtu 13 Dis dari 2 petang bertempatkan di KKIP.'))
 assert.ok(t.buildKolApproachMessage(kolA, { sender: 'Michelle' }, [openDay], '').includes('[jenis collab] ini akan berlangsung pada [Tarikh]'), 'Tiada / default keeps placeholders')
 
 console.log('kol-approach-template smoke: ok')
