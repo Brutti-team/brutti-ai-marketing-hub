@@ -4,7 +4,7 @@ import { loadGitHubMarketingTools } from './lib/dataSource.js'
 import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 /** BD-82: approach message for one KOL. WhatsApp opens with the message prefilled; the user chooses the recipient and sends manually. */
-export function KolApproachTemplateModal({ kol, toast, onClose }) {
+export function KolApproachTemplateModal({ kol, onClose }) {
   const [fields, setFields] = useState(() => {
     const list = loadMarketingCampaigns()
     const pick = initialKolCampaignPick(kol, list)
