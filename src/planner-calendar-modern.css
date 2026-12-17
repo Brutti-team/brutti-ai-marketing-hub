@@ -482,3 +482,25 @@ html[data-theme='dark'] .pcal-more:hover {
 }
 .pcal-daypop,
 .pcal-daypop * { scrollbar-width: thin; }
+
+/* Keep Calendar Planner month navigation centred and inside phone screens
+   (iPhone 14 and newer, plus common Android viewport widths). */
+@media (max-width: 650px) {
+  .planner-month-page .dynamic-planner-summary {
+    align-items: center;
+  }
+  .planner-month-page .planner-nav {
+    width: 100%;
+    max-width: 440px;
+    margin-inline: auto;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+  .planner-month-page .planner-nav .button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 7px;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+}
