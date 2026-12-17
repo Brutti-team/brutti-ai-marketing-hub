@@ -85,6 +85,15 @@ export default function FilesHub({ toast }) {
   const [renamingId, setRenamingId] = useState('')
   const [renameValue, setRenameValue] = useState('')
   const renameRef = useRef(null)
+  const touchStartX = useRef(null)
+
+  const viewingIndex = viewing ? items.findIndex((item) => item.id === viewing.id) : -1
+  const viewingItem = viewingIndex >= 0 ? items[viewingIndex] : viewing
+  const goToPhoto = (nextIndex) => {
+    if (!items.length) return
+    const wrapped = (nextIndex + items.length) % items.length
+    setViewing(items[wrapped])
+  }
 
   folderIdRef.current = folderId
 
@@ -150,10 +159,14 @@ export default function FilesHub({ toast }) {
 
   useEffect(() => {
     if (!viewing) return undefined
-    const onKey = (event) => { if (event.key === 'Escape') setViewing(null) }
+    const onKey = (event) => {
+      if (event.key === 'Escape') setViewing(null)
+      else if (event.key === 'ArrowLeft' && items.length > 1) goToPhoto(viewingIndex - 1)
+      else if (event.key === 'ArrowRight' && items.length > 1) goToPhoto(viewingIndex + 1)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [viewing])
+  }, [viewing, viewingIndex, items])
 
   const openFolder = async (id) => {
     setError('')
@@ -428,10 +441,38 @@ export default function FilesHub({ toast }) {
         )}
       </section>
 
-      {viewing?.url ? (
+      {viewingItem?.url ? (
         <div className="files-hub-lightbox" role="dialog" aria-modal="true" aria-label="Full view" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewing(null) }}>
           <button type="button" className="icon-button" aria-label="Close" onClick={() => setViewing(null)}>✕</button>
-          <img src={viewing.url} alt="" />
+          <div
+            className="files-hub-lightbox-stage"
+            onTouchStart={(event) => { touchStartX.current = event.changedTouches[0]?.clientX ?? null }}
+            onTouchEnd={(event) => {
+              if (touchStartX.current == null || items.length < 2) return
+              const distance = event.changedTouches[0].clientX - touchStartX.current
+              touchStartX.current = null
+              if (distance > 45) goToPhoto(viewingIndex - 1)
+              else if (distance < -45) goToPhoto(viewingIndex + 1)
+            }}
+          >
+            {items.length > 1 ? (
+              <button type="button" className="files-hub-lightbox-arrow is-prev" aria-label="Previous photo" onClick={() => goToPhoto(viewingIndex - 1)}>‹</button>
+            ) : null}
+            <img src={viewingItem.url} alt={viewingItem.name || ''} draggable="false" />
+            {items.length > 1 ? (
+              <button type="button" className="files-hub-lightbox-arrow is-next" aria-label="Next photo" onClick={() => goToPhoto(viewingIndex + 1)}>›</button>
+            ) : null}
+          </div>
+          {items.length > 1 ? (
+            <div className="files-hub-lightbox-footer">
+              <span>{viewingIndex + 1} / {items.length}</span>
+              <div className="files-hub-lightbox-dots" aria-label="Choose photo">
+                {items.map((item, index) => (
+                  <button key={item.id} type="button" className={index === viewingIndex ? 'is-active' : ''} aria-label={`Photo ${index + 1}`} aria-current={index === viewingIndex ? 'true' : undefined} onClick={() => goToPhoto(index)} />
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
