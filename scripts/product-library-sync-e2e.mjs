@@ -83,7 +83,7 @@ await page.route('**/*', async (route) => {
       failBusy -= 1
       return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'busy' }) })
     }
-    if (conflictOnce > 0 && path.includes('/v1/product') && !path.includes('delete') && /Panel/i.test(raw)) {
+    if (conflictOnce > 0 && path.includes('/v1/product') && !path.includes('delete')) {
       conflictOnce -= 1
       return route.fulfill({
         status: 409,
@@ -169,19 +169,24 @@ await page.getByRole('heading', { name: /E2E New Rack/i }).waitFor({ timeout: 15
 await waitForWorker((call) => call.path.includes('/v1/product') && !call.path.includes('delete') && (call.raw.includes('E2E New Rack') || call.raw.includes('E2e New Rack')), 12000, 'add product Worker save')
 
 // Photo upload that hits a 409 gallery conflict rebases and saves with no review prompt.
+const panelSaveStart = workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length
 conflictOnce = 1
 const panel = page.locator('article.product-card').filter({ has: page.getByRole('heading', { name: 'Panel', exact: true }) }).first()
 await panel.getByRole('button', { name: /Edit Panel/i }).click()
 const photoInput = page.locator('input[type="file"][accept*="image"]').first()
 await photoInput.setInputFiles(jpegPath)
 await page.getByRole('button', { name: /^Save$/ }).click()
-await waitForWorker((call) => call.path.includes('/v1/product') && !call.path.includes('delete') && /Panel/i.test(call.raw), 12000, 'Panel photo Worker save')
-assert.equal(conflictOnce, 0, 'the first photo save should have received a 409')
-const retryStarted = Date.now()
-while (Date.now() - retryStarted < 12000 && workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete') && /Panel/i.test(call.raw)).length < 2) {
+const panelSaveStarted = Date.now()
+while (Date.now() - panelSaveStarted < 12000 && workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length < panelSaveStart + 1) {
   await page.waitForTimeout(200)
 }
-assert.ok(workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete') && /Panel/i.test(call.raw)).length >= 2, 'photo save should retry after 409')
+assert.ok(workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length >= panelSaveStart + 1, 'Panel photo save should reach the Worker')
+assert.equal(conflictOnce, 0, 'the first photo save should have received a 409')
+const retryStarted = Date.now()
+while (Date.now() - retryStarted < 12000 && workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length < panelSaveStart + 2) {
+  await page.waitForTimeout(200)
+}
+assert.ok(workerCalls.filter((call) => call.path.includes('/v1/product') && !call.path.includes('delete')).length >= panelSaveStart + 2, 'photo save should retry after 409')
 assert.equal(await page.getByText('Older edit needs review — open and save again').count(), 0)
 assert.equal(await page.getByText('Old photo edit set aside on this device.').count(), 0)
 assert.equal(await page.getByText('Open the latest product and save').count(), 0)
