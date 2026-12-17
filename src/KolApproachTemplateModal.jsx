@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
+import { CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
 import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 /** BD-82: approach message for one KOL. WhatsApp opens with the message prefilled; the user chooses the recipient and sends manually. */
@@ -11,8 +12,7 @@ export function KolApproachTemplateModal({ kol, onClose }) {
     const fill = campaignTemplateFill(list.find((c) => c && c.id === pick))
     return { sender: loadKolSenderName(), collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }
   })
-  // BD-82c: activities come from the linked KOL campaign's Notes (this device's Marketing Tools list,
-  // refreshed from the shared GitHub marketing-tools.json when reachable).
+  // Read the current device copy and refresh whenever shared laptop/phone campaign sync completes.
   const [campaigns, setCampaigns] = useState(() => loadMarketingCampaigns())
   useEffect(() => {
     let cancelled = false
@@ -41,11 +41,23 @@ export function KolApproachTemplateModal({ kol, onClose }) {
     setFields((current) => ({ ...current, collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }))
   }
   useEffect(() => {
-    if (pickTouched || fieldsDirty.current) return
+    if (fieldsDirty.current) return
+    if (pickTouched) {
+      // A campaign selected before the shared sync finished may now have its
+      // completed details. Refill that same selection when the synced list arrives.
+      if (campaignPick && campaigns.some((c) => c?.id === campaignPick)) fillFromCampaign(campaignPick, campaigns)
+      return
+    }
     const next = initialKolCampaignPick(kol, campaigns)
     setCampaignPick(next)
     fillFromCampaign(next, campaigns)
-  }, [campaigns, kol, pickTouched])
+  }, [campaigns, kol, pickTouched, campaignPick])
+
+  useEffect(() => {
+    const refreshFromSharedCampaigns = () => setCampaigns(loadMarketingCampaigns())
+    window.addEventListener(CAMPAIGN_SYNC_EVENT, refreshFromSharedCampaigns)
+    return () => window.removeEventListener(CAMPAIGN_SYNC_EVENT, refreshFromSharedCampaigns)
+  }, [])
   const chooseCampaign = (event) => {
     const value = event.target.value
     setPickTouched(true)
