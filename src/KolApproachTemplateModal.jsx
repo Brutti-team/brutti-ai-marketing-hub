@@ -2,16 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
 import { CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
-import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
+import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, loadKolSenderName, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 /** BD-82: approach message for one KOL. WhatsApp opens with the message prefilled; the user chooses the recipient and sends manually. */
 export function KolApproachTemplateModal({ kol, onClose }) {
-  const [fields, setFields] = useState(() => {
-    const list = loadMarketingCampaigns()
-    const pick = initialKolCampaignPick(kol, list)
-    const fill = campaignTemplateFill(list.find((c) => c && c.id === pick))
-    return { sender: loadKolSenderName(), collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }
-  })
+  const [fields, setFields] = useState(() => ({
+    sender: loadKolSenderName(), collab: '', date: '', time: '', place: ''
+  }))
   // Read the current device copy and refresh whenever shared laptop/phone campaign sync completes.
   const [campaigns, setCampaigns] = useState(() => loadMarketingCampaigns())
   useEffect(() => {
@@ -30,8 +27,8 @@ export function KolApproachTemplateModal({ kol, onClose }) {
       .catch(() => { /* offline: keep this device's campaigns */ })
     return () => { cancelled = true }
   }, [])
-  // BD-82d: Michelle picks the campaign herself. Remembered per KOL; otherwise the linked campaign; else default.
-  const [campaignPick, setCampaignPick] = useState(() => initialKolCampaignPick(kol, loadMarketingCampaigns()))
+  // Always start with the neutral default; the user chooses a campaign manually each time.
+  const [campaignPick, setCampaignPick] = useState(KOL_TEMPLATE_DEFAULT_CAMPAIGN)
   const [pickTouched, setPickTouched] = useState(false)
   const fieldsDirty = useRef(false)
   const campaignOptions = useMemo(() => templateCampaignOptions(campaigns), [campaigns])
@@ -47,15 +44,11 @@ export function KolApproachTemplateModal({ kol, onClose }) {
   }
   useEffect(() => {
     if (fieldsDirty.current) return
-    if (pickTouched) {
-      // A campaign selected before the shared sync finished may now have its
-      // completed details. Refill that same selection when the synced list arrives.
-      if (campaignPick && campaigns.some((c) => c?.id === campaignPick)) fillFromCampaign(campaignPick, campaigns)
-      return
+    if (pickTouched && campaignPick && campaignPick !== KOL_TEMPLATE_DEFAULT_CAMPAIGN
+      && campaigns.some((c) => c?.id === campaignPick)) {
+      // If shared sync completes after selection, refill the selected campaign.
+      fillFromCampaign(campaignPick, campaigns)
     }
-    const next = initialKolCampaignPick(kol, campaigns)
-    setCampaignPick(next)
-    fillFromCampaign(next, campaigns)
   }, [campaigns, kol, pickTouched, campaignPick])
 
   useEffect(() => {
@@ -67,7 +60,10 @@ export function KolApproachTemplateModal({ kol, onClose }) {
     const value = event.target.value
     setPickTouched(true)
     setCampaignPick(value)
-    saveKolCampaignPick(kol, value)
+    if (value === KOL_TEMPLATE_DEFAULT_CAMPAIGN) {
+      setFields((current) => ({ ...current, collab: '', date: '', time: '', place: '' }))
+      return
+    }
     fillFromCampaign(value)
   }
   const message = useMemo(() => buildKolApproachMessage(kol, fields, campaigns, campaignPick), [kol, fields, campaigns, campaignPick])
