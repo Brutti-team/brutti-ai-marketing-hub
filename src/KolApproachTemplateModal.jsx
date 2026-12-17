@@ -3,21 +3,7 @@ import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
 import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, initialKolCampaignPick, loadKolSenderName, saveKolCampaignPick, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
-function fallbackCopy(text) {
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.left = '-9999px'
-  document.body.append(area)
-  area.select()
-  let ok = false
-  try { ok = document.execCommand('copy') } catch { ok = false }
-  area.remove()
-  return ok
-}
-
-/** BD-82: approach message for one KOL. Copy only; nothing is sent. Hub language translates the field labels. */
+/** BD-82: approach message for one KOL. WhatsApp opens with the message prefilled; the user chooses the recipient and sends manually. */
 export function KolApproachTemplateModal({ kol, toast, onClose }) {
   const [fields, setFields] = useState(() => {
     const list = loadMarketingCampaigns()
@@ -74,16 +60,7 @@ export function KolApproachTemplateModal({ kol, toast, onClose }) {
     setFields((current) => ({ ...current, [key]: value }))
     if (key === 'sender') saveKolSenderName(value)
   }
-  const copy = () => {
-    const done = () => toast?.('Copied')
-    const failed = () => toast?.('Could not copy. Select the text and copy it manually.')
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(message).then(done).catch(() => (fallbackCopy(message) ? done() : failed()))
-      return
-    }
-    if (fallbackCopy(message)) done()
-    else failed()
-  }
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="modal plan-modal kol-modal kol-template-modal" role="dialog" aria-modal="true" aria-label={`Template mesej untuk ${kol.name}`}>
@@ -104,7 +81,7 @@ export function KolApproachTemplateModal({ kol, toast, onClose }) {
           </select>
         </label>
         <pre className="kol-template-preview" aria-label="Preview mesej" tabIndex={0}>{message}</pre>
-        <div className="modal-actions kol-template-actions"><div /><div><button type="button" className="button secondary" onClick={onClose}>Close</button><button type="button" className="button primary kol-template-copy" onClick={copy}>Copy</button></div></div>
+        <div className="modal-actions kol-template-actions"><div /><div><button type="button" className="button secondary" onClick={onClose}>Close</button><a className="button primary kol-template-copy" href={whatsappUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open WhatsApp with message for ${kol.name}`} title="Open WhatsApp">WhatsApp</a></div></div>
       </div>
     </div>
   )
