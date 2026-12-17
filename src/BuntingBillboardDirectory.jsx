@@ -246,7 +246,6 @@ export default function BuntingBillboardDirectory({
                     title="WhatsApp"
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.2A8 8 0 1 1 21 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>
-                    WhatsApp
                   </a>
                   <CardEditButton label={`Edit ${item.name}`} onClick={() => openDraft(item, true)} />
                 </footer>
