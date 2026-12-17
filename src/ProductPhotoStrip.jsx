@@ -83,6 +83,7 @@ export default function ProductPhotoStrip({
   const [fileDragOver, setFileDragOver] = useState(false)
   const [info, setInfo] = useState('')
   const [drag, setDrag] = useState(null)
+  const [fullView, setFullView] = useState(null)
   const messages = visiblePhotoStripMessages({ busy, helper, error, info })
 
   useEffect(() => {
@@ -309,6 +310,13 @@ export default function ProductPhotoStrip({
   }, [])
 
   useEffect(() => {
+    if (!fullView) return undefined
+    const onKeyDown = (event) => { if (event.key === 'Escape') setFullView(null) }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [fullView])
+
+  useEffect(() => {
     if (!drag) return undefined
     const blockScroll = (event) => event.preventDefault()
     document.addEventListener('touchmove', blockScroll, { passive: false })
@@ -386,7 +394,7 @@ export default function ProductPhotoStrip({
             onDragStart={preventNativeImageDrag}
             onContextMenu={(event) => { if (drag || pressRef.current) event.preventDefault() }}
           >
-            <img src={item.src} alt={item.name || `Photo ${index + 1}`} draggable={false} onDragStart={preventNativeImageDrag} />
+            <button type="button" className="photo-strip-full-view" aria-label={`View photo ${index + 1} full size`} onPointerDown={(event) => event.stopPropagation()} onClick={() => setFullView(item)}><img src={item.src} alt={item.name || `Photo ${index + 1}`} draggable={false} onDragStart={preventNativeImageDrag} /></button>
             <button type="button" className="photo-strip-remove" aria-label="Remove photo" disabled={disabled || busy} onPointerDown={(event) => event.stopPropagation()} onClick={() => onRemoveAt(index, item)}>×</button>
             {onDownload ? <button type="button" className="photo-strip-download" aria-label="Download" disabled={disabled || busy} onPointerDown={(event) => event.stopPropagation()} onClick={() => onDownload(item, index)}>↓</button> : null}
           </div>
@@ -408,6 +416,12 @@ export default function ProductPhotoStrip({
           onChange={onFileChange}
         />
       </div>
+      {fullView ? (
+        <div className="photo-fullview-overlay" role="dialog" aria-modal="true" aria-label="Full size product photo" onClick={() => setFullView(null)}>
+          <button type="button" className="photo-fullview-close" aria-label="Close full view" onClick={() => setFullView(null)}>×</button>
+          <img className="photo-fullview-image" src={fullView.src} alt={fullView.name || 'Product photo'} onClick={(event) => event.stopPropagation()} />
+        </div>
+      ) : null}
       {drag?.src ? (
         <div
           className="photo-strip-ghost"
