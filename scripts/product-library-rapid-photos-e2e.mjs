@@ -3,7 +3,7 @@
 // every photo save lands by itself: no "Photo save is still queued" toast, no stuck Retry sync.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, symlinkSync }
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -68,6 +68,11 @@ await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] })
 const context = await browser.newContext({ viewport: { width: Number(process.env.E2E_W || 1280), height: Number(process.env.E2E_H || 900) } })
 const page = await context.newPage()
+// Prepare valid, distinct browser-generated PNG files for every upload scenario.
+for (const [index, name] of ['h-0','i-0','j-0','k-0','a-0','b-0','b-1','c-0','d-0','e-0','e-1','f-0','g-0','p-0','q-0'].entries()) {
+  await page.setContent(`<div style="width:320px;height:240px;background:hsl(${index * 29},55%,42%)"></div>`)
+  await page.screenshot({ path: photo(name) })
+}
 const pageErrors = []
 page.on('pageerror', (e) => pageErrors.push(String(e)))
 const toasts = new Set()
