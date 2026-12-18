@@ -215,3 +215,33 @@ for (let i = 3; i <= 40; i += 1) await call('/v1/push/subscribe', { subscription
 assert.equal(JSON.parse(kvData.get('push:subscriptions')).length, 30, 'up to 30 devices')
 
 console.log('PASS: shared planner (two devices, delete tombstones, empty/reset device cannot wipe, offline queue, lost-write re-send, no prices, cron reads shared planner, mute, 30 devices, 404 retry after short backoff).')
+
+// BD-90: a fresh iPhone joining a rev-1 shared planner (every item stamped updatedAt 1) gets every task.
+{
+  const data = new Map()
+  data.set(SHARED_PLANNER_KEY, JSON.stringify({ v: 1, rev: 1, updatedAt: '2026-12-17T07:48:36.155Z', tz: 'Asia/Kuala_Lumpur', tzOffsetMinutes: 480, items: {
+    r1: { id: 'r1', updatedAt: 1, plan: p('r1', 'Documentation Richard Ker', { date: '2026-12-18', objective: '@08:30 #Reminder ' }) },
+    r2: { id: 'r2', updatedAt: 1, plan: p('r2', 'Scheduled posting 4 Brand', { date: '2026-12-18', objective: '@10:00 #Content ' }) },
+  } }))
+  const rkv = { async get(key, type) { const v = data.get(key); return v == null ? null : type === 'json' ? JSON.parse(v) : v }, async put(key, value) { data.set(key, value) } }
+  const renv = { WORKSPACE_KEY: 'test-key', REMINDERS_KV: rkv }
+  const rfetch = async (url, init = {}) => worker.fetch(new Request(url, { method: init.method || 'GET', headers: { Origin: ORIGIN, ...(init.headers || {}) }, body: init.body }), renv)
+  const iphone = device('iphone', [p('local-only', 'Old note on phone', { date: '2026-12-01' })])
+  iphone.sync.setHooks({ getPlans: () => iphone.plans, applyPlans: (update) => { const next = update(iphone.plans); if (next !== iphone.plans) { iphone.plans = next; iphone.sync.noteLocalChange(next) } } })
+  const iphoneSync = createPlannerSync({ storage: { getItem: (k) => iphone.store.get(k) ?? null, setItem: (k, v) => iphone.store.set(k, String(v)), removeItem: (k) => iphone.store.delete(k) }, fetchImpl: rfetch, settings: () => ({ url: 'https://w.example', key: 'test-key' }), now: () => clock, demoPlans })
+  iphoneSync.setHooks({ getPlans: () => iphone.plans, applyPlans: (update) => { iphone.plans = update(iphone.plans) } })
+  const pulled = await iphoneSync.sync()
+  assert.equal(pulled.applied, true)
+  const titles = iphone.plans.map((x) => x.title)
+  assert.ok(titles.includes('Documentation Richard Ker') && titles.includes('Scheduled posting 4 Brand'), 'fresh iPhone pull gets the rev-1 laptop tasks')
+  assert.ok(titles.includes('Old note on phone'), 'the phone keeps its own note')
+  assert.equal(iphoneSync.state().lastError, '')
+
+  // Sync status warning: only when the key is missing or the last sync failed.
+  const src = (await import('node:fs')).readFileSync(new URL('../src/PlannerSyncStatus.jsx', import.meta.url), 'utf8')
+  assert.ok(src.includes("if (!configured) return 'noKey'"), 'missing key shows the warning')
+  assert.ok(src.includes("if (!error) return ''"), 'healthy sync shows nothing')
+  assert.ok(src.includes('return null'), 'warning is not rendered when healthy')
+  const cal = (await import('node:fs')).readFileSync(new URL('../src/PlannerMonthCalendar.jsx', import.meta.url), 'utf8')
+  assert.ok(cal.includes('<PlannerSyncStatus />'), 'calendar shows the sync warning slot')
+}

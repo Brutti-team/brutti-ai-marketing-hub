@@ -130,7 +130,17 @@ export async function reminderSource(kv) {
   return { name: 'legacy', plans: snapshot?.plans || [], tzOffsetMinutes: snapshot?.tzOffsetMinutes }
 }
 
-// Cron: every 5 minutes. Sends each due reminder once (KV dedupe), within a 60-minute window.
+// Short, stable id for one push subscription (its endpoint is never stored in key names).
+async function subscriptionId(endpoint) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(endpoint))))
+  return Array.from(digest.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Cron: every 5 minutes. Sends each due reminder once per device (KV dedupe), within a 60-minute window.
+// BD-90: delivery is tracked per subscription. If the laptop gets a reminder but the iPhone fails,
+// only the laptop is marked sent and the next cron retries the iPhone only.
+// Old entries ("push:sent:<key>" = sent to every device, written before this change) still count
+// as sent everywhere, so reminders already delivered are never sent again.
 export async function runReminderCron(env, now = Date.now(), fetchImpl = fetch) {
   if (!env.REMINDERS_KV || !env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return { skipped: 'not-configured' }
   const kv = env.REMINDERS_KV
@@ -140,15 +150,30 @@ export async function runReminderCron(env, now = Date.now(), fetchImpl = fetch) 
   if (!subs.length) return { due: 0, sent: 0, source: source.name }
   const due = dueReminders(source.plans, now, { tzOffsetMinutes: source.tzOffsetMinutes })
   let sent = 0
+  const gone = new Set()
   for (const item of due) {
     const sentKey = SENT_PREFIX + item.key
     if (await kv.get(sentKey)) continue
-    const result = await sendToAll(env, kv, { title: item.title, body: reminderBody(item), tag: `brutti-cal-${item.key}`, id: item.id, url: itemUrl(item.id) }, fetchImpl, { skipMuted: true })
-    if (result.sent > 0) {
-      sent += 1
-      await kv.put(sentKey, '1', { expirationTtl: SENT_TTL_SECONDS })
+    const keys = vapid(env)
+    const payload = { title: item.title, body: reminderBody(item), tag: `brutti-cal-${item.key}`, id: item.id, url: itemUrl(item.id) }
+    let delivered = 0
+    for (const sub of subs) {
+      if (gone.has(sub.endpoint)) continue
+      const deviceKey = `${sentKey}:${await subscriptionId(sub.endpoint)}`
+      if (await kv.get(deviceKey)) continue
+      let status = 0
+      try { status = await sendWebPush(sub, payload, keys, { fetchImpl }) } catch { status = 0 }
+      if (status === 404 || status === 410) { gone.add(sub.endpoint); continue }
+      if (status >= 200 && status < 300) {
+        delivered += 1
+        await kv.put(deviceKey, '1', { expirationTtl: SENT_TTL_SECONDS })
+      }
     }
-    if (!result.subscriptions) break
+    if (delivered > 0) sent += 1
+  }
+  if (gone.size) {
+    const all = await readJson(kv, SUBS_KEY, [])
+    await kv.put(SUBS_KEY, JSON.stringify(all.filter((sub) => !gone.has(sub.endpoint))))
   }
   return { due: due.length, sent, source: source.name }
 }
