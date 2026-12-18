@@ -178,4 +178,41 @@ assert.match(css, /--ui-overdue: #e05b52/)
 
 await import('./sw-notification-click-smoke.mjs')
 
-console.log('PASS: push reminders (task time, 08:00 default, no Esok), Web Push crypto, Worker routes, cron dedupe and 410 cleanup.')
+console.log('PASS: push reminders (task time, 08:00 default, no Esok), Web Push crypto, Worker routes, cron dedupe, 410 cleanup, per-device retry.')
+
+// 5. BD-90: per-device delivery. Laptop (Chrome) succeeds, iPhone fails -> only the iPhone is retried.
+{
+  const data = new Map()
+  const dkv = { async get(key, type) { const v = data.get(key); return v == null ? null : type === 'json' ? JSON.parse(v) : v }, async put(key, value) { data.set(key, value) } }
+  const denv = { WORKSPACE_KEY: 'test-key', REMINDERS_KV: dkv, VAPID_PUBLIC_KEY: vapidPublic, VAPID_PRIVATE_KEY: vapidPrivate }
+  const chrome = { endpoint: 'https://fcm.googleapis.com/laptop', keys: subscription.keys }
+  const iphone = { endpoint: 'https://web.push.apple.com/iphone', keys: subscription.keys }
+  data.set('push:subscriptions', JSON.stringify([chrome, iphone]))
+  data.set('planner:snapshot', JSON.stringify({ tz: 'Asia/Kuching', tzOffsetMinutes: 480, plans: [timed] }))
+  const calls = []
+  let iphoneStatus = 500
+  const perDevice = async (url) => { calls.push(url); return new Response(null, { status: url === iphone.endpoint ? iphoneStatus : 201 }) }
+  let res = await runReminderCron(denv, at('2026-12-05T06:31:00Z'), perDevice)
+  assert.equal(res.sent, 1)
+  assert.deepEqual(calls, [chrome.endpoint, iphone.endpoint], 'first cron tries both devices')
+  assert.ok(![...data.keys()].some((k) => k === 'push:sent:a@2026-12-05T14:30'), 'no whole-reminder sent mark')
+  calls.length = 0
+  iphoneStatus = 201
+  res = await runReminderCron(denv, at('2026-12-05T06:36:00Z'), perDevice)
+  assert.deepEqual(calls, [iphone.endpoint], 'retry goes to the failed iPhone only, Chrome is not sent twice')
+  calls.length = 0
+  await runReminderCron(denv, at('2026-12-05T06:41:00Z'), perDevice)
+  assert.deepEqual(calls, [], 'both devices delivered: nothing sent again')
+
+  // Old whole-reminder marks from before this change still block a re-send.
+  for (const k of [...data.keys()]) if (k.startsWith('push:sent:')) data.delete(k)
+  data.set('push:sent:a@2026-12-05T14:30', '1')
+  await runReminderCron(denv, at('2026-12-05T06:46:00Z'), perDevice)
+  assert.deepEqual(calls, [], 'legacy sent mark: already-sent reminder is not re-sent')
+
+  // 410 on one device removes only that device.
+  data.delete('push:sent:a@2026-12-05T14:30')
+  iphoneStatus = 410
+  await runReminderCron(denv, at('2026-12-05T06:51:00Z'), perDevice)
+  assert.deepEqual(JSON.parse(data.get('push:subscriptions')).map((s) => s.endpoint), [chrome.endpoint], '410 removes only the gone device')
+}

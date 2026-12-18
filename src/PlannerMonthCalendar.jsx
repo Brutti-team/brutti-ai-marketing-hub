@@ -7,6 +7,7 @@ import PlannerChecklist from './PlannerChecklist'
 import HubDatePicker from './HubDatePicker.jsx'
 import { holidaysOn, holidayName, holidayShortName, CUTI_KIND } from './lib/holidaysMy'
 import './planner-holidays.css'
+import PlannerSyncStatus from './PlannerSyncStatus.jsx'
 
 // Modern month calendar for the Calendar Planner (Michelle, 26 Nov). The Previous / Today / Next
 // buttons stay in App.jsx. Notes are normal planner plans: they are saved through the same savePlan()
@@ -392,6 +393,7 @@ export default function PlannerMonthCalendar({ plans, monthAnchor, onSavePlan, o
   const cellClick = (date) => (isPhone() ? setDaySheet(date) : addNote(date))
   return (
     <>
+      <PlannerSyncStatus />
       <section className="week-calendar pcal" aria-label="Content calendar">
         <div className="pcal-weekdays">{WEEKDAYS.map((name) => <div key={name}>{name}</div>)}</div>
         <div className="pcal-grid" ref={gridRef}>
