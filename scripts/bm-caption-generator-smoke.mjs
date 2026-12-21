@@ -218,7 +218,8 @@ assertPlatforms(filled)
 const filledBody = captionBody(filled.facebook)
 assert(!filledBody.includes('RM890') && !filledBody.includes('Plywood') && !filledBody.includes('180 x 40 x 90 cm'), 'Price, size and material must stay out of the caption body.')
 assert(!/Natural/i.test(captionBody(filled.facebook)) && !/\bwarna\b/i.test(captionBody(filled.facebook)), 'Colour must never appear in the main caption body (Michelle, 21 Dec 2026).')
-assert(filled.facebook.includes('Product Details:\n• Size: 180 x 40 x 90 cm\n• Materials: Plywood'), 'Filled size and material belong in the details list.')
+// Product Highlight: Product Details only when Size, Materials and Finishing are all filled (Michelle, 21 Dec 2026).
+assert(!filled.facebook.includes('Product Details:'), 'Size and material without finishing must not add a partial Product Details block.')
 assert(!filled.facebook.includes('Price starts from') && !filled.facebook.includes('RM890'), 'Price must never appear in the generated caption.')
 assert(!filled.facebook.includes('• Finishing:'), 'A material with no finishing part must omit Finishing.')
 assert(filled.instagram === filled.facebook, 'The Instagram field stays in sync with the combined caption.')
@@ -282,7 +283,7 @@ assertPlatforms(eunoia)
 assert(eunoia.facebook.includes('Eunoia Kiosk'), 'The Eunoia caption should use the product name.')
 assert(!/Eunoia Kiosk\s+Kiosk/i.test(eunoia.facebook), 'Category must not be appended after Eunoia Kiosk.')
 assert(!captionBody(eunoia.facebook).includes('RM487') && !captionBody(eunoia.facebook).includes(eunoiaSize), 'Eunoia price and size stay out of the caption body.')
-assert(eunoia.facebook.includes(`Product Details:\n• Size: ${eunoiaSize}`), 'Eunoia details should keep the stored size.')
+assert(!eunoia.facebook.includes('Product Details:'), 'Eunoia has size only, so Product Highlight leaves out the partial Product Details block.')
 assert(!eunoia.facebook.includes('RM487') && !eunoia.facebook.includes('Price starts from'), 'Eunoia price must stay out of the caption.')
 assert(!eunoia.facebook.includes('• Materials:') && !eunoia.facebook.includes('• Finishing:'), 'Blank material lines must be omitted.')
 assert(!/Price starts from\s+bermula/i.test(eunoia.facebook), 'Price lead-in must not double.')
@@ -292,7 +293,7 @@ const pricedOnly = generateBmCaptions({
   goal: 'highlight',
   variation: 0,
 })
-assert(pricedOnly.facebook.includes('Product Details:\n• Materials: Solid Plywood & Solid Pine Wood'), 'A stored material still belongs in the details list.')
+assert(!pricedOnly.facebook.includes('Product Details:'), 'A stored material alone must not add a partial Product Details block.')
 assert(!pricedOnly.facebook.includes('RM1,300') && !pricedOnly.facebook.includes('Price starts from'), 'A stored price must not be written into the caption.')
 assert(!pricedOnly.facebook.includes('• Size:') && !pricedOnly.facebook.includes('• Finishing:'), 'Blank size and finishing stay out of the details list.')
 
