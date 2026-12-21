@@ -9,7 +9,9 @@ import {
   deleteHubFolder,
   getHubFolderPath,
   listHubEntries,
+  listHubFolders,
   listHubMeta,
+  moveHubFile,
   renameHubFolder,
   saveHubFile,
 } from './lib/hubFilesStore.js'
@@ -83,6 +85,9 @@ export default function FilesHub({ toast }) {
   const [folderName, setFolderName] = useState('')
   const [viewing, setViewing] = useState(null)
   const [renamingId, setRenamingId] = useState('')
+  const [dropFolderId, setDropFolderId] = useState('')
+  const [allFolders, setAllFolders] = useState([])
+  const [movingId, setMovingId] = useState('')
   const [renameValue, setRenameValue] = useState('')
   const renameRef = useRef(null)
   const touchStartX = useRef(null)
@@ -126,6 +131,7 @@ export default function FilesHub({ toast }) {
     ])
     setPath(nextPath)
     showEntries(nextFolders, files)
+    try { setAllFolders(await listHubFolders()) } catch { /* keep the last folder list */ }
   }
 
   const markShared = async () => {
@@ -141,6 +147,7 @@ export default function FilesHub({ toast }) {
         if (cancelled) return
         setPath([])
         showEntries(nextFolders, files)
+        listHubFolders().then((list) => { if (!cancelled) setAllFolders(list) }).catch(() => {})
       })
       .catch((err) => { if (!cancelled) setError(err.message || 'Could not read files.') })
     listHubMeta().then((items) => { if (!cancelled) return filesSync().noteLocalChange(items) }).catch(() => {})
@@ -171,6 +178,7 @@ export default function FilesHub({ toast }) {
   const openFolder = async (id) => {
     setError('')
     setNaming(false)
+    setMovingId('')
     setFolderId(id)
     folderIdRef.current = id
     try {
@@ -180,16 +188,19 @@ export default function FilesHub({ toast }) {
     }
   }
 
-  const addFiles = async (picked) => {
+  const addFiles = async (picked, explicitFolderId = folderIdRef.current, targetFolderName = '') => {
     const { files } = uniqueAcceptedFiles(picked, 'image/*')
     if (!files.length) {
       setError('Use a PNG, JPG, WEBP or GIF image.')
       return
     }
+    // Lock the destination once, before any image conversion, so the batch cannot drift to another folder.
+    const targetFolderId = explicitFolderId === undefined || explicitFolderId === null
+      ? folderIdRef.current
+      : String(explicitFolderId)
     setBusy(true)
     setError('')
     let saved = 0
-    const targetFolderId = folderIdRef.current
     try {
       for (const file of files) {
         const prepared = await shrinkImageToWebp(file)
@@ -198,7 +209,8 @@ export default function FilesHub({ toast }) {
       }
       await markShared()
       await refresh()
-      toast?.(saved === 1 ? 'Image saved.' : `${saved} images saved.`)
+      if (targetFolderName) toast?.(saved === 1 ? `Saved to “${targetFolderName}”.` : `${saved} images saved to “${targetFolderName}”.`)
+      else toast?.(saved === 1 ? 'Image saved.' : `${saved} images saved.`)
     } catch (err) {
       setError(err.message || 'Could not save image.')
     } finally {
@@ -209,14 +221,56 @@ export default function FilesHub({ toast }) {
   const onPick = (event) => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (files.length) addFiles(files)
+    if (files.length) addFiles(files, folderIdRef.current)
   }
 
   const onDrop = (event) => {
     event.preventDefault()
     setDragging(false)
+    setDropFolderId('')
     const files = filesFromDataTransfer(event.dataTransfer, 'image/*')
-    if (files.length) addFiles(files)
+    if (files.length) addFiles(files, folderIdRef.current)
+  }
+
+  const folderDropHandlers = (folder) => ({
+    onDragEnter: (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      setDropFolderId(folder.id)
+    },
+    onDragOver: (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      event.dataTransfer.dropEffect = 'copy'
+      if (dropFolderId !== folder.id) setDropFolderId(folder.id)
+    },
+    onDragLeave: (event) => {
+      event.stopPropagation()
+      if (isLeavingDropTarget(event)) setDropFolderId((current) => (current === folder.id ? '' : current))
+    },
+    onDrop: (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      setDropFolderId('')
+      setDragging(false)
+      if (busy) return
+      const files = filesFromDataTransfer(event.dataTransfer, 'image/*')
+      if (files.length) addFiles(files, folder.id, folder.name)
+    },
+  })
+
+  const moveDestinations = () => allFolders.filter((folder) => folder.id !== folderId)
+
+  const moveFile = async (item, destination) => {
+    setMovingId('')
+    try {
+      await moveHubFile(item.id, destination.id)
+      await markShared()
+      await refresh()
+      toast?.(`Moved to “${destination.name}”.`)
+    } catch (err) {
+      setError(err.message || 'Could not move image.')
+    }
   }
 
   const startFolder = () => {
@@ -358,15 +412,18 @@ export default function FilesHub({ toast }) {
       </div>
 
       {path.length ? (
-        <nav className="files-hub-crumb" aria-label="Folder">
-          <button type="button" onClick={() => openFolder(ROOT_FOLDER_ID)}>Files</button>
-          {path.map((folder) => (
-            <span key={folder.id}>
-              <span aria-hidden="true">/</span>
-              <button type="button" onClick={() => openFolder(folder.id)}>{folder.name}</button>
-            </span>
-          ))}
-        </nav>
+        <>
+          <nav className="files-hub-crumb" aria-label="Folder">
+            <button type="button" onClick={() => openFolder(ROOT_FOLDER_ID)}>Files</button>
+            {path.map((folder) => (
+              <span key={folder.id}>
+                <span aria-hidden="true">/</span>
+                <button type="button" onClick={() => openFolder(folder.id)}>{folder.name}</button>
+              </span>
+            ))}
+          </nav>
+          <p className="files-hub-target-hint">Uploads here go into “{path[path.length - 1].name}”.</p>
+        </>
       ) : null}
 
       <section
@@ -404,12 +461,12 @@ export default function FilesHub({ toast }) {
         {empty ? (
           <div className="files-hub-empty">
             <strong>{folderId ? 'This folder is empty.' : 'No files yet.'}</strong>
-            <p>{folderId ? 'Drop images here, or tap this box.' : 'Open Files on the laptop first. Folders from there appear here after they sync.'}</p>
+            <p>{folderId ? `Drop images here, or tap this box, to save them in “${path[path.length - 1]?.name || 'this folder'}”.` : 'Open Files on the laptop first. Folders from there appear here after they sync.'}</p>
           </div>
         ) : (
           <div className="files-hub-grid">
             {folders.map((folder) => (
-              <article key={folder.id} className="files-hub-card is-folder">
+              <article key={folder.id} className={`files-hub-card is-folder${dropFolderId === folder.id ? ' is-drop-target' : ''}`} {...folderDropHandlers(folder)}>
                 <button type="button" className={`files-hub-thumb${folder.previewUrls.length ? ' has-cover' : ''}`} onClick={() => openFolder(folder.id)} aria-label={`Open ${folder.name}`}>
                   <FolderCoverSlideshow urls={folder.previewUrls} />
                 </button>
@@ -458,7 +515,25 @@ export default function FilesHub({ toast }) {
                     <path d="M3 16v3a2 2 0 0 0 2 2h3" />
                     <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
                   </FilesIconButton>
+                  {moveDestinations().length ? (
+                    <FilesIconButton label="Move to folder" onClick={() => setMovingId((current) => (current === item.id ? '' : item.id))}>
+                      <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z" />
+                      <path d="M9 13.5h6m-2.5-2.5 2.5 2.5-2.5 2.5" />
+                    </FilesIconButton>
+                  ) : null}
                 </div>
+                {movingId === item.id && moveDestinations().length ? (
+                  <div className="files-hub-move" role="group" aria-label="Move to folder">
+                    <span>Move to</span>
+                    {moveDestinations().map((folder) => (
+                      <button key={folder.id} type="button" className="button secondary small" disabled={busy} onClick={() => moveFile(item, folder)}>{folder.name}</button>
+                    ))}
+                    {folderId ? (
+                      <button type="button" className="button secondary small" disabled={busy} onClick={() => moveFile(item, { id: ROOT_FOLDER_ID, name: 'Files' })}>Files (outside folders)</button>
+                    ) : null}
+                    <button type="button" className="files-hub-move-cancel" onClick={() => setMovingId('')}>Cancel</button>
+                  </div>
+                ) : null}
               </article>
             ))}
           </div>

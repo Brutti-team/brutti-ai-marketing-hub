@@ -80,8 +80,126 @@ assert.equal(webpFileName('already.webp'), 'already.webp')
 // Creating a folder opens it straight away, and an upload batch keeps its starting folder.
 assert.match(filesHub, /const created = await createHubFolder\(/)
 assert.match(filesHub, /setFolderId\(created\.id\)\s*folderIdRef\.current = created\.id\s*await refresh\(created\.id\)/)
-assert.match(filesHub, /const targetFolderId = folderIdRef\.current\s*try \{\s*for \(const file of files\)/)
+assert.match(filesHub, /const targetFolderId = explicitFolderId === undefined[\s\S]*?setBusy\(true\)[\s\S]*?try \{\s*for \(const file of files\)/)
 assert.match(filesHub, /saveHubFile\(\{ \.\.\.prepared, parentId: targetFolderId \}\)/)
 assert.doesNotMatch(filesHub, /saveHubFile\(\{ \.\.\.prepared, parentId: folderIdRef\.current \}\)/)
+
+
+// Browser checks: folder-card drops, new-folder uploads and moving loose photos.
+async function runBrowserChecks() {
+  const { existsSync, symlinkSync, readdirSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const { createServer } = await import('vite')
+  const { chromium } = await import('playwright-core')
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url))
+  const srcLink = `${repoRoot}/app/src`
+  if (!existsSync(srcLink)) symlinkSync(`${repoRoot}/src`, srcLink)
+  const img = `${repoRoot}/public/catalog-products/${readdirSync(`${repoRoot}/public/catalog-products`).find((f) => f.endsWith('.jpg'))}`
+  const PORT = Number(process.env.FILES_HUB_SMOKE_PORT || 4794)
+  const BASE = `http://127.0.0.1:${PORT}/brutti-ai-marketing-hub/`
+  const server = await createServer({ root: `${repoRoot}/app`, configFile: `${repoRoot}/vite.config.js`, plugins: [{ name: 'smoke-src-under-base', enforce: 'post', transformIndexHtml: (html) => html.replaceAll('src="../src/', 'src="/brutti-ai-marketing-hub/src/').replaceAll('src="/src/', 'src="/brutti-ai-marketing-hub/src/') }], server: { port: PORT, strictPort: true, host: '127.0.0.1', fs: { allow: [repoRoot] } }, logLevel: 'error' })
+  await server.listen()
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  const meta = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+    const request = globalThis.indexedDB.open('brutti-hub-files-v1')
+    request.onsuccess = () => {
+      const db = request.result
+      const all = db.transaction('files', 'readonly').objectStore('files').getAll()
+      all.onsuccess = () => { resolve(all.result.map((row) => ({ id: row.id, kind: row.kind, name: row.name, parentId: row.parentId || '' }))); db.close() }
+      all.onerror = () => reject(all.error)
+    }
+    request.onerror = () => reject(request.error)
+  }))
+  const dropOn = async (page, selector) => {
+    const handle = await page.evaluateHandle(async (url) => {
+      const blob = await (await fetch(url)).blob()
+      const dt = new globalThis.DataTransfer()
+      dt.items.add(new File([blob], 'dropped.jpg', { type: blob.type || 'image/jpeg' }))
+      return dt
+    }, `${BASE}catalog-products/${img.split('/').pop()}`)
+    const target = page.locator(selector).first()
+    await target.dispatchEvent('dragenter', { dataTransfer: handle })
+    await target.dispatchEvent('dragover', { dataTransfer: handle })
+    await target.dispatchEvent('drop', { dataTransfer: handle })
+  }
+  try {
+    for (const [label, viewport] of [['laptop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const context = await browser.newContext({ viewport })
+      const page = await context.newPage()
+      const errors = []
+      page.on('pageerror', (err) => errors.push(String(err)))
+      await page.goto(`${BASE}?page=files`, { waitUntil: 'domcontentloaded' })
+      await page.getByRole('button', { name: 'New folder' }).first().waitFor({ timeout: 20000 })
+
+      // 1. Creating a folder auto-opens it, and uploading saves inside it.
+      await page.getByRole('button', { name: 'New folder' }).first().click()
+      await page.getByPlaceholder('e.g. Kiosk photos').fill('Kiosk photos')
+      await page.getByRole('button', { name: 'Create folder' }).click()
+      await page.locator('.files-hub-crumb').waitFor({ timeout: 10000 })
+      await page.locator('.files-hub-target-hint').waitFor({ timeout: 5000 })
+      await page.locator('input[type=file]').first().setInputFiles(img)
+      await page.locator('.files-hub-card.is-image').first().waitFor({ timeout: 15000 })
+      await page.waitForTimeout(500)
+      let rows = await meta(page)
+      const kiosk = rows.find((row) => row.kind === 'folder' && row.name === 'Kiosk photos')
+      assert.ok(kiosk, `${label}: folder created`)
+      let files = rows.filter((row) => row.kind !== 'folder')
+      assert.equal(files.length, 1, `${label}: one upload`)
+      assert.equal(files[0].parentId, kiosk.id, `${label}: upload after creating a folder saves inside it`)
+
+      // Back to root, upload a loose photo there.
+      await page.locator('.files-hub-crumb').getByRole('button', { name: 'Files' }).click()
+      await page.locator('.files-hub-card.is-folder').first().waitFor({ timeout: 10000 })
+      await page.locator('input[type=file]').first().setInputFiles(img)
+      await page.locator('.files-hub-card.is-image').first().waitFor({ timeout: 15000 })
+      await page.waitForTimeout(500)
+      rows = await meta(page)
+      const loose = rows.filter((row) => row.kind !== 'folder' && !row.parentId)
+      assert.equal(loose.length, 1, `${label}: one loose photo at root`)
+
+      // 2. Dropping an image onto a folder card saves it inside that folder, not at root.
+      await dropOn(page, '.files-hub-card.is-folder')
+      await page.waitForTimeout(2500)
+      rows = await meta(page)
+      files = rows.filter((row) => row.kind !== 'folder')
+      assert.equal(files.length, 3, `${label}: drop added exactly one photo`)
+      assert.equal(files.filter((row) => !row.parentId).length, 1, `${label}: folder-card drop does not land at root`)
+      assert.equal(files.filter((row) => row.parentId === kiosk.id).length, 2, `${label}: folder-card drop saves inside the folder`)
+      assert.equal(await page.locator('.files-hub-card.is-image').count(), 1, `${label}: root still shows only the loose photo`)
+
+      // 3. Moving the loose photo into the folder.
+      await page.getByRole('button', { name: 'Move to folder' }).first().click()
+      await page.locator('.files-hub-move').getByRole('button', { name: 'Kiosk photos' }).click()
+      await page.waitForTimeout(800)
+      rows = await meta(page)
+      const moved = rows.find((row) => row.id === loose[0].id)
+      assert.equal(moved.parentId, kiosk.id, `${label}: moved photo keeps the folder parentId in listHubMeta`)
+      assert.equal(rows.filter((row) => row.kind !== 'folder' && !row.parentId).length, 0, `${label}: moved photo left root`)
+      assert.equal(await page.locator('.files-hub-card.is-image').count(), 0, `${label}: root no longer shows the moved photo`)
+      await page.locator('.files-hub-card.is-folder .files-hub-thumb').first().click()
+      await page.locator('.files-hub-card.is-image').first().waitFor({ timeout: 10000 })
+      assert.equal(await page.locator('.files-hub-card.is-image').count(), 3, `${label}: folder shows all three photos`)
+      assert.equal(errors.length, 0, `${label}: no page errors ${errors.join(' | ')}`)
+      console.log(`files-hub browser checks ok (${label})`)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+    await server.close()
+  }
+}
+
+// Folder cards accept drops and save straight into that folder.
+assert.match(filesHub, /\{\.\.\.folderDropHandlers\(folder\)\}/)
+for (const handler of ['onDragEnter', 'onDragOver', 'onDragLeave', 'onDrop']) assert.match(filesHub, new RegExp(`${handler}: \\(event\\) =>`))
+assert.match(filesHub, /addFiles\(files, folder\.id, folder\.name\)/)
+assert.match(filesHub, /is-drop-target/)
+assert.match(filesCss, /\.files-hub-card\.is-folder\.is-drop-target/)
+assert.match(filesHub, /files-hub-target-hint/)
+assert.match(store, /export async function moveHubFile\(id, parentId\)/)
+assert.match(store, /export async function listHubFolders\(\)/)
+assert.match(filesHub, /moveHubFile\(item\.id, destination\.id\)/)
+
+await runBrowserChecks()
 
 console.log('files-hub smoke ok')
