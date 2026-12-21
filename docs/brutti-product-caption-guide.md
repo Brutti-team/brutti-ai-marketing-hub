@@ -1,0 +1,33 @@
+# Panduan Penulisan Caption Produk Brutti (Untuk Marketing Hub)
+
+## 1. Prinsip & Format Asas
+- **Mula dari fungsi & ruang sebenar:** Fokus pada masalah ruang yang diselesaikan oleh perabot (contoh: dapur sempit, barang susah susun, ruang terhad), bukan ayat katalog atau hard selling.
+- **Suara & bahasa:** Mix Bahasa Melayu santai + English ringkas dengan sentuhan Sabah ringan (*ngam*, *bulih*, *ndak*, *senang mau*, *ja*). Bunyi mesra, jujur, profesional — bukan korporat dan bukan lawak berlebihan.
+- **Struktur ringkas & mudah baca:** 3 baris pendek yang terus tarik perhatian di baris pertama (keutamaan tinggi Reach), jarak baris kemas, 1–3 emoji sahaja, dan **tiada hashtag**.
+- **Fakta tepat & larangan ketat:**
+  - Guna maklumat sebenar produk sahaja; jangan reka spec, ukuran, ciri tambahan, testimoni, atau cerita yang tidak berlaku.
+  - **Jangan sebut harga** kecuali Michelle sendiri beri harga dan minta diletakkan untuk post tersebut.
+  - **Jangan sebut nama client, nama staf/artisan**, atau ayat *"Designed & crafted by Brutti"*.
+- **Product Details:** Letak di bahagian bawah sahaja dengan 3 baris: `Size`, `Materials`, dan `Finishing` (nama warna sahaja, tanpa kod warna). Hanya masukkan bila info produk lengkap (~90% ke atas).
+- **Kelulusan & posting:** Setiap recycle post mesti dapat caption baru. Bila Michelle sahkan caption (*"ngam suda"*), guna wording tepat Michelle tanpa edit dan tanpa nombor draft/tajuk semasa schedule.
+
+## 2. Cara Jana Idea Bila Hanya Ada Nama Produk & Product Details
+- **Dari nama & jenis produk:** Kenal pasti ruang dan kegunaan utama produk (belajar, dapur, display, simpanan, event, dll.).
+- **Dari Size:** Baca skala produk — sama ada kompak untuk ruang kecil, tinggi untuk jimat ruang lantai, atau luas untuk kegunaan harian.
+- **Dari Materials & Finishing:** Baca *vibe* visual — contohnya *Clear* (natural/warm), *White* (clean/minimalist), *Walnut* / *Black Matte* (klasik/kemas).
+- **Kaitkan dengan situasi harian yang logik:** Tekankan fungsi asas yang jelas daripada jenis produk dan suasana ruang yang sesuai, tanpa meneka ciri yang belum pasti. Jika ada gambar, rujuk detail visual sebenar (bilangan tingkat, drawer, pintu, roda, bentuk). Jika info terlalu ringkas, tanya Michelle dahulu daripada meneka.
+
+## 3. Panduan Khas Motif (Islamic & Traditional Motif)
+- **Islamic motif:** Guna nada lebih tenang, sopan, dan menghormati (kurangkan slang santai/emoji main-main). Fokus pada ketenangan ruang (ruang solat, surau, sudut rumah) dan kehalusan potongan/ukiran. Jangan reka maksud ayat atau simbol.
+- **Traditional motif:** Fokus pada identiti tempatan, craftsmanship, dan gabungan tradisional + moden. **Jaga sensitiviti etnik** — elak menamakan suku atau kaum tertentu kecuali Michelle nyatakan secara khusus; guna istilah umum seperti *"sentuhan motif tradisional Sabah"* atau *"warisan tempatan"*.
+
+## 4. Angle Caption Mengikut 9 Kategori Produk Brutti
+1. **Beds & Bunkbeds:** Jimat ruang bilik, keselesaan harian, dan fungsi tambahan (storage, tangga, sudut belajar).
+2. **Built in Cabinet:** Ruang ngam ikut dinding, nampak kemas tanpa celah kosong, selesaikan barang bersepah.
+3. **Displays & Mementos:** Sentuhan peribadi, kehalusan kerja tangan, dan nilai kenangan (hadiah, anugerah, hiasan bermakna).
+4. **Kiosks:** Praktikal untuk berniaga (mudah pasang/lipat, senang bawa event, ruang kerja tersusun) sambil nampak menarik.
+5. **Panels:** Ubah *mood* ruang tanpa renovate besar — backdrop, dinding rumah, kedai, atau motif khas.
+6. **Racks & Shelves:** Susun atur, akses mudah, dan jimat ruang lantai untuk barang harian atau display.
+7. **Reception Counters:** *First impression* bisnes yang profesional, kemas, dan serasi dengan identiti kedai/pejabat.
+8. **Setup & Decoration:** Suasana keseluruhan ruang atau event — bagaimana setiap piece saling melengkapi.
+9. **Tables & Kitchen Counters:** Kegunaan harian (makan, kerja, masak), ketahanan permukaan, dan saiz yang ngam tanpa semakkan laluan.
