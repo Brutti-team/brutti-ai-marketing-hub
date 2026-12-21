@@ -128,6 +128,8 @@ async function runBrowserChecks() {
   try {
     for (const [label, viewport] of [['laptop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
       const context = await browser.newContext({ viewport })
+      // Default UI language is BM, which renames 'New folder' / 'Create folder' and the placeholder once the language lock runs; pin English so the selectors stay stable.
+      await context.addInitScript(() => { try { globalThis.localStorage.setItem('brutti-ui-language-v1', 'en') } catch { /* ignore */ } })
       const page = await context.newPage()
       const errors = []
       page.on('pageerror', (err) => errors.push(String(err)))
