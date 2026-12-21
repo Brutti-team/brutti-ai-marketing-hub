@@ -1,4 +1,4 @@
-// BD-81: Content Studio post types (Product highlight, Promotion, Project, Event, Behind the scenes, Hiring, Tips, Custom).
+// BD-81: Content Studio post types (Product highlight, Customer feedback, Event, Hiring).
 // Checks the form rules (which field is required), the topic captions, and that unrelated dated openers stay out.
 import fs from 'node:fs'
 import { generateBmCaptions } from '../src/lib/bmCaptionGenerator.js'
@@ -25,13 +25,12 @@ const sabahVoice = /\b(teda|ngam|kasi|jaaa|ni|tinguk|bikin|mau)\b/i
 const datedOpener = /oktober|november|disember|part\s*\d|\b20[12]\d\b|mystery situation|review dulu/i
 
 // ---- 1. The form: which fields each type needs ----
-assert(POST_TYPES.map((item) => item.id).join(',') === 'highlight,promo,customer,event,behind,hiring', 'Post type list changed (Tips and Custom / other were removed).')
-for (const label of ['Product highlight', 'Promotion', 'Customer feedback', 'Event', 'Behind the scenes', 'Hiring']) {
+assert(POST_TYPES.map((item) => item.id).join(',') === 'highlight,customer,event,hiring', 'Post type list changed (Tips and Custom / other were removed).')
+for (const label of ['Product highlight', 'Customer feedback', 'Event', 'Hiring']) {
   assert(POST_TYPES.some((item) => item.label === label), `Missing post type label: ${label}`)
 }
-assert(postTypeById('highlight').product === 'required' && postTypeById('promo').product === 'required', 'Product is required for Product highlight and Promotion.')
+assert(postTypeById('highlight').product === 'required', 'Product is required for Product highlight.')
 for (const id of ['event', 'hiring', 'customer']) assert(postTypeById(id).product === 'hidden', `${id} must hide Product.`)
-assert(postTypeById('behind').product === 'optional', 'Behind the scenes keeps Product optional.')
 // Michelle (10 Dec 2026): Tips and Custom / other are gone from the dropdown; a saved or default value of either
 // (or an unknown one) falls back to Product highlight in the Studio form.
 for (const label of ['Tips', 'Custom / other', 'Project or customer feedback']) assert(!POST_TYPES.some((item) => item.label === label), `Removed post type label is back: ${label}`)
@@ -182,7 +181,7 @@ const needText = [
 ].filter(Boolean)
 for (const text of needText) assert(translated.has(text), `Missing Malay translation for: ${text}`)
 
-console.log('PASS: Content Studio post types: Product is required only for Product highlight and Promotion, Event, Hiring, Tips, Behind the scenes and Custom write from Topic and Key points, no dated openers, no price, and regenerating never repeats a line.')
+console.log('PASS: Content Studio post types: Product is required only for Product highlight; Customer feedback, Event and Hiring write from Topic and Key points, no dated openers, no price, and regenerating never repeats a line.')
 
 // Michelle (10 Dec 2026): no laughing emoji (🤣 😂 😆 😹 😅 😁 😄 😃 😀 😸 and tongue-out / zany faces).
 {
