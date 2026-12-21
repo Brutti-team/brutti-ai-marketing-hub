@@ -5,7 +5,7 @@
 import { notesToPlainText } from './notesChecklist.js'
 import { bruttiCaptionStyle } from './bruttiCaptionStyle.js'
 import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGenerator.js'
-import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
+import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption } from './bruttiFbCaptionPlaybook.js'
 import { TOPIC_ONLY_GOALS, buildTopicCaptionOnce, hasSabahVoice, lineKey } from './bmPostTypeCaptions.js'
 import { buildHiringTemplate, parseHiringNotes } from './bmHiringTemplate.js'
 
@@ -361,10 +361,7 @@ function joinLines(lines) {
 }
 
 
-function colourLine(colour) {
-  const text = stripColourCodes(readField(colour))
-  return text ? finish(`Warna dia ${text}`) : ''
-}
+// Michelle (21 Dec 2026): colour never goes in the main caption body.
 
 // Product hooks rotate in order, one step per Generate click and per regenerate (Michelle, 10 Dec 2026:
 // a product caption kept opening with the same hook). The position is kept in storage; when storage is
@@ -584,13 +581,12 @@ function noteSentence(note) {
   return finish(short)
 }
 
-function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0, rotation = 0 }, seed) {
+function buildOnce({ name, kind, goal, note, detailsText, hookOffset = 0, rotation = 0 }, seed) {
   const rng = mulberry32(seed)
   const hookList = hooksFor(goal)
   const at = hookOffset + rotation
   const hook = hookList.length ? hookList[((at % hookList.length) + hookList.length) % hookList.length] : pick(rng, EXTRA_HOOKS.highlight)
   const noteText = noteSentence(note)
-  const colourText = colourLine(colour)
 
   const body = []
   const add = (candidate) => {
@@ -615,9 +611,6 @@ function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0
     const benefit = pickFreshLine(BENEFIT_LINES[kind] || BENEFIT_LINES.general, at, body)
     if (benefit) add(benefit)
   }
-  // Colour, only when it fits and the body is still short.
-  // Colour is a real product fact: fold it into the explanation line instead of adding a line.
-  if (colourText && body.length >= 2) body[1] = `${body[1]} ${colourText}`
 
   // 4. Soft close, only when it adds something and repeats nothing. Promotion and customer posts keep one.
   const closePool = SOFT_CLOSES[goal] || SOFT_CLOSES.highlight
@@ -642,7 +635,7 @@ function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0
     ? joinLines([tiktokBody, noteText])
     : joinLines([tiktokHook, tiktokBody])
 
-  const templateLines = [...body.filter((item) => item !== noteText && item !== colourText), tiktokHook].map((item) => lineKey(item))
+  const templateLines = [...body.filter((item) => item !== noteText), tiktokHook].map((item) => lineKey(item))
   return { facebook: withDetails, instagram: withDetails, tiktok, hook, kind, templateLines }
 }
 
@@ -731,7 +724,7 @@ export function generateStyleBankCaptions({
       kind,
       goal: selectedGoal,
       note: mergedNote,
-      colour,
+
       detailsText: details.text,
       hookOffset: index + kindSalt,
       rotation: rotation + attempt,

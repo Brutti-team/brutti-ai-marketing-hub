@@ -238,3 +238,15 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   const product = bodyOf(generateBmCaptions({ product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'highlight', store: memoryStore() }).facebook)
   assert(/Ahtam XL/.test(product[1]) && /rak/i.test(product[1]), `Line 2 must introduce the product and say what it is:\n${product.join('\n')}`)
 }
+
+// Michelle (21 Dec 2026): colour is never mentioned in the main caption body.
+{
+  const bodyOf = (text) => { const cut = String(text).indexOf('\n\nProduct Details:'); return cut === -1 ? String(text) : String(text).slice(0, cut) }
+  const store = memoryStore()
+  for (const goal of ['highlight', 'promo']) {
+    for (let run = 0; run < 10; run += 1) {
+      const out = generateBmCaptions({ product: { name: 'Ahtam XL Shelving Rack', category: 'Rack', colour: 'White + Natural Wood' }, goal, store })
+      assert(!/warna|white \+ natural wood/i.test(`${bodyOf(out.facebook)}\n${out.tiktok}`), `Colour leaked into the caption body:\n${out.facebook}`)
+    }
+  }
+}
