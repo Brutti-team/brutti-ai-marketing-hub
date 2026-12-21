@@ -55,7 +55,7 @@ assert(!studioInputState('behind', {}).canGenerate, 'Behind the scenes with noth
   assert(out.facebook.includes('Big thanks to our client for sharing your experience with Brutti!'), 'Customer thanks line missing.')
   assert(out.facebook.includes('Happy to know yang Mini Eunoia Kiosk ni menjadi their top choice for Compact and easy to move and Fits our weekend pop-up setup.'), `Customer topic/key points missing:\n${out.facebook}`)
   assert(out.facebook.includes('Your support means a lot to our team.') && out.facebook.includes('Kami akan terus belajar, improve and do better!'), 'Customer closing lines missing.')
-  assert(out.facebook === out.instagram && out.tiktok.includes('Mini Eunoia Kiosk') && out.tiktok.includes('Compact and easy to move'), 'Customer feedback must include the topic and key points on each platform.')
+  assert(out.facebook === out.instagram && out.tiktok === '', 'Customer feedback uses the reusable Facebook & Instagram template only; TikTok stays blank.')
   assert(studioInputState('customer', { topic: 'Mini Eunoia Kiosk' }).canGenerate && studioInputState('customer').topicMode, 'Customer feedback needs Topic and hides Product.')
 }
 
