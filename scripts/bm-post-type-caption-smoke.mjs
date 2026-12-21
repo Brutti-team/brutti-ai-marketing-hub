@@ -68,7 +68,7 @@ for (const item of cases.filter((entry) => entry.name !== 'hiring')) {
     const fbLines = lines(out.facebook)
     const label = `${item.name} run ${run}:\n${out.facebook}\n--\n${out.tiktok}`
     assert(out.facebook === out.instagram, `Facebook and Instagram must match. ${label}`)
-    assert(fbLines.length >= 4 && fbLines.length <= 5, `Body must be 4 or 5 lines, got ${fbLines.length}. ${label}`)
+    assert(fbLines.length >= 3 && fbLines.length <= 4, `Body must be 3 or 4 lines, got ${fbLines.length}. ${label}`)
     assert(lines(out.tiktok).length >= 1 && lines(out.tiktok).length <= 2, `TikTok must be 1 or 2 lines. ${label}`)
     assert(out.facebook.toLowerCase().includes(item.topic.toLowerCase()), `Topic missing from Facebook caption. ${label}`)
     assert(out.tiktok.toLowerCase().includes(item.topic.toLowerCase()), `Topic missing from TikTok caption. ${label}`)
@@ -207,4 +207,46 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   assert(partial.facebook.startsWith('Brutti sedang cari operator mesin\n\nYang penting'), `Hiring with only a role:\n${partial.facebook}`)
   assert(!/[{}]|undefined/.test(partial.facebook), 'Hiring must not leak placeholders.')
   assert(studioInputState('hiring', { note: notes }).canGenerate, 'Hiring can generate from labelled Key points alone.')
+}
+
+// Michelle (21 Dec 2026): explanation lines must flow like Berlys/Gley captions: 3 or 4 lines, no repeated idea.
+{
+  const bodyOf = (text) => { const cut = String(text).indexOf('\n\nProduct Details:'); return (cut === -1 ? String(text) : String(text).slice(0, cut)).split('\n').map((l) => l.trim()).filter(Boolean) }
+  const stem = (t) => new Set(t.toLowerCase().replace(/[^a-z0-9à-ÿ ]+/gi, ' ').split(/\s+/).filter((w) => w.length > 3 && !['yang', 'untuk', 'dengan', 'jadi', 'nampak', 'lebih', 'kamu', 'kamurang', 'satu', 'dari'].includes(w)).map((w) => w.slice(0, 5)))
+  const inputs = [
+    { product: { name: 'Kaanangan', category: 'Wardrobe' }, goal: 'highlight' },
+    { product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'highlight' },
+    { product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'promo' },
+    { topic: 'proses finishing', goal: 'behind' },
+    { topic: 'Open Day bengkel KK', goal: 'event', note: 'Sabtu 13 Dis, 10am-4pm' },
+  ]
+  const store = memoryStore()
+  for (const input of inputs) {
+    for (let run = 0; run < 15; run += 1) {
+      const lines = bodyOf(generateBmCaptions({ ...input, store }).facebook)
+      assert(lines.length >= 3 && lines.length <= 4, `Caption must be 3 or 4 lines, got ${lines.length}:\n${lines.join('\n')}`)
+      assert(!/tinguk dari sisi ni|memang kerja|yang ni,/i.test(lines.join('\n')), `Vague filler line:\n${lines.join('\n')}`)
+      for (let i = 0; i < lines.length; i += 1) for (let j = i + 1; j < lines.length; j += 1) {
+        const a = stem(lines[i]); let shared = 0
+        stem(lines[j]).forEach((w) => { if (a.has(w)) shared += 1 })
+        const kerja = /ada kerja/i.test(lines[i]) && /ada kerja/i.test(lines[j])
+        assert(shared < 3 && !kerja, `Two lines repeat the same idea:\n${lines.join('\n')}`)
+      }
+    }
+  }
+  // Product highlight line 2 introduces the product by name and explains it.
+  const product = bodyOf(generateBmCaptions({ product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'highlight', store: memoryStore() }).facebook)
+  assert(/Ahtam XL/.test(product[1]) && /rak/i.test(product[1]), `Line 2 must introduce the product and say what it is:\n${product.join('\n')}`)
+}
+
+// Michelle (21 Dec 2026): colour is never mentioned in the main caption body.
+{
+  const bodyOf = (text) => { const cut = String(text).indexOf('\n\nProduct Details:'); return cut === -1 ? String(text) : String(text).slice(0, cut) }
+  const store = memoryStore()
+  for (const goal of ['highlight', 'promo']) {
+    for (let run = 0; run < 10; run += 1) {
+      const out = generateBmCaptions({ product: { name: 'Ahtam XL Shelving Rack', category: 'Rack', colour: 'White + Natural Wood' }, goal, store })
+      assert(!/warna|white \+ natural wood/i.test(`${bodyOf(out.facebook)}\n${out.tiktok}`), `Colour leaked into the caption body:\n${out.facebook}`)
+    }
+  }
 }

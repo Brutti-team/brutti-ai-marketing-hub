@@ -97,7 +97,7 @@ const BANKS = {
       (t) => `Kali ni kami tunjuk ${t}.`,
       (t) => `Hari ni cerita pasal ${t}.`,
       (t) => `Ini ${t}, dari sisi kami.`,
-      (t) => `Rupanya ${t} pun ada kerja dia.`,
+      (t) => `${upperFirst(t)} ni kami tunjuk sikit dari dekat.`,
     ],
     hooks: [
       'Pernah terfikir macam mana kerja ni dibuat? 👀',
@@ -225,6 +225,19 @@ const BANKS = {
   },
 }
 
+// Two topic lines repeat an idea when they share an idea group or two content words.
+const TOPIC_IDEA_GROUPS = [/\bada kerja\b|memang kerja/i, /nampak simple|simple dari luar/i, /jumpa|see you|sampai jumpa/i]
+const TOPIC_STEM_SKIP = new Set(['yang', 'untuk', 'dengan', 'jadi', 'nampak', 'lebih', 'dalam', 'satu', 'kami', 'kamu', 'kamurang', 'dari', 'pada', 'atau', 'sudah', 'boleh', 'kalau', 'setiap', 'dia', 'pun', 'sini', 'macam', 'buat', 'lagi', 'juga'])
+function topicSharesIdea(a = '', b = '') {
+  if (TOPIC_IDEA_GROUPS.some((g) => g.test(a) && g.test(b))) return true
+  const st = (t) => new Set(String(t).toLowerCase().replace(/[^a-z0-9à-ÿ ]+/gi, ' ').split(/\s+/).filter((w) => w.length > 3 && !TOPIC_STEM_SKIP.has(w)).map((w) => w.slice(0, 5)))
+  const sa = st(a)
+  const sb = st(b)
+  let shared = 0
+  sa.forEach((w) => { if (sb.has(w)) shared += 1 })
+  return shared >= 2
+}
+
 function clean(value = '') {
   return String(value ?? '').replace(/\s+/g, ' ').trim()
 }
@@ -341,12 +354,20 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
   recentLines.forEach((key, at) => { if (!rank.has(key)) rank.set(key, at) })
   const hook = pickFresh(rng, weightScene(bank.hooks), rank)
   const leadFn = pickFresh(rng, bank.lead, rank, undefined, (fn) => lineKey(fn(name)))
-  const mid1 = pickFresh(rng, bank.mids, rank)
-  const mid2 = pickFresh(rng, bank.mids, rank, mid1)
+  
   const close = pickFresh(rng, bank.closes, rank)
   const topicLine = leadFn(name)
 
   let facts = items
+  const shares = (a, b) => topicSharesIdea(a, b)
+  const fresh = (list, used) => {
+    const pool = (list || []).filter(Boolean)
+    for (let step = 0; step < pool.length; step += 1) {
+      const line = pool[(Math.floor(rng() * pool.length) + step) % pool.length]
+      if (!used.some((other) => other && shares(other, line))) return line
+    }
+    return ''
+  }
   if (type === 'event') {
     const first = items[0] || ''
     if (first && first.length <= 72 && !/[?!]$/.test(first)) {
@@ -355,7 +376,8 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
     } else {
       add(topicLine, true)
     }
-    add(hook, true)
+    const explain = fresh(bank.mids, entries.map((e) => e.text))
+    if (explain) add(explain, true)
     mergeItems(facts, 1).forEach((item) => add(item, false))
   } else if (type === 'hiring') {
     add(topicLine, true)
@@ -364,15 +386,22 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
   } else {
     add(hook, true)
     add(topicLine, true)
-    mergeItems(facts, 2).forEach((item) => add(item, false))
+    if (facts.length) mergeItems(facts, 1).forEach((item) => add(item, false))
+    else {
+      const practical = fresh(bank.mids, entries.map((e) => e.text))
+      if (practical) add(practical, true)
+    }
   }
-  const midAt = entries.length
-  add(mid1, true)
-  add(close, true)
-
-  // Keep 4 or 5 short lines: drop the middle line first, add a second middle line if short.
-  if (entries.length > 5) entries.splice(midAt, 1)
-  if (entries.length < 4) entries.splice(entries.length - 1, 0, { text: mid2, tpl: true })
+  // Soft close only when it adds something and repeats nothing. Keep at least 3 lines.
+  const used = entries.map((e) => e.text)
+  const closeOk = close && !used.some((other) => shares(other, close))
+  if (type === 'hiring') add(close, true)
+  else if (closeOk && (entries.length < 4)) add(close, true)
+  if (entries.length < 3) {
+    const extra = fresh([...bank.mids, ...bank.closes], entries.map((e) => e.text))
+    if (extra) entries.splice(entries.length - 1, 0, { text: extra, tpl: true })
+  }
+  if (entries.length > 4) entries.length = 4
 
   const lines = limitEmoji(entries.map((item) => finish(item.text)))
   const facebook = joinLines(lines)
