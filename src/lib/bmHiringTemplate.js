@@ -24,16 +24,34 @@ const LABELS = {
 
 export const HIRING_NOTES_PLACEHOLDER = 'Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind'
 
+// Split Key points into pieces: one per line, and within a line at ". " / "; " before a known label
+// (so "Jawatan: x. Bilangan: 3" written on one line is still read as separate fields).
+const LABEL_WORDS = Object.keys(LABELS).sort((a, b) => b.length - a.length).join('|')
+const NEXT_LABEL = new RegExp(`(?<=[.;])\\s+(?=(?:${LABEL_WORDS})\\s*[:\\-–]\\s)`, 'iu')
+// Inside a labelled piece, a later ". " / "; " starts a separate (possibly extra) key point.
+const AFTER_LABELLED = /(?<=[.;])\s+/u
+function hiringPieces(note = '') {
+  return String(notesToPlainText(String(note ?? '')) || '')
+    .split(/\n+/)
+    .flatMap((line) => clean(line).split(NEXT_LABEL).flatMap((part) => (readLabel(clean(part).replace(/^\s*(?:(?:-|•|\*)+|\d{1,2}[.)])\s*/u, '')) ? part.split(AFTER_LABELLED) : [part])))
+    .map((piece) => clean(piece))
+    .filter(Boolean)
+}
+
+function readLabel(body) {
+  const match = body.match(/^([^:\-–]{2,24}?)\s*[:\-–]\s*(.+)$/u)
+  if (!match) return null
+  const key = LABELS[clean(match[1]).toLowerCase()]
+  return key ? { key, value: clean(match[2]).replace(/[.;]+$/u, '').trim() } : null
+}
+
 // Preserve additional Key Points that are not one of the recognised hiring fields.
 // Numbered input stays a numbered list; ordinary lines become a clear explanatory paragraph.
 function extraHiringKeyPoints(note = '') {
-  const lines = String(notesToPlainText(String(note ?? '')) || '').split(/\n+/).map(clean).filter(Boolean)
-  const extras = lines.flatMap((line) => {
-    const numbered = line.match(/^(\\d{1,2})[.)]\\s*(.+)$/u)
-    const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*–—])\\s*/u, ''))
-    if (!body) return []
-    const labelled = body.match(/^(.{2,24}?)\\s*[:\\-–]\\s*(.+)$/u)
-    if (labelled && LABELS[clean(labelled[1]).toLowerCase()]) return []
+  const extras = hiringPieces(note).flatMap((line) => {
+    const numbered = line.match(/^(\d{1,2})[.)]\s*(.+)$/u)
+    const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*–—])\s*/u, ''))
+    if (!body || readLabel(body)) return []
     return [{ body, numbered: Boolean(numbered), number: numbered ? Number(numbered[1]) : null }]
   })
   if (!extras.length) return ''
@@ -55,15 +73,10 @@ const stripEnd = (value = '') => clean(value).replace(/[.!…]+$/u, '')
 // Reads "Label: value" lines (also "Label - value"). Lines without a known label are ignored.
 export function parseHiringNotes(note = '') {
   const fields = {}
-  String(notesToPlainText(String(note ?? '')) || '')
-    .split(/\n+/)
-    .forEach((line) => {
-      const match = clean(line.replace(/^\s*(?:(?:-|•|\*)+|\d{1,2}[.)])\s*/u, '')).match(/^([^:\-–]{2,24}?)\s*[:\-–]\s*(.+)$/u)
-      if (!match) return
-      const key = LABELS[clean(match[1]).toLowerCase()]
-      const value = clean(match[2])
-      if (key && value && !fields[key]) fields[key] = value
-    })
+  hiringPieces(note).forEach((piece) => {
+    const found = readLabel(clean(piece.replace(/^\s*(?:(?:-|•|\*)+|\d{1,2}[.)])\s*/u, '')))
+    if (found && found.value && !fields[found.key]) fields[found.key] = found.value
+  })
   return fields
 }
 
@@ -103,7 +116,8 @@ export function buildHiringTemplate({ topic = '', note = '' }) {
   if (!fields.role && clean(topic)) fields.role = clean(topic).replace(/^(?:hiring|vacancy|jawatan\s+kosong|kami\s+cari)\s*(?::|-)?\s+/i, '')
   const variable = [hiringLine1(fields), hiringLine2(fields), hiringLine3(fields)].filter(Boolean)
   const extra = extraHiringKeyPoints(note)
-  const facebook = [...variable, ...HIRING_FIXED_LINES, ...(extra ? [extra] : [])].join('\n\n')
+  // Extra key points sit in the body, before the resume and share closing lines.
+  const facebook = [...variable, HIRING_FIXED_LINES[0], ...(extra ? [extra] : []), ...HIRING_FIXED_LINES.slice(1)].join('\n\n')
   const tiktok = variable[0] || HIRING_FIXED_LINES[0]
   return { facebook, instagram: facebook, tiktok, fields }
 }

@@ -207,6 +207,24 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   assert(partial.facebook.startsWith('Brutti sedang cari operator mesin\n\nYang penting'), `Hiring with only a role:\n${partial.facebook}`)
   assert(!/[{}]|undefined/.test(partial.facebook), 'Hiring must not leak placeholders.')
   assert(studioInputState('hiring', { note: notes }).canGenerate, 'Hiring can generate from labelled Key points alone.')
+
+// BD-91: labelled hiring fields never repeat as raw text (lines or one line with ". " / "; "),
+// and extra unlabelled key points appear in the body before the resume line.
+{
+  const labelled = 'Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: No worries tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind'
+  const rawLabel = /(?:Jawatan|Bilangan|Lokasi|Pengalaman|Gaji|Elaun|Terbuka):/
+  for (const note of [labelled, labelled.replace(/\n/g, '. '), labelled.replace(/\n/g, '; ')]) {
+    const text = generateBmCaptions({ goal: 'hiring', note, remember: false }).facebook
+    assert(text === expected, `Hiring labelled-only must match the template:\n${text}`)
+    assert(!rawLabel.test(text), `Hiring must not repeat labelled fields:\n${text}`)
+  }
+  for (const note of [`${labelled}\nWaktu kerja Isnin-Jumaat 8 pagi - 5 petang`, `${labelled.replace(/\n/g, '; ')}; Waktu kerja Isnin-Jumaat 8 pagi - 5 petang`]) {
+    const text = generateBmCaptions({ goal: 'hiring', note, remember: false }).facebook
+    const want = expected.replace('belajar benda baru.\n\nBoleh hantar resume', 'belajar benda baru.\n\nWaktu kerja Isnin-Jumaat 8 pagi - 5 petang.\n\nBoleh hantar resume')
+    assert(text === want, `Hiring extra key point must sit before the resume line:\n${text}`)
+    assert(!rawLabel.test(text), `Hiring extra key point must not duplicate labelled fields:\n${text}`)
+  }
+}
 }
 
 // Michelle (21 Dec 2026): explanation lines must flow like Berlys/Gley captions: 3 or 4 lines, no repeated idea.
