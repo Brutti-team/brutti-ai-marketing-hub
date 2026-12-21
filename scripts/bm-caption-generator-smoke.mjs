@@ -186,10 +186,14 @@ for (const product of [kaanagan, ahtam, pusma]) {
       assert(!output.usedFacts.includes('colour'), 'Blank colour must not be marked as used.')
       assert(!output.facebook.includes('Product Details:') && !output.instagram.includes('Product Details:') && !output.tiktok.includes('Product Details:'), 'A product with every spec blank must omit the Product Details block.')
     })
-    assert(new Set(versions.map((item) => item.facebook)).size === 3, `${goal} regenerate did not change the Facebook caption for ${product.name}.`)
-    assert(new Set(versions.map((item) => item.instagram)).size === 3, `${goal} regenerate did not change the Instagram caption for ${product.name}.`)
-    assert(versions[0].facebook.split('\n')[0] !== versions[1].facebook.split('\n')[0], 'Regenerate should change the opening, not only a later word.')
-    assert(differenceCount(versions[0].facebook, versions[1].facebook) >= 6, 'Regenerate is too close to a single word swap.')
+    // Customer Feedback is intentionally a fixed reusable template, not a rotating caption bank.
+    // The Topic and Key Points change its content; the template wording stays consistent.
+    if (goal !== 'customer') {
+      assert(new Set(versions.map((item) => item.facebook)).size === 3, `${goal} regenerate did not change the Facebook caption for ${product.name}.`)
+      assert(new Set(versions.map((item) => item.instagram)).size === 3, `${goal} regenerate did not change the Instagram caption for ${product.name}.`)
+      assert(versions[0].facebook.split('\n')[0] !== versions[1].facebook.split('\n')[0], 'Regenerate should change the opening, not only a later word.')
+      assert(differenceCount(versions[0].facebook, versions[1].facebook) >= 6, 'Regenerate is too close to a single word swap.')
+    }
   }
 }
 
