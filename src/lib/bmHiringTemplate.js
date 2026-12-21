@@ -24,6 +24,25 @@ const LABELS = {
 
 export const HIRING_NOTES_PLACEHOLDER = 'Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind'
 
+// Preserve additional Key Points that are not one of the recognised hiring fields.
+// Numbered input stays a numbered list; ordinary lines become a clear explanatory paragraph.
+function extraHiringKeyPoints(note = '') {
+  const lines = String(notesToPlainText(String(note ?? '')) || '').split(/\\n+/).map(clean).filter(Boolean)
+  const extras = lines.flatMap((line) => {
+    const numbered = line.match(/^(\\d{1,2})[.)]\\s*(.+)$/u)
+    const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*▪️–—])\\s*/u, ''))
+    if (!body) return []
+    const labelled = body.match(/^([^:\\-–]{2,24}?)\\s*[:\\-–]\\s*(.+)$/u)
+    if (labelled && LABELS[clean(labelled[1]).toLowerCase()]) return []
+    return [{ body, numbered: Boolean(numbered), number: numbered ? Number(numbered[1]) : null }]
+  })
+  if (!extras.length) return ''
+  if (extras.some((item) => item.numbered)) {
+    return extras.map((item, index) => `${item.numbered ? item.number : index + 1}. ${stripEnd(item.body)}`).join('\\n')
+  }
+  return extras.map((item) => stripEnd(item.body)).join('. ') + '.'
+}
+
 export const HIRING_FIXED_LINES = [
   'Yang penting berdisiplin, teliti dan ada semangat mau belajar benda baru.',
   'Boleh hantar resume kamu ke hr.bruttibesi@gmail.com',
