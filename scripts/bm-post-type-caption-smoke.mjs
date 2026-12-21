@@ -72,7 +72,8 @@ const cases = [
   { name: 'project, no product', input: { topic: 'almari bilik di Penampang', goal: 'customer', note: '' }, topic: 'almari bilik di Penampang', facts: [] },
 ]
 
-for (const item of cases.filter((entry) => !['hiring', 'project, no product'].includes(entry.name))) {
+// Event, Hiring and Customer feedback use fixed templates, checked separately.
+for (const item of cases.filter((entry) => !['hiring', 'event', 'project, no product'].includes(entry.name))) {
   for (let run = 0; run < 40; run += 1) {
     const out = generateBmCaptions({ ...item.input, seed: 1000 + run * 7919, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.instagram}\n${out.tiktok}`
@@ -104,7 +105,8 @@ for (const item of cases.filter((entry) => !['hiring', 'project, no product'].in
 
 // Event and Hiring lead with the key info (Reach playbook: announcement line 1).
 const eventOut = generateBmCaptions({ ...cases[0].input, seed: 5, remember: false, store: memoryStore() })
-assert(lines(eventOut.facebook)[0] === 'Open Day bengkel KK: Sabtu 13 Dis, 10am-4pm.', `Event must open with topic and date:\n${eventOut.facebook}`)
+assert(lines(eventOut.facebook)[0] === 'Open Day bengkel KK! ✨', `Event template must open with the Topic:\n${eventOut.facebook}`)
+assert(eventOut.facebook.includes('Sabtu 13 Dis, 10am-4pm'), `Event must keep an unlabelled date and time as typed:\n${eventOut.facebook}`)
 const hiringOut = generateBmCaptions({ ...cases[1].input, seed: 5, remember: false, store: memoryStore() })
 assert(/intern bengkel kayu/.test(lines(hiringOut.facebook)[0]), `Hiring must open with the role:\n${hiringOut.facebook}`)
 // Hiring is now the fixed Brutti hiring template: unlabelled Key points are not copied into it.
@@ -119,14 +121,15 @@ assert(!/pasal Tips jaga|untuk Tips jaga/i.test(doubled.facebook), `Doubled word
 
 // A typed price is never written into a caption.
 const priced = generateBmCaptions({ topic: 'Open Day', goal: 'event', note: 'Sabtu 13 Dis\nHarga RM50 untuk workshop', seed: 4, remember: false, store: memoryStore() })
-assert(!/RM\s*\d|harga/i.test(`${priced.facebook}${priced.tiktok}`), `Price leaked from key points:\n${priced.facebook}`)
+// Event template (Michelle, 21 Dec 2026): a typed price key point is part of the Event caption.
+assert(priced.facebook.includes('Harga RM50 untuk workshop'), `Event must keep a typed price key point:\n${priced.facebook}`)
 
 // Nothing typed means no caption. A product name stands in for a missing Event topic.
 assert(!generateBmCaptions({ goal: 'event' }).facebook, 'No topic must not invent a caption.')
 assert(generateBmCaptions({ product: { name: 'Open Day' }, goal: 'event', remember: false, store: memoryStore() }).facebook.includes('Open Day'), 'Event falls back to the typed name.')
 
 // ---- 3. Variety: same inputs regenerated never repeat the same hook, middle or close ----
-for (const item of cases.slice(0, 5).filter((entry) => entry.name !== 'hiring')) {
+for (const item of cases.slice(0, 5).filter((entry) => entry.name !== 'hiring' && entry.name !== 'event')) {
   const store = memoryStore()
   const runs = []
   for (let click = 0; click < 4; click += 1) runs.push(generateBmCaptions({ ...item.input, store }))
@@ -141,7 +144,8 @@ for (const item of cases.slice(0, 5).filter((entry) => entry.name !== 'hiring'))
 
 // ---- 4. Product flow is unchanged, and the dated openers are gone from it too ----
 const kaanangan = { name: 'KAANANGAN', category: 'Wardrobe', dimensions: '1800 x 600 x 2100 mm', material: 'Plywood with varnish finish', colour: 'Natural oak', price: 'RM999' }
-for (const goal of ['highlight', 'promo', 'customer', 'behind', 'tips']) {
+// Customer feedback always uses its fixed topic template, even when a product is passed.
+for (const goal of ['highlight', 'promo', 'behind', 'tips']) {
   for (let run = 0; run < 30; run += 1) {
     const out = generateBmCaptions({ product: kaanangan, goal, note: 'tiada pintu, senang ambil baju', seed: 77 + run * 31, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.tiktok}`
@@ -209,7 +213,7 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
     'No worries tiada pengalaman pun boleh, latihan kami sediakan. Gaji asas RM2,000 + elaun. 😊',
     'Terbuka untuk semua termasuk yang colour blind.',
     'Yang penting berdisiplin, teliti dan ada semangat mau belajar benda baru.',
-    'Boleh hantar resume kamu ke hr.bruttibesi@gmail.com',
+    'Boleh hantar resume kamu ke emel hr.bruttibesi@gmail.com',
     'Kalau ada kawan sedang cari kerja, tolong share atau tag ya! ✨',
   ].join('\n\n')
   const out = generateBmCaptions({ goal: 'hiring', note: notes, remember: false })
@@ -247,7 +251,6 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
     { product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'highlight' },
     { product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'promo' },
     { topic: 'proses finishing', goal: 'behind' },
-    { topic: 'Open Day bengkel KK', goal: 'event', note: 'Sabtu 13 Dis, 10am-4pm' },
   ]
   const store = memoryStore()
   for (const input of inputs) {
@@ -302,4 +305,51 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
     const noteLine = custom.find((line) => /laci tersembunyi/i.test(line))
     assert(noteLine && /ruang tamu kecil/i.test(noteLine) && !/^sesuai untuk/i.test(noteLine), `Note must be woven into a sentence:\n${custom.join('\n')}`)
   }
+}
+
+// Event template (Michelle, 21 Dec 2026): Topic line, other Key points, two fixed lines, then Tarikh / Masa / Tempat.
+{
+  const openDay = [
+    'Clearance Sales Brutti Open Day! ✨',
+    '',
+    'Harga clearance bermula dari RM50🤩',
+    '',
+    'Stok adalah terhad!',
+    '',
+    'First come, first served ❤️',
+    '',
+    '📅 Tarikh: Sabtu, 28 November 2026',
+    '⏰ Masa: 9:00 AM – 2:00 PM',
+    '📍 Tempat: Kilang 5, Taman Industri Perabot KKIP',
+  ].join('\n')
+  const note = 'Harga clearance bermula dari RM50\nTarikh: Sabtu, 28 November 2026\nMasa: 9:00 AM – 2:00 PM\nTempat: Kilang 5, Taman Industri Perabot KKIP'
+  const out = generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day', goal: 'event', note, remember: false })
+  assert(out.facebook === openDay, `Event Open Day template mismatch:\n${out.facebook}`)
+  assert(out.instagram === out.facebook, 'Event Instagram must match Facebook.')
+  assert(out.tiktok === 'Clearance Sales Brutti Open Day! ✨\n📅 Tarikh: Sabtu, 28 November 2026', `Event TikTok must be Topic and Tarikh:\n${out.tiktok}`)
+  assert(out.structureId === 'event-template' && out.postType === 'event', 'Event must report the event template.')
+  // Same input written on one line, separated by ". " or "; ".
+  for (const oneLine of [note.replace(/\n/g, '. '), note.replace(/\n/g, '; ')]) {
+    const text = generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day', goal: 'event', note: oneLine, remember: false }).facebook
+    assert(text === openDay, `Event one-line Key points must match the template:\n${text}`)
+  }
+  // English labels and Lokasi.
+  const english = generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day', goal: 'event', note: 'Harga clearance bermula dari RM50\nDate: Sabtu, 28 November 2026\nTime: 9:00 AM – 2:00 PM\nVenue: Kilang 5, Taman Industri Perabot KKIP', remember: false }).facebook
+  assert(english === openDay, `Event English labels must match the template:\n${english}`)
+  // Partial fields: no Masa means no Masa line, and nothing is invented.
+  const partial = generateBmCaptions({ topic: 'Brutti Open Day', goal: 'event', note: 'Tarikh: Sabtu, 28 November 2026\nTempat: Kilang 5, Taman Industri Perabot KKIP', remember: false })
+  const partialWant = 'Brutti Open Day! ✨\n\nStok adalah terhad!\n\nFirst come, first served ❤️\n\n📅 Tarikh: Sabtu, 28 November 2026\n📍 Tempat: Kilang 5, Taman Industri Perabot KKIP'
+  assert(partial.facebook === partialWant, `Event partial fields mismatch:\n${partial.facebook}`)
+  assert(!/Masa/.test(partial.facebook), 'Event must not invent a Masa line.')
+  // Topic that already ends with "! ✨" is not doubled; no Key points means no highlight line.
+  const topicOnly = generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day! ✨', goal: 'event', remember: false }).facebook
+  assert(topicOnly === 'Clearance Sales Brutti Open Day! ✨\n\nStok adalah terhad!\n\nFirst come, first served ❤️', `Event topic only mismatch:\n${topicOnly}`)
+  for (const text of [out.facebook, out.tiktok, partial.facebook, topicOnly]) {
+    assert(!text.includes('#'), 'Event template must have no hashtags.')
+    assert(!/[😂🤣😆😹]/u.test(text) && !/undefined|\{/.test(text), 'Event template must have no laughing emoji or placeholders.')
+  }
+  // Template-driven: regenerating gives the same caption.
+  const store = memoryStore()
+  const again = [1, 2, 3].map(() => generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day', goal: 'event', note, store }).facebook)
+  assert(again.every((text) => text === openDay), 'Event template must stay the same on every click.')
 }

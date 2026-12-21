@@ -63,7 +63,7 @@ function extraHiringKeyPoints(note = '') {
 
 export const HIRING_FIXED_LINES = [
   'Yang penting berdisiplin, teliti dan ada semangat mau belajar benda baru.',
-  'Boleh hantar resume kamu ke hr.bruttibesi@gmail.com',
+  'Boleh hantar resume kamu ke emel hr.bruttibesi@gmail.com',
   'Kalau ada kawan sedang cari kerja, tolong share atau tag ya! ✨',
 ]
 

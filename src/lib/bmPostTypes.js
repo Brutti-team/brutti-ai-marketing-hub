@@ -20,7 +20,7 @@ export const POST_TYPES = [
   {
     id: 'customer',
     label: 'Customer feedback',
-    product: 'optional',
+    product: 'hidden',
     topicPlaceholder: 'Example: Customer feedback on the wardrobe in Kota Kinabalu',
     pointsPlaceholder: 'What the client needed, what was built',
   },
