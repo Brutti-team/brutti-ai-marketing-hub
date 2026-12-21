@@ -30,8 +30,8 @@ for (const label of ['Product highlight', 'Promotion', 'Customer feedback', 'Eve
   assert(POST_TYPES.some((item) => item.label === label), `Missing post type label: ${label}`)
 }
 assert(postTypeById('highlight').product === 'required' && postTypeById('promo').product === 'required', 'Product is required for Product highlight and Promotion.')
-for (const id of ['event', 'hiring']) assert(postTypeById(id).product === 'hidden', `${id} must hide Product.`)
-for (const id of ['customer', 'behind']) assert(postTypeById(id).product === 'optional', `${id} must keep Product optional.`)
+for (const id of ['event', 'hiring', 'customer']) assert(postTypeById(id).product === 'hidden', `${id} must hide Product.`)
+assert(postTypeById('behind').product === 'optional', 'Behind the scenes keeps Product optional.')
 // Michelle (10 Dec 2026): Tips and Custom / other are gone from the dropdown; a saved or default value of either
 // (or an unknown one) falls back to Product highlight in the Studio form.
 for (const label of ['Tips', 'Custom / other', 'Project or customer feedback']) assert(!POST_TYPES.some((item) => item.label === label), `Removed post type label is back: ${label}`)
@@ -49,6 +49,17 @@ assert(studioInputState('tips', { hasProduct: true }).canGenerate && !studioInpu
 assert(!studioInputState(studioPostTypeById('tips'), { hasProduct: false, topic: 'jaga kayu' }).canGenerate, 'Studio form: a removed Tips selection is Product highlight, which needs a product.')
 assert(!studioInputState('behind', {}).canGenerate, 'Behind the scenes with nothing typed must not generate.')
 
+// Customer feedback always uses the reusable BM-English feedback template and its Topic/Key points.
+{
+  const out = generateBmCaptions({ topic: 'Mini Eunoia Kiosk', goal: 'customer', note: 'Compact and easy to move\nFits our weekend pop-up setup', remember: false, seed: 7 })
+  assert(out.facebook.includes('A little feedback that means a lot to us. 🤎'), `Customer feedback opener missing:\\n${out.facebook}`)
+  assert(out.facebook.includes('Big thanks to our client for sharing your experience with Brutti!'), 'Customer thanks line missing.')
+  assert(out.facebook.includes('Happy to know yang Mini Eunoia Kiosk ni menjadi their top choice for Compact and easy to move and Fits our weekend pop-up setup.'), `Customer topic/key points missing:\\n${out.facebook}`)
+  assert(out.facebook.includes('Your support means a lot to our team.') && out.facebook.includes('Kami akan terus belajar, improve and do better!'), 'Customer closing lines missing.')
+  assert(out.facebook === out.instagram && out.tiktok.includes('Mini Eunoia Kiosk') && out.tiktok.includes('Compact and easy to move'), 'Customer feedback must include the topic and key points on each platform.')
+  assert(studioInputState('customer', { topic: 'Mini Eunoia Kiosk' }).canGenerate && studioInputState('customer').topicMode, 'Customer feedback needs Topic and hides Product.')
+}
+
 // ---- 2. Samples for the five requested cases ----
 const note = { event: 'Sabtu 13 Dis, 10am-4pm', hiring: 'Untuk bantu di workshop kayu', tips: '', behind: '' }
 const cases = [
@@ -61,8 +72,8 @@ const cases = [
   { name: 'project, no product', input: { topic: 'almari bilik di Penampang', goal: 'customer', note: '' }, topic: 'almari bilik di Penampang', facts: [] },
 ]
 
-// Event and Hiring use fixed templates, checked separately below.
-for (const item of cases.filter((entry) => entry.name !== 'hiring' && entry.name !== 'event')) {
+// Event, Hiring and Customer feedback use fixed templates, checked separately.
+for (const item of cases.filter((entry) => !['hiring', 'event', 'project, no product'].includes(entry.name))) {
   for (let run = 0; run < 40; run += 1) {
     const out = generateBmCaptions({ ...item.input, seed: 1000 + run * 7919, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.instagram}\n${out.tiktok}`
@@ -133,7 +144,8 @@ for (const item of cases.slice(0, 5).filter((entry) => entry.name !== 'hiring' &
 
 // ---- 4. Product flow is unchanged, and the dated openers are gone from it too ----
 const kaanangan = { name: 'KAANANGAN', category: 'Wardrobe', dimensions: '1800 x 600 x 2100 mm', material: 'Plywood with varnish finish', colour: 'Natural oak', price: 'RM999' }
-for (const goal of ['highlight', 'promo', 'customer', 'behind', 'tips']) {
+// Customer feedback always uses its fixed topic template, even when a product is passed.
+for (const goal of ['highlight', 'promo', 'behind', 'tips']) {
   for (let run = 0; run < 30; run += 1) {
     const out = generateBmCaptions({ product: kaanangan, goal, note: 'tiada pintu, senang ambil baju', seed: 77 + run * 31, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.tiktok}`

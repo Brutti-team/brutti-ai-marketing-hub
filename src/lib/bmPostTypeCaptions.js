@@ -348,6 +348,22 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
   const rng = mulberry32(seed)
   const name = topicForType(type, topic)
   const items = keyPointItems(note)
+  if (type === 'customer') {
+    const points = items.map((item) => item.replace(/[.!?]+$/u, '')).filter(Boolean).join(' and ')
+    const feedback = [
+      'A little feedback that means a lot to us. 🤎',
+      'Big thanks to our client for sharing your experience with Brutti!',
+      points
+        ? `Happy to know yang ${name} ni menjadi their top choice for ${points}.`
+        : `Happy to know yang ${name} ni menjadi their top choice.`,
+      'Your support means a lot to our team.',
+      'Kami akan terus belajar, improve and do better!',
+    ].join('\n\n')
+    const tiktok = points
+      ? `Customer feedback on ${name} ni.\n\n${points} — your support means a lot to our team. 🤎`
+      : `Customer feedback on ${name} ni.\n\nYour support means a lot to our team. 🤎`
+    return { facebook: feedback, instagram: feedback, tiktok, hook: 'A little feedback that means a lot to us.', kind: type, templateLines: [], usedFacts: items.length ? ['topic', 'notes'] : ['topic'] }
+  }
   const entries = []
   const add = (text, tpl) => entries.push({ text, tpl })
 

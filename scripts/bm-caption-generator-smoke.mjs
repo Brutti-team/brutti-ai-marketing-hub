@@ -167,7 +167,8 @@ const pusma = fallbackProduct('PUSMA Display Rack')
 const facebookSamples = []
 
 for (const product of [kaanagan, ahtam, pusma]) {
-  for (const goal of goals) {
+  // Customer feedback uses the fixed reusable feedback template (5 lines, same on every click), checked in bm-post-type-caption-smoke.
+  for (const goal of goals.filter((item) => item !== 'customer')) {
     const versions = [0, 1, 2].map((variation) => generateBmCaptions({ product, goal, variation, seed: 2026 + variation * 97 }))
     versions.forEach((output) => {
       const combined = `${output.facebook}\n${output.instagram}\n${output.tiktok}`
@@ -228,8 +229,9 @@ const designNote = 'kaki besi, top kayu'
 const noted = generateBmCaptions({ product: ahtam, goal: 'customer', note: designNote, variation: 0 })
 assertNatural(`${noted.facebook}\n${noted.instagram}`)
 assertDialect(noted)
-assertPlatforms(noted)
-assert(captionBody(noted.facebook).includes(designNote), `Design note should appear in the Facebook & Instagram caption:\n${noted.facebook}`)
+// Customer feedback is the fixed 5-line feedback template.
+assert(noted.facebook === noted.instagram, 'Facebook and Instagram must share one caption.')
+assert(captionBody(noted.facebook).toLowerCase().includes(designNote), `Design note should appear in the Facebook & Instagram caption:\n${noted.facebook}`)
 assertNoBlankLeak(`${noted.facebook}\n${noted.instagram}`, ahtam, noted.facebook)
 
 assert(captionDisplayName('AYYASH') === 'Ayyash', 'AYYASH should be written in title case.')
