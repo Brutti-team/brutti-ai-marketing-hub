@@ -189,10 +189,11 @@ export default function FilesHub({ toast }) {
     setBusy(true)
     setError('')
     let saved = 0
+    const targetFolderId = folderIdRef.current
     try {
       for (const file of files) {
         const prepared = await shrinkImageToWebp(file)
-        await saveHubFile({ ...prepared, parentId: folderIdRef.current })
+        await saveHubFile({ ...prepared, parentId: targetFolderId })
         saved += 1
       }
       await markShared()
@@ -230,11 +231,17 @@ export default function FilesHub({ toast }) {
     setBusy(true)
     setError('')
     try {
-      await createHubFolder({ name: folderName, parentId: folderIdRef.current })
+      const created = await createHubFolder({ name: folderName, parentId: folderIdRef.current })
       setNaming(false)
       setFolderName('')
       await markShared()
-      await refresh()
+      if (created?.id) {
+        setFolderId(created.id)
+        folderIdRef.current = created.id
+        await refresh(created.id)
+      } else {
+        await refresh()
+      }
       toast?.('Folder created.')
     } catch (err) {
       setError(err.message || 'Could not create folder.')

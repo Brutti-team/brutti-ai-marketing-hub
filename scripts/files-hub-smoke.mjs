@@ -77,4 +77,11 @@ assert.equal(webpFileName('chair.jpg'), 'chair.webp')
 assert.equal(webpFileName('AHTAM XL.png'), 'AHTAM XL.webp')
 assert.equal(webpFileName('already.webp'), 'already.webp')
 
+// Creating a folder opens it straight away, and an upload batch keeps its starting folder.
+assert.match(filesHub, /const created = await createHubFolder\(/)
+assert.match(filesHub, /setFolderId\(created\.id\)\s*folderIdRef\.current = created\.id\s*await refresh\(created\.id\)/)
+assert.match(filesHub, /const targetFolderId = folderIdRef\.current\s*try \{\s*for \(const file of files\)/)
+assert.match(filesHub, /saveHubFile\(\{ \.\.\.prepared, parentId: targetFolderId \}\)/)
+assert.doesNotMatch(filesHub, /saveHubFile\(\{ \.\.\.prepared, parentId: folderIdRef\.current \}\)/)
+
 console.log('files-hub smoke ok')
