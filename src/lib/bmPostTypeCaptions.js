@@ -362,7 +362,11 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
   let facts = items
   const shares = (a, b) => topicSharesIdea(a, b)
   const fresh = (list, used) => {
-    const pool = (list || []).filter(Boolean)
+    // Avoid reusing explanation lines from recent regenerations as well as
+    // avoiding repeated ideas inside the same caption.
+    const all = (list || []).filter(Boolean)
+    const unused = all.filter((line) => !rank.has(lineKey(line)))
+    const pool = unused.length ? unused : all
     for (let step = 0; step < pool.length; step += 1) {
       const line = pool[(Math.floor(rng() * pool.length) + step) % pool.length]
       if (!used.some((other) => other && shares(other, line))) return line
