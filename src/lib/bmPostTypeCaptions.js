@@ -359,9 +359,7 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
       'Your support means a lot to our team.',
       'Kami akan terus belajar, improve and do better!',
     ].join('\n\n')
-    const tiktok = points
-      ? `Customer feedback on ${name} ni.\n\n${points} — your support means a lot to our team. 🤎`
-      : `Customer feedback on ${name} ni.\n\nYour support means a lot to our team. 🤎`
+    const tiktok = ''
     return { facebook: feedback, instagram: feedback, tiktok, hook: 'A little feedback that means a lot to us.', kind: type, templateLines: [], usedFacts: items.length ? ['topic', 'notes'] : ['topic'] }
   }
   const entries = []
