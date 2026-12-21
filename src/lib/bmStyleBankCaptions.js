@@ -29,7 +29,7 @@ function readField(value) {
 function finish(text) {
   const value = clean(text)
   if (!value) return ''
-  if (/[.!?…~]$/.test(value) || /\p{Extended_Pictographic}$/u.test(value)) return value
+  if (/[.!?…~]$/.test(value) || /\p{Extended_Pictographic}\uFE0F?$/u.test(value)) return value
   return `${value}.`
 }
 
@@ -93,9 +93,6 @@ function pick(rng, list) {
   return pool[Math.floor(rng() * pool.length)]
 }
 
-function emoji(rng) {
-  return pick(rng, EMOJI)
-}
 
 // Never put price, RM amounts, or English checklist labels into a caption sentence.
 export function stripPriceAndLabels(value = '') {
@@ -363,13 +360,6 @@ function joinLines(lines) {
   return lines.map((item) => finish(item).replace(/\.\.$/, '.')).filter(Boolean).join('\n\n')
 }
 
-function noteLine(note) {
-  const text = stripPriceAndLabels(note)
-  if (!text) return ''
-  const short = text.length > 110 ? `${text.slice(0, 107).trim()}…` : text
-  if (/^[A-ZÀ-ÖØ-Ý]/.test(short) || /[.!?…]$/.test(short)) return finish(short)
-  return finish(`Yang ni, ${short}`)
-}
 
 function colourLine(colour) {
   const text = stripColourCodes(readField(colour))
@@ -432,85 +422,216 @@ function nextClickRotation(store, seeded) {
   return clickRotation
 }
 
-function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0, rotation = 0, rotationOn = false }, seed) {
+// Explanation flow learned from captions Berlys and Gley wrote (Michelle, 21 Dec 2026):
+// hook, then one clear line that introduces the piece and says what it is or does ("Kenalkan Ahtam XL, rak ..."),
+// then one practical line (the user's note, or how it is used), then a soft close only when it adds something.
+// The body stays at 3 or 4 lines, and no two lines repeat the same idea.
+const EXPLAIN_LINES = {
+  rack: [
+    (n) => `Kenalkan ${n}, rak yang kasi setiap barang ada tempat sendiri. Kemas jaaa, dan teda berselerak.`,
+    (n) => `${n} ni rak yang ngam untuk susun barang harian, buku atau barang deco kamurang.`,
+    (n) => `${n} ni rak yang senang kasi ruang kemas, sebab semua barang ada tempat dia.`,
+  ],
+  kiosk: [
+    (n) => `Kenalkan ${n}, kiosk yang kasi barang jualan nampak tersusun dan senang dilihat customer.`,
+    (n) => `${n} ni kiosk yang ngam untuk space jualan, sebab barang senang nampak dari jauh.`,
+  ],
+  table: [
+    (n) => `Kenalkan ${n}, mija yang kasi ruang untuk family atau kawan duduk sama-sama.`,
+    (n) => `${n} ni mija yang ngam untuk makan, kerja atau gather, dengan top yang simple dan kemas.`,
+  ],
+  wardrobe: [
+    (n) => `Kenalkan ${n}, almari yang kasi semua pakaian ada tempat. Kemas jaaa, dan teda berselerak.`,
+    (n) => `${n} ni almari yang susun baju dengan kemas, jadi bilik ndak nampak sempit.`,
+    (n) => `${n} ni almari yang kasi pakaian senang disusun dan senang diambil.`,
+  ],
+  cart: [
+    (n) => `Kenalkan ${n}, cart yang senang ditolak dan dipindah dari satu tempat ke tempat lain.`,
+    (n) => `${n} ni cart yang senang dibawa ikut event, jadi setup jadi lagi ringan.`,
+  ],
+  crate: [
+    (n) => `Kenalkan ${n}, crate yang ngam untuk susun dan papar barang kecil dengan kemas.`,
+    (n) => `${n} ni crate yang senang disusun dan senang diangkat.`,
+  ],
+  console: [
+    (n) => `Kenalkan ${n}, console yang kasi barang harian ada tempat dekat dinding.`,
+    (n) => `${n} ni console yang ngam dekat dinding, jadi ruang tamu nampak lebih kemas.`,
+  ],
+  display: [
+    (n) => `Kenalkan ${n}, display yang kasi barang nampak jelas. Kemas jaaa, dan teda berselerak.`,
+    (n) => `${n} ni display yang susun barang dengan kemas supaya senang dilihat.`,
+  ],
+  general: [
+    (n) => `Kenalkan ${n}, piece yang dibuat supaya setiap barang ada tempat dan ruang nampak lebih kemas.`,
+    (n) => `${n} ni piece yang ngam dengan ruang, simple tapi senang digunakan setiap hari.`,
+    (n) => `${n} ni dibuat supaya ruang nampak lebih kemas dan senang digunakan.`,
+    (n) => `${n} ni piece yang teda susah digunakan, dan terus ngam dengan ruang.`,
+  ],
+}
+
+const BENEFIT_LINES = {
+  rack: [
+    'Barang yang selalu digunakan senang dicapai, dan yang lain tersusun kemas.',
+    'Ngam untuk susun pokok, buku atau mug, jadi sudut tu nampak lebih hidup.',
+  ],
+  kiosk: [
+    'Customer yang lalu pun senang nampak barang, jadi ruang jualan nampak lebih kemas.',
+    'Senang disusun ikut jenis barang, jadi gerai nampak lebih teratur.',
+  ],
+  table: [
+    'Ngam untuk family duduk sama-sama, dan ruang makan nampak lebih hidup.',
+    'Senang digunakan untuk makan atau kerja, tanpa buat ruang rasa sempit.',
+  ],
+  wardrobe: [
+    'Baju senang disusun dan senang diambil, jadi bilik rasa lebih lapang.',
+    'Pakaian harian ndak berselerak, dan bilik nampak lebih kemas.',
+    'Kemas jaaa, semua pakaian ada tempat dia.',
+  ],
+  cart: [
+    'Barang senang dipindah ikut keperluan, jadi kerja masa setup lebih ringan.',
+    'Ngam untuk jualan bergerak, sebab barang ikut kamu pergi.',
+  ],
+  crate: [
+    'Barang kecil nampak tersusun, dan senang dialih bila perlu.',
+    'Ngam untuk papar barang kecil supaya nampak kemas.',
+  ],
+  console: [
+    'Barang harian ada tempat sendiri, jadi ruang tamu nampak lebih kemas.',
+    'Simple ja, tapi senang digunakan untuk simpan barang yang selalu dipakai.',
+  ],
+  display: [
+    'Barang utama senang dilihat, jadi customer senang pilih.',
+    'Paparan nampak kemas dan ndak berselerak.',
+  ],
+  general: [
+    'Senang digunakan setiap hari, dan ruang nampak lebih kemas.',
+    'Setiap bahagian ada kegunaan, jadi ruang rasa lebih teratur.',
+    'Kemas jaaa, dan senang digunakan setiap hari.',
+  ],
+}
+
+const SOFT_CLOSES = {
+  highlight: [
+    'Ada idea untuk ruang kamurang? Cerita ja dengan team Brutti.',
+    'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+    '',
+  ],
+  promo: [
+    'Kalau berminat, DM kami ya. 🤎',
+    'Mau tahu detail? Mesej ja team Brutti.',
+    'Kalau ngam dengan ruang kamu, DM kami dulu.',
+  ],
+  customer: [
+    'Terima kasih pada client yang sudah percaya kerja kami.',
+    'Ada idea untuk rumah kamurang? Cerita ja dengan team Brutti.',
+  ],
+  behind: [
+    'Kerja tangan macam ni yang kami suka share.',
+    'Nanti kami share lagi proses yang lain.',
+  ],
+  tips: [
+    'Simpan post ni, senang mau tinguk balik. ✨',
+    'Ada cara lain yang kamu guna? Cerita ja. 😊',
+  ],
+}
+
+// Idea groups: two lines in one caption must not share a group.
+const IDEA_GROUPS = [
+  /\bada kerja\b|memang kerja/i,
+  /nampak simple|simple dari luar|dari jauh nampak simple/i,
+  /\blapang\b/i,
+  /custom ikut ruang/i,
+  /\bsempit\b/i,
+]
+
+const STEM_SKIP = new Set(['yang', 'untuk', 'dengan', 'jadi', 'nampak', 'lebih', 'dalam', 'satu', 'kami', 'kamu', 'kamurang', 'dari', 'pada', 'atau', 'sudah', 'boleh', 'kalau', 'setiap', 'ada', 'dan', 'the', 'dia', 'pun', 'ni', 'ini', 'tu', 'itu', 'kenalkan', 'juga', 'lagi', 'sini', 'macam', 'buat', 'mau', 'akan', 'tidak', 'ndak', 'sama', 'saja'])
+function stems(text = '') {
+  return new Set(String(text).toLowerCase().replace(/[^a-z0-9à-ÿ ]+/gi, ' ').split(/\s+/)
+    .filter((w) => w.length > 3 && !STEM_SKIP.has(w))
+    .map((w) => w.replace(/^(di|me|men|meng|ber)/, '').slice(0, 5)))
+}
+
+function sharesIdea(a = '', b = '') {
+  if (sameIdea(a, b)) return true
+  if (IDEA_GROUPS.some((group) => group.test(a) && group.test(b))) return true
+  const sa = stems(a)
+  const sb = stems(b)
+  let shared = 0
+  sa.forEach((w) => { if (sb.has(w)) shared += 1 })
+  return shared >= 2
+}
+
+function pickLine(list, at) {
+  const pool = (list || []).filter((item) => item !== undefined)
+  if (!pool.length) return ''
+  return pool[((at % pool.length) + pool.length) % pool.length]
+}
+
+// Picks the first line from a bank (starting at `at`) that does not repeat an idea already in `used`.
+function pickFreshLine(list, at, used) {
+  const pool = list || []
+  for (let step = 0; step < pool.length; step += 1) {
+    const line = pool[((at + step) % pool.length + pool.length) % pool.length]
+    if (line && !used.some((other) => other && sharesIdea(other, line))) return line
+  }
+  return ''
+}
+
+function noteSentence(note) {
+  const text = stripPriceAndLabels(note)
+  if (!text) return ''
+  const short = text.length > 110 ? `${text.slice(0, 107).trim()}…` : text
+  return finish(short)
+}
+
+function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0, rotation = 0 }, seed) {
   const rng = mulberry32(seed)
   const hookList = hooksFor(goal)
   const at = hookOffset + rotation
-  const nameRng = mulberry32((seed ^ Math.imul(at + 1, 0x9E3779B1)) >>> 0)
-  const midRng = mulberry32((seed ^ Math.imul(at + 1, 0x85EBCA6B)) >>> 0)
   const hook = hookList.length ? hookList[((at % hookList.length) + hookList.length) % hookList.length] : pick(rng, EXTRA_HOOKS.highlight)
-  const nameLine = pick(nameRng, NAME_LINES[kind] || NAME_LINES.general)(name, nameRng() < 0.65 ? emoji(nameRng) : '')
-  const categoryLine = pick(rng, CATEGORY_LINES[kind] || CATEGORY_LINES.general)
-  const mid = pick(midRng, GOAL_MID[goal] || GOAL_MID.highlight)
-  // The close rotates with the hook offset, so a regenerate changes the close as well as the opening.
-  const closeList = goal === 'promo' ? PROMO_CLOSES : CLOSES
-  const closeAt = at * 3 + Math.floor(rng() * 2)
-  let close = closeList[((closeAt % closeList.length) + closeList.length) % closeList.length]
-  // A close that repeats the hook ("Nampak simple, tapi ada kerja.") moves to the next close.
-  for (let step = 1; sameIdea(close, hook) && step < closeList.length; step += 1) {
-    close = closeList[(((closeAt + step) % closeList.length) + closeList.length) % closeList.length]
-  }
-  const noteText = noteLine(note)
+  const noteText = noteSentence(note)
   const colourText = colourLine(colour)
 
-  // Real clicks (no fixed seed): no two body lines may say the same thing, for example a middle line that
-  // repeats the close ("Simple dari luar, practical bila digunakan.") or a category line like the name line.
-  const distinct = (line, others) => !rotationOn || !others.some((other) => other && sameIdea(line, other))
-  const namePool = NAME_LINES[kind] || NAME_LINES.general
-  let nameFinal = nameLine
-  for (let step = 0; step < namePool.length && !distinct(nameFinal, [hook]); step += 1) {
-    nameFinal = namePool[(step + 1) % namePool.length](name, '')
-  }
-  const categoryPool = CATEGORY_LINES[kind] || CATEGORY_LINES.general
-  let categoryFinal = categoryLine
-  for (let step = 0; step < categoryPool.length && !distinct(categoryFinal, [hook, nameFinal, close]); step += 1) {
-    categoryFinal = categoryPool[(step + 1) % categoryPool.length]
-  }
-  const midPool = GOAL_MID[goal] || GOAL_MID.highlight
-  let midFinal = mid
-  for (let step = 0; step < midPool.length && !distinct(midFinal, [hook, nameFinal, categoryFinal, close]); step += 1) {
-    midFinal = midPool[(step + 1) % midPool.length]
-  }
-
-  // Compose from meaningfully different jobs: hook, product identity, one supplied fact,
-  // one useful benefit/detail, and a soft close. Never pad the caption with repeated filler.
   const body = []
-  const addDistinct = (candidate) => {
+  const add = (candidate) => {
     const line = finish(candidate)
-    if (!line || body.some((existing) => sameIdea(existing, line))) return false
+    if (!line || body.some((existing) => sharesIdea(existing, line))) return false
     body.push(line)
     return true
   }
 
-  addDistinct(hook)
-  addDistinct(nameFinal)
-  if (noteText) addDistinct(noteText)
-  else addDistinct(categoryFinal)
-  if (colourText) addDistinct(colourText)
-  else addDistinct(midFinal)
-
-  // If two lines overlap in meaning, use another line from the same relevant bank.
-  // This keeps the 4-line studio shape without repeating the same benefit in new words.
-  const alternatives = [
-    ...(CATEGORY_LINES[kind] || CATEGORY_LINES.general),
-    ...(GOAL_MID[goal] || GOAL_MID.highlight),
-    ...CLOSES,
-  ]
-  for (let step = 0; body.length < 4 && step < alternatives.length; step += 1) {
-    addDistinct(alternatives[(at + step) % alternatives.length])
+  // 1. Hook (kept as it is).
+  body.push(finish(hook))
+  // 2. Clear explanation: introduce the piece and say what it is or does.
+  const explain = pickLine(EXPLAIN_LINES[kind] || EXPLAIN_LINES.general, at)(name)
+  if (!add(explain)) {
+    const pool = EXPLAIN_LINES[kind] || EXPLAIN_LINES.general
+    for (let step = 1; step < pool.length; step += 1) if (add(pool[(at + step) % pool.length](name))) break
   }
-
-  // A close is optional if every available phrase would repeat an earlier point.
-  // When possible, keep it as the final line and cap the body at five lines.
-  if (body.length < 5) {
-    const closeAdded = addDistinct(close)
-    if (!closeAdded) {
-      for (let step = 1; step < closeList.length; step += 1) {
-        if (addDistinct(closeList[(closeAt + step) % closeList.length])) break
-      }
-    }
+  // 3. Practical line: the user's note when there is one, otherwise how the piece is used.
+  if (noteText) {
+    if (!add(noteText)) body.push(finish(noteText))
+  } else {
+    const benefit = pickFreshLine(BENEFIT_LINES[kind] || BENEFIT_LINES.general, at, body)
+    if (benefit) add(benefit)
   }
-  if (body.length > 5) body.length = 5
+  // Colour, only when it fits and the body is still short.
+  // Colour is a real product fact: fold it into the explanation line instead of adding a line.
+  if (colourText && body.length >= 2) body[1] = `${body[1]} ${colourText}`
+
+  // 4. Soft close, only when it adds something and repeats nothing. Promotion and customer posts keep one.
+  const closePool = SOFT_CLOSES[goal] || SOFT_CLOSES.highlight
+  const wantsClose = goal !== 'highlight' || body.length < 3
+  if (wantsClose && body.length < 4) {
+    const close = pickFreshLine(closePool, at, body)
+    if (close) add(close)
+  }
+  // Never fewer than 3 lines: add a benefit line that says something new.
+  if (body.length < 3) {
+    const extra = pickFreshLine(BENEFIT_LINES[kind] || BENEFIT_LINES.general, at + 1, body)
+    if (extra) body.splice(body.length, 0, finish(extra))
+  }
+  if (body.length > 4) body.length = 4
 
   const facebook = joinLines(body)
   const withDetails = detailsText ? `${facebook}\n\n${detailsText}` : facebook

@@ -146,7 +146,7 @@ function assertPlatforms(output) {
   assert(!/\b(analitik|analytics|views|reach|tontonan)\b/i.test(output.tiktok), 'TikTok caption must not include analytics.')
   const facebookLines = bodyLines(output.facebook)
   const tiktokLines = bodyLines(output.tiktok)
-  assert(facebookLines.length >= 4 && facebookLines.length <= 5, `Facebook & Instagram body must be 4 to 5 non-empty lines, got ${facebookLines.length}:\n${output.facebook}`)
+  assert(facebookLines.length >= 3 && facebookLines.length <= 4, `Facebook & Instagram body must be 3 to 4 non-empty lines, got ${facebookLines.length}:\n${output.facebook}`)
   assert(tiktokLines.length >= 1 && tiktokLines.length <= 2, `TikTok body must be 1 or 2 short lines, got ${tiktokLines.length}:\n${output.tiktok}`)
   for (const key of ['facebook', 'instagram', 'tiktok']) {
     assertNoBannedVoice(output[key], key)
