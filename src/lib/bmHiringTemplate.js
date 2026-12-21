@@ -32,7 +32,7 @@ function extraHiringKeyPoints(note = '') {
     const numbered = line.match(/^(\\d{1,2})[.)]\\s*(.+)$/u)
     const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*–—])\\s*/u, ''))
     if (!body) return []
-    const labelled = body.match(/^([^:\\-–]{2,24}?)\\s*[:\\-–]\\s*(.+)$/u)
+    const labelled = body.match(/^(.{2,24}?)\\s*[:\\-–]\\s*(.+)$/u)
     if (labelled && LABELS[clean(labelled[1]).toLowerCase()]) return []
     return [{ body, numbered: Boolean(numbered), number: numbered ? Number(numbered[1]) : null }]
   })
