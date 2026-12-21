@@ -30,7 +30,7 @@ function extraHiringKeyPoints(note = '') {
   const lines = String(notesToPlainText(String(note ?? '')) || '').split(/\\n+/).map(clean).filter(Boolean)
   const extras = lines.flatMap((line) => {
     const numbered = line.match(/^(\\d{1,2})[.)]\\s*(.+)$/u)
-    const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*▪️–—])\\s*/u, ''))
+    const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*–—])\\s*/u, ''))
     if (!body) return []
     const labelled = body.match(/^([^:\\-–]{2,24}?)\\s*[:\\-–]\\s*(.+)$/u)
     if (labelled && LABELS[clean(labelled[1]).toLowerCase()]) return []
@@ -102,7 +102,8 @@ export function buildHiringTemplate({ topic = '', note = '' }) {
   // The Topic box can name the role when Notes has no "Jawatan:" line.
   if (!fields.role && clean(topic)) fields.role = clean(topic).replace(/^(?:hiring|vacancy|jawatan\s+kosong|kami\s+cari)\s*(?::|-)?\s+/i, '')
   const variable = [hiringLine1(fields), hiringLine2(fields), hiringLine3(fields)].filter(Boolean)
-  const facebook = [...variable, ...HIRING_FIXED_LINES].join('\n\n')
+  const extra = extraHiringKeyPoints(note)
+  const facebook = [...variable, ...(extra ? [extra] : []), ...HIRING_FIXED_LINES].join('\n\n')
   const tiktok = variable[0] || HIRING_FIXED_LINES[0]
   return { facebook, instagram: facebook, tiktok, fields }
 }
