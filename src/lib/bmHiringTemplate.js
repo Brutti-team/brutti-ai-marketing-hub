@@ -27,7 +27,7 @@ export const HIRING_NOTES_PLACEHOLDER = 'Jawatan: operator mesin\nBilangan: 3\nL
 // Preserve additional Key Points that are not one of the recognised hiring fields.
 // Numbered input stays a numbered list; ordinary lines become a clear explanatory paragraph.
 function extraHiringKeyPoints(note = '') {
-  const lines = String(notesToPlainText(String(note ?? '')) || '').split(/\\n+/).map(clean).filter(Boolean)
+  const lines = String(notesToPlainText(String(note ?? '')) || '').split(/\n+/).map(clean).filter(Boolean)
   const extras = lines.flatMap((line) => {
     const numbered = line.match(/^(\\d{1,2})[.)]\\s*(.+)$/u)
     const body = clean(numbered ? numbered[2] : line.replace(/^(?:[-•*–—])\\s*/u, ''))
@@ -38,7 +38,7 @@ function extraHiringKeyPoints(note = '') {
   })
   if (!extras.length) return ''
   if (extras.some((item) => item.numbered)) {
-    return extras.map((item, index) => `${item.numbered ? item.number : index + 1}. ${stripEnd(item.body)}`).join('\\n')
+    return extras.map((item, index) => `${item.numbered ? item.number : index + 1}. ${stripEnd(item.body)}`).join('\n')
   }
   return extras.map((item) => stripEnd(item.body)).join('. ') + '.'
 }
@@ -103,7 +103,7 @@ export function buildHiringTemplate({ topic = '', note = '' }) {
   if (!fields.role && clean(topic)) fields.role = clean(topic).replace(/^(?:hiring|vacancy|jawatan\s+kosong|kami\s+cari)\s*(?::|-)?\s+/i, '')
   const variable = [hiringLine1(fields), hiringLine2(fields), hiringLine3(fields)].filter(Boolean)
   const extra = extraHiringKeyPoints(note)
-  const facebook = [...variable, ...(extra ? [extra] : []), ...HIRING_FIXED_LINES].join('\n\n')
+  const facebook = [...variable, ...HIRING_FIXED_LINES, ...(extra ? [extra] : [])].join('\n\n')
   const tiktok = variable[0] || HIRING_FIXED_LINES[0]
   return { facebook, instagram: facebook, tiktok, fields }
 }
