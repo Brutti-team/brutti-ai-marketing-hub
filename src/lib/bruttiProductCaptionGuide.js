@@ -172,3 +172,250 @@ export function calmIslamicCaption(text = '') {
     .replace(/[ ]+([,.!?])/g, '$1')
     .trim()
 }
+
+// ---- Product Highlight upgrade (Michelle, 21 Dec 2026): the live Hub has Gemini off, so every
+// Product Highlight caption comes from the local generator. Line 1 = category hook from a real space or
+// function problem, line 2 = product name + type + real Size scale + real Finishing vibe (or Michelle's Note),
+// line 3 = short friendly close. Casual Sabah BM, 3 short lines, 1-3 emoji, no hashtag, no price.
+
+// Line 1: 4 hooks per category so repeated clicks do not repeat.
+export const CATEGORY_HOOKS = {
+  'Beds & Bunkbeds': [
+    'Bilik kecil senang rasa sempit bila katil makan banyak ruang.',
+    'Ruang bilik yang terhad perlukan katil yang betul-betul praktikal.',
+    'Lepas seharian penat, ruang tidur patut rasa selesa. ✨',
+    'Katil yang ada fungsi tambahan boleh selesaikan banyak benda dalam bilik.',
+  ],
+  'Built in Cabinet': [
+    'Barang bersepah selalu mula dari ruang simpanan yang ndak cukup.',
+    'Celah kosong tepi dinding senang jadi tempat habuk dan barang terselit.',
+    'Simpanan yang dibuat ikut dinding terus kasi bilik kemas. ✨',
+    'Mau simpan banyak barang, tapi ndak mau bilik nampak serabut?',
+  ],
+  'Displays & Mementos': [
+    'Ada kenangan yang sayang mau simpan dalam laci ja.',
+    'Hadiah atau anugerah yang bermakna patut ada tempat yang ngam.',
+    'Sentuhan peribadi kecil boleh buat satu sudut rasa lebih bermakna. ✨',
+    'Kenangan yang ada nilai patut dipapar, bukan disimpan ja.',
+  ],
+  Kiosks: [
+    'Berniaga di event perlukan gerai yang senang disediakan dan nampak menarik.',
+    'Space jualan yang tersusun buat customer senang tenguk barang.',
+    'Booth yang nampak kemas senang tarik orang singgah. ✨',
+    'Untuk berniaga, gerai kena praktikal dan tetap nampak menarik.',
+  ],
+  Panels: [
+    'Mau ubah mood ruang, tapi ndak mau renovate besar?',
+    'Satu dinding kosong boleh jadi fokus utama dalam ruang.',
+    'Kadang dinding ja yang buat ruang rasa kosong.',
+    'Backdrop yang ngam boleh terus ubah suasana kedai atau event. ✨',
+  ],
+  'Racks & Shelves': [
+    'Barang harian senang bersepah bila ndak ada rak yang sesuai.',
+    'Ruang lantai cepat penuh bila barang disusun atas lantai.',
+    'Barang yang selalu digunakan patut senang dicapai.',
+    'Susun atur yang kemas buat ruang kecil pun rasa lapang. ✨',
+  ],
+  'Reception Counters': [
+    'First impression bisnes selalu bermula dari kaunter depan.',
+    'Kaunter sambutan yang kemas terus bagi rasa profesional.',
+    'Tetamu pertama kali datang selalu tenguk kaunter dulu.',
+    'Ruang depan yang kemas buat bisnes nampak lebih tersusun. ✨',
+  ],
+  'Setup & Decoration': [
+    'Suasana ruang atau event nampak lengkap bila setiap piece saling melengkapi.',
+    'Satu setup yang serasi boleh terus ubah rasa satu ruang.',
+    'Event yang nampak kemas selalu ada susunan yang difikirkan. ✨',
+    'Bila setiap bahagian ngam, ruang terus rasa lebih lengkap.',
+  ],
+  'Tables & Kitchen Counters': [
+    'Mija yang terlalu besar senang semakkan laluan.',
+    'Untuk makan, kerja atau masak setiap hari, mija kena ngam dengan ruang.',
+    'Dapur atau ruang makan yang sempit perlukan permukaan yang praktikal.',
+    'Permukaan yang selalu digunakan setiap hari kena tahan dan senang dijaga. ✨',
+  ],
+}
+
+export const GENERAL_HIGHLIGHT_HOOKS = [
+  'Bila ruang terhad, setiap sudut kena ada fungsi.',
+  'Ada ruang yang perlukan susunan lebih praktikal.',
+  'Bukan semua ruang sesuai dengan piece yang sama.',
+  'Ruang kecil pun boleh digunakan dengan lebih baik. ✨',
+]
+
+export const ISLAMIC_HIGHLIGHT_HOOKS = [
+  'Ruang solat yang tenang bermula daripada suasana yang kemas.',
+  'Sudut solat di rumah pun perlukan sentuhan yang tenang dan kemas.',
+  'Surau atau ruang solat nampak lebih tenang bila dinding dijaga dengan kemas.',
+  'Ketenangan satu ruang boleh datang daripada detail yang halus.',
+]
+
+export const TRADITIONAL_HIGHLIGHT_HOOKS = [
+  'Sentuhan motif tradisional Sabah boleh bagi identiti pada satu ruang.',
+  'Warisan tempatan dan gaya moden boleh duduk sama-sama dalam satu piece.',
+  'Kerja tangan yang teliti bagi karakter pada ruang.',
+  'Motif tradisional bagi sentuhan tempatan yang tetap nampak moden.',
+]
+
+// Line 2: what the piece is, by category.
+export const CATEGORY_NOUNS = {
+  'Beds & Bunkbeds': 'katil',
+  'Built in Cabinet': 'kabinet',
+  'Displays & Mementos': 'display',
+  Kiosks: 'kiosk',
+  Panels: 'panel',
+  'Racks & Shelves': 'rak',
+  'Reception Counters': 'kaunter',
+  'Setup & Decoration': 'setup',
+  'Tables & Kitchen Counters': 'mija',
+}
+
+export const CATEGORY_NAME_LINES = {
+  'Beds & Bunkbeds': [
+    (n, noun) => `${n} ni ${noun} yang bantu jimat ruang bilik`,
+    (n, noun) => `${n} ni ${noun} untuk ruang bilik yang perlukan susunan lebih praktikal`,
+    (n, noun) => `${n} ni ${noun} yang ngam untuk rehat setiap hari dalam ruang bilik`,
+  ],
+  'Built in Cabinet': [
+    (n, noun) => `${n} ni ${noun} yang dibuat khas untuk ruang simpanan`,
+    (n, noun) => `${n} ni ${noun} yang kasi barang bersepah ada tempat`,
+    (n, noun) => `${n} ni ${noun} simpanan yang nampak selesai tanpa celah kosong`,
+  ],
+  'Displays & Mementos': [
+    (n, noun) => `${n} ni ${noun} dengan sentuhan peribadi`,
+    (n, noun) => `${n} ni ${noun} untuk kenangan yang ada nilai`,
+    (n, noun) => `${n} ni ${noun} yang ngam untuk papar benda bermakna`,
+  ],
+  Kiosks: [
+    (n, noun) => `${n} ni ${noun} yang praktikal untuk berniaga`,
+    (n, noun) => `${n} ni ${noun} untuk space jualan yang tersusun`,
+    (n, noun) => `${n} ni ${noun} yang ngam untuk jualan dan event`,
+  ],
+  Panels: [
+    (n, noun) => `${n} ni ${noun} yang bagi suasana baru pada dinding`,
+    (n, noun) => `${n} ni ${noun} untuk dinding rumah, kedai atau backdrop`,
+    (n, noun) => `${n} ni ${noun} yang ngam untuk ubah mood ruang`,
+  ],
+  'Racks & Shelves': [
+    (n, noun) => `${n} ni ${noun} yang kasi setiap barang ada tempat`,
+    (n, noun) => `${n} ni ${noun} untuk susun barang harian atau display`,
+    (n, noun) => `${n} ni ${noun} yang senang kasi ruang kemas`,
+  ],
+  'Reception Counters': [
+    (n, noun) => `${n} ni ${noun} sambutan yang kemas untuk bisnes`,
+    (n, noun) => `${n} ni ${noun} depan yang bagi first impression profesional`,
+    (n, noun) => `${n} ni ${noun} yang ngam untuk sambut tetamu`,
+  ],
+  'Setup & Decoration': [
+    (n, noun) => `${n} ni ${noun} yang kasi ruang atau event nampak lengkap`,
+    (n, noun) => `${n} ni ${noun} yang serasi untuk ruang atau event`,
+    (n, noun) => `${n} ni ${noun} untuk suasana yang lebih kemas`,
+  ],
+  'Tables & Kitchen Counters': [
+    (n, noun) => `${n} ni ${noun} untuk makan, kerja atau masak setiap hari`,
+    (n, noun) => `${n} ni ${noun} yang praktikal untuk rumah atau kedai`,
+    (n, noun) => `${n} ni ${noun} yang senang digunakan setiap hari`,
+  ],
+}
+
+export const ISLAMIC_NAME_LINES = [
+  (n) => `${n} ni ada motif Islamik yang halus dan kemas`,
+  (n) => `${n} ni ada motif Islamik dengan potongan yang kemas`,
+  (n) => `${n} ni membawa motif Islamik yang ringkas dan tenang`,
+]
+
+export const TRADITIONAL_NAME_LINES = [
+  (n) => `${n} ni ada motif tradisional yang bawa sentuhan warisan tempatan`,
+  (n) => `${n} ni ada motif tradisional Sabah dengan detail kerja tangan yang kemas`,
+  (n) => `${n} ni ada sentuhan motif tradisional Sabah yang kemas`,
+]
+
+// Line 3: short friendly close.
+export const HIGHLIGHT_CLOSES = [
+  'Ada idea untuk ruang kamurang? Cerita ja dengan team Brutti.',
+  'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+  'Kalau ngam dengan ruang kamu, cerita ja kat kami.',
+  'Mau tenguk detail lain? Mesej ja team Brutti.',
+]
+
+export const CATEGORY_CLOSES = {
+  'Beds & Bunkbeds': ['Bilik kemas, rehat pun lagi selesa.', 'Senang mau rehat, bilik pun rasa tersusun.'],
+  'Built in Cabinet': ['Barang ada tempat, ruang pun nampak selesai.', 'Kemas ja, semua ada tempat dia.'],
+  'Displays & Mementos': ['Kenangan kecil, tapi bermakna.', 'Simple ja, tapi ada nilai dia sendiri.'],
+  Kiosks: ['Gerai kemas, jualan pun lagi senang.', 'Praktikal untuk berniaga, dan tetap nampak menarik.'],
+  Panels: ['Perubahan kecil, tapi mood ruang terus lain.', 'Dinding yang ada karakter, ruang pun rasa lain.'],
+  'Racks & Shelves': ['Senang mau susun, senang mau ambil.', 'Barang ada tempat, ruang lantai pun lagi lapang.'],
+  'Reception Counters': ['Kemas dari depan, profesional sampai dalam.', 'Sambutan yang kemas, first impression pun ngam.'],
+  'Setup & Decoration': ['Setiap piece serasi, suasana pun lengkap.', 'Setup yang kemas, suasana pun ngam.'],
+  'Tables & Kitchen Counters': ['Saiz ngam, laluan pun ndak sempit.', 'Senang digunakan setiap hari, dan ruang tetap lapang.'],
+}
+
+export const ISLAMIC_CLOSES = [
+  'Semoga ruang solat sentiasa tenang dan kemas.',
+  'Detail yang halus, untuk ruang yang lebih tenang.',
+  'Sesuai untuk surau, ruang solat atau sudut rumah.',
+]
+
+export const TRADITIONAL_CLOSES = [
+  'Sentuhan warisan tempatan, dengan gaya yang moden.',
+  'Identiti tempatan yang tetap nampak kemas.',
+  'Tradisional dan moden, dalam satu piece.',
+]
+
+// Size scale, only from real numeric dimensions with a clear axis label.
+function toCm(value, unit = '') {
+  const u = String(unit || '').toLowerCase()
+  if (u === 'mm') return value / 10
+  if (u === 'm') return value * 100
+  if (/^(?:ft|feet|foot|')$/.test(u)) return value * 30.48
+  if (/^(?:in|inch|inches|")$/.test(u)) return value * 2.54
+  return value
+}
+
+export function sizeScale(dimensions = '') {
+  const text = String(dimensions || '').replace(/,/g, '.')
+  if (!/\d/.test(text)) return ''
+  const re = /(\d+(?:\.\d+)?)\s*(mm|cm|m|ft|feet|foot|'|in|inch|inches|")?\s*(?:(\d+(?:\.\d+)?)\s*(in|inch|inches|"))?\s*(W|D|H|L|wide|width|deep|depth|high|height|tall|panjang|lebar|tinggi)?\b/gi
+  let height = 0
+  let horizontal = 0
+  let match
+  while ((match = re.exec(text))) {
+    if (!match[1]) { re.lastIndex += 1; continue }
+    const unit = match[2] || ''
+    let cm = toCm(Number(match[1]), unit)
+    if (match[3]) cm += toCm(Number(match[3]), match[4] || 'in')
+    const axis = String(match[5] || '').toLowerCase()
+    if (/^(?:h|high|height|tall|tinggi)$/.test(axis)) height = Math.max(height, cm)
+    else if (axis) horizontal = Math.max(horizontal, cm)
+  }
+  if (height >= 150 && (!horizontal || height >= horizontal * 0.8)) return 'tall'
+  if (horizontal && horizontal <= 100) return 'compact'
+  if (horizontal >= 150) return 'spacious'
+  return ''
+}
+
+export const SIZE_SCALE_PHRASES = {
+  tall: ['bentuk dia tinggi, jadi jimat ruang lantai', 'tinggi dan jimat ruang lantai'],
+  compact: ['bentuk dia kompak, ngam untuk ruang kecil', 'kompak dan ngam untuk ruang kecil'],
+  spacious: ['bentuk dia luas, ngam untuk kegunaan harian', 'luas dan selesa untuk kegunaan harian'],
+}
+
+// Finishing vibe, only from the actual Finishing field. The colour name itself stays out of the body.
+export function finishingVibeKey(finishing = '') {
+  const text = String(finishing || '')
+  if (!text.trim()) return ''
+  if (/\bwalnut\b|black\s*matte|blackmatte/i.test(text)) return 'classic'
+  if (/\bwhite\b|\bputih\b/i.test(text)) return 'white'
+  if (/\bclear\b|\bnatural\b|\boak\b/i.test(text)) return 'clear'
+  return ''
+}
+
+export const FINISHING_VIBE_PHRASES = {
+  clear: ['finishing dia bagi rasa natural dan warm', 'finishing dia bagi rasa natural dan warm'],
+  white: ['rupa dia clean dan minimalist', 'rupa dia clean dan minimalist'],
+  classic: ['rupa dia klasik dan kemas', 'rupa dia klasik dan kemas'],
+}
+
+export function highlightCategory(category = '', name = '') {
+  return bruttiCategoryOf(category, name)
+}

@@ -9,7 +9,28 @@ import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption } from './bruttiFbCapt
 import { TOPIC_ONLY_GOALS, buildTopicCaptionOnce, hasSabahVoice, lineKey } from './bmPostTypeCaptions.js'
 import { buildHiringTemplate, parseHiringNotes } from './bmHiringTemplate.js'
 import { buildEventTemplate } from './bmEventTemplate.js'
-import { CATEGORY_BENEFIT_LINES, ISLAMIC_CALM_BENEFIT, bruttiCategoryOf, calmIslamicCaption } from './bruttiProductCaptionGuide.js'
+import {
+  CATEGORY_BENEFIT_LINES,
+  ISLAMIC_CALM_BENEFIT,
+  bruttiCategoryOf,
+  calmIslamicCaption,
+  CATEGORY_HOOKS,
+  GENERAL_HIGHLIGHT_HOOKS,
+  ISLAMIC_HIGHLIGHT_HOOKS,
+  TRADITIONAL_HIGHLIGHT_HOOKS,
+  CATEGORY_NOUNS,
+  CATEGORY_NAME_LINES,
+  ISLAMIC_NAME_LINES,
+  TRADITIONAL_NAME_LINES,
+  HIGHLIGHT_CLOSES,
+  CATEGORY_CLOSES,
+  ISLAMIC_CLOSES,
+  TRADITIONAL_CLOSES,
+  SIZE_SCALE_PHRASES,
+  FINISHING_VIBE_PHRASES,
+  sizeScale,
+  finishingVibeKey,
+} from './bruttiProductCaptionGuide.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
 // The template lines of the last few captions, so a new click does not reuse the same hook, middle or close.
@@ -663,6 +684,87 @@ export function weaveNoteSentence(note, { motif = '' } = {}) {
   return finish(text)
 }
 
+
+// Product Highlight (goal === 'highlight') follows Michelle's product caption guide in full:
+// line 1 hook from the real space/function problem of the category, line 2 product name + type +
+// real Size scale + real Finishing vibe (or Michelle's Note), line 3 short friendly close.
+function rotateAt(list, at) {
+  const pool = list || []
+  if (!pool.length) return ''
+  return pool[((at % pool.length) + pool.length) % pool.length]
+}
+
+function buildHighlightOnce({ name, note, detailsText, motifHint = '', category = '', size = '', finishing = '', hookOffset = 0, rotation = 0 }) {
+  const at = hookOffset + rotation
+  const motif = detectMotif(name, motifHint, note)
+  const guideCategory = bruttiCategoryOf(category, name)
+  const noteText = note ? weaveNoteSentence(note, { motif }) : ''
+
+  const hookPool = motif === 'islamic'
+    ? ISLAMIC_HIGHLIGHT_HOOKS
+    : motif === 'traditional'
+      ? TRADITIONAL_HIGHLIGHT_HOOKS
+      : (CATEGORY_HOOKS[guideCategory] || GENERAL_HIGHLIGHT_HOOKS)
+  const hook = finish(rotateAt(hookPool, at))
+
+  // Line 2: introduce the product by name, then add scale and vibe only from real stored data.
+  let line2
+  if (motif === 'islamic') line2 = rotateAt(ISLAMIC_NAME_LINES, at)(name)
+  else if (motif === 'traditional') line2 = rotateAt(TRADITIONAL_NAME_LINES, at)(name)
+  else if (guideCategory) line2 = rotateAt(CATEGORY_NAME_LINES[guideCategory], at)(name, CATEGORY_NOUNS[guideCategory])
+  else line2 = rotateAt([
+    (n) => `${n} ni piece yang ngam dengan ruang kamu`,
+    (n) => `${n} ni piece yang senang digunakan setiap hari`,
+    (n) => `${n} ni piece yang kasi ruang nampak lebih kemas`,
+  ], at)(name)
+
+  const extras = []
+  const scale = motif === 'islamic' ? '' : sizeScale(size)
+  if (scale) extras.push(rotateAt(SIZE_SCALE_PHRASES[scale], at))
+  const vibe = finishingVibeKey(finishing)
+  if (vibe && motif !== 'islamic' && motif !== 'traditional') extras.push(rotateAt(FINISHING_VIBE_PHRASES[vibe], at + 1))
+  else if (vibe && motif === 'islamic' && vibe === 'clear') extras.push('dengan rasa natural yang tenang')
+  if (extras.length) {
+    const first = extras[0]
+    line2 = `${line2}, ${first}`
+    if (extras[1]) line2 = `${line2}, dan ${extras[1]}`
+  }
+  line2 = finish(line2)
+
+  // Line 3: Michelle's Note, woven into a sentence, otherwise a short close.
+  let line3
+  if (noteText) line3 = finish(noteText)
+  else if (motif === 'islamic') line3 = rotateAt(ISLAMIC_CLOSES, at)
+  else if (motif === 'traditional') line3 = rotateAt(TRADITIONAL_CLOSES, at)
+  else {
+    const pool = [...(CATEGORY_CLOSES[guideCategory] || []), ...HIGHLIGHT_CLOSES]
+    line3 = rotateAt(pool, at)
+    // The close must not repeat an idea already in the hook or the product line.
+    for (let step = 1; step < pool.length && (sharesIdea(hook, line3) || sharesIdea(line2, line3)); step += 1) line3 = rotateAt(pool, at + step)
+  }
+  line3 = finish(line3)
+
+  // If the note repeats the product line, keep the caption at 3 lines with a close instead.
+  if (noteText && (sharesIdea(line2, line3) || sharesIdea(hook, line3))) {
+    const pool = motif === 'islamic' ? ISLAMIC_CLOSES : HIGHLIGHT_CLOSES
+    line3 = finish(rotateAt(pool, at))
+  }
+
+  const body = [hook, line2, line3].filter(Boolean)
+  let facebook = joinLines(body)
+  if (motif === 'islamic') facebook = calmIslamicCaption(facebook)
+  const withDetails = detailsText ? `${facebook}\n\n${detailsText}` : facebook
+
+  const tiktokLines = motif === 'islamic'
+    ? [hook.replace(/\s*[?？]$/, '.'), `${name} ni.`]
+    : [rotateAt(['Tenguk yang ni. ✨', 'Nampak simple ja kan? ✨', 'Ngam betul dengan ruang ni.'], at), `${name} ni.`]
+  let tiktok = joinLines(tiktokLines)
+  if (motif === 'islamic') tiktok = calmIslamicCaption(tiktok)
+
+  const templateLines = [hook, line2, line3].map((item) => lineKey(item))
+  return { facebook: withDetails, instagram: withDetails, tiktok, hook, kind: guideCategory || 'general', templateLines }
+}
+
 function buildOnce({ name, kind, goal, note, detailsText, motifHint = '', category = '', hookOffset = 0, rotation = 0 }, seed) {
   const rng = mulberry32(seed)
   const hookList = hooksFor(goal)
@@ -829,7 +931,20 @@ export function generateStyleBankCaptions({
     details = productDetails(record, { includePrice: false })
     mergedNote = stripPriceAndLabels([readField(note), readField(record.notes)].filter(Boolean).join('. '))
     const kindSalt = [...kind].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
-    build = (attempt) => buildOnce({
+    const highlightDetails = selectedGoal === 'highlight' && details.playbookReady !== true ? '' : details.text
+    build = selectedGoal === 'highlight'
+      ? (attempt) => buildHighlightOnce({
+        name,
+        note: mergedNote,
+        motifHint: [readField(record.category), readField(record.description), readField(record.material)].filter(Boolean).join(' '),
+        category: readField(record.category),
+        size: details.dimensions || '',
+        finishing: details.finishing || '',
+        detailsText: highlightDetails,
+        hookOffset: index + kindSalt,
+        rotation: rotation + attempt,
+      })
+      : (attempt) => buildOnce({
       name,
       kind,
       goal: selectedGoal,
