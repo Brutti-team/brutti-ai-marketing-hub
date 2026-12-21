@@ -213,6 +213,32 @@ export async function renameHubFolder({ id, name }) {
   return record
 }
 
+export async function listHubFolders() {
+  const db = await openDb()
+  const rows = await allRecords(db)
+  return rows
+    .filter((row) => isHubFolder(row) && row?.id)
+    .map((row) => ({ id: row.id, name: row.name || '', parentId: normalizeParentId(row.parentId) }))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' }))
+}
+
+export async function moveHubFile(id, parentId) {
+  const fileId = String(id || '').trim()
+  if (!fileId) throw new Error('Could not move image.')
+  const target = normalizeParentId(parentId)
+  const db = await openDb()
+  const rows = await allRecords(db)
+  const current = rows.find((row) => row.id === fileId && !isHubFolder(row))
+  if (!current) throw new Error('Could not move image.')
+  if (target && !rows.some((row) => row.id === target && isHubFolder(row))) {
+    throw new Error('That folder no longer exists.')
+  }
+  if (normalizeParentId(current.parentId) === target) return toHubMeta(current)
+  const record = { ...current, parentId: target, updatedAt: Date.now() }
+  await putRecord(db, record)
+  return toHubMeta(record)
+}
+
 export async function deleteHubFile(id) {
   if (!id) return
   const db = await openDb()
