@@ -6,6 +6,7 @@
 import { CAPTION_GOALS, captionBrief } from './bmCaptionGenerator.js'
 import { styleHookOpeners, styleSystemAddendum } from './bruttiCaptionStyle.js'
 import { sanitizePlaybookCaption, violatesPlaybookHardRules } from './bruttiFbCaptionPlaybook.js'
+import { productGuidePromptBlock } from './bruttiProductCaptionGuide.js'
 
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 export const STYLE_EXAMPLE_COUNT = 8
@@ -253,6 +254,16 @@ export function buildGeminiCaptionRequest({ product = null, topic = '', goal = '
       ? 'Fakta design untuk baris 4. Tulis satu ayat Sabah yang lain untuk Facebook, Instagram, dan TikTok. Jangan ulang ayat yang sama. Jangan mula semua dengan "Bahan dia". Satu ayat boleh pasal rasa atau kemasan, satu pasal tona atau warna, satu pasal saiz yang muat. Saiz boleh dalam angka atau perkataan, seperti lima kaki atau dua puluh inci. Guna sudut itu hanya jika fakta dia ada di bawah. Jangan tampal fakta sebagai senarai. Jangan cipta bahan, saiz, warna, finishing, fungsi, atau dakwaan lain seperti dirancang khas. Jangan guna perkataan pelik seperti zohor. Jangan tulis harga. Jangan guna perkataan bah.'
       : 'Tiada fakta design. Tiga baris 4 mesti lain, pandangan neutral, tanpa bahan, saiz, bentuk, warna, atau fungsi baru. Jangan tulis harga. Jangan guna perkataan bah.',
     designFacts.join('\n'),
+    '',
+    productGuidePromptBlock({
+      category: brief.category,
+      name: brief.name,
+      size: brief.dimensions,
+      materials: brief.materials,
+      finishing: brief.finishing,
+      colour: brief.colour,
+      note: brief.note,
+    }),
     strict
       ? `Cubaan semula. Kapsyen tadi ditolak. Nama produk mesti disebut sekali saja dalam setiap kapsyen: ${brief.name}. Kalau belum ada, letak dalam baris 2 atau 3, dan buang sebutan yang berulang. Jangan ulang saiz, bahan, finishing, atau warna pada dua baris. Jangan ulang idea yang sama, contohnya kemas. Baris 1 mesti hook pendek, soalan, tease, atau open loop, bukan ayat panjang yang rata, dan jangan mula dengan POV. Jangan guna perkataan bah, langsung. Jangan guna diperbuat daripada, mahu, reka bentuk, bersama, selepas, kepala-otak, atau zohor. Jangan cipta dakwaan seperti dirancang khas. Guna mau. Baris 4 sebut satu fakta helaian dalam ayat biasa. Saiz boleh dalam angka atau perkataan, seperti lima kaki atau dua puluh inci. Facebook, Instagram, dan TikTok mesti tiga ayat berbeza. Kekal 4 atau 5 baris, nama dalam title case, tanpa hashtag, tanpa nak, tanpa mesej kami bah. Letak satu baris kosong sebelum INSTAGRAM: dan sebelum TIKTOK:.`
       : '',

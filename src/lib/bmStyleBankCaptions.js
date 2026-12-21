@@ -9,6 +9,7 @@ import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption } from './bruttiFbCapt
 import { TOPIC_ONLY_GOALS, buildTopicCaptionOnce, hasSabahVoice, lineKey } from './bmPostTypeCaptions.js'
 import { buildHiringTemplate, parseHiringNotes } from './bmHiringTemplate.js'
 import { buildEventTemplate } from './bmEventTemplate.js'
+import { CATEGORY_BENEFIT_LINES, ISLAMIC_CALM_BENEFIT, bruttiCategoryOf, calmIslamicCaption } from './bruttiProductCaptionGuide.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
 // The template lines of the last few captions, so a new click does not reuse the same hook, middle or close.
@@ -662,7 +663,7 @@ export function weaveNoteSentence(note, { motif = '' } = {}) {
   return finish(text)
 }
 
-function buildOnce({ name, kind, goal, note, detailsText, motifHint = '', hookOffset = 0, rotation = 0 }, seed) {
+function buildOnce({ name, kind, goal, note, detailsText, motifHint = '', category = '', hookOffset = 0, rotation = 0 }, seed) {
   const rng = mulberry32(seed)
   const hookList = hooksFor(goal)
   const at = hookOffset + rotation
@@ -682,7 +683,13 @@ function buildOnce({ name, kind, goal, note, detailsText, motifHint = '', hookOf
   body.push(finish(hook))
   // 2. Clear explanation: introduce the piece and say what it is or does. With a motif, explain the motif.
   const explainPool = motif ? MOTIF_EXPLAIN[motif] : (EXPLAIN_LINES[kind] || EXPLAIN_LINES.general)
-  const benefitPool = motif ? MOTIF_BENEFIT[motif] : (BENEFIT_LINES[kind] || BENEFIT_LINES.general)
+  // Product guide (21 Dec 2026): Islamic motif keeps a calm tone; a "general" piece uses its category angle.
+  const guideCategory = motif ? '' : (kind === 'general' ? bruttiCategoryOf(category, name) : '')
+  const benefitPool = motif === 'islamic'
+    ? ISLAMIC_CALM_BENEFIT
+    : motif
+      ? MOTIF_BENEFIT[motif]
+      : (CATEGORY_BENEFIT_LINES[guideCategory] || BENEFIT_LINES[kind] || BENEFIT_LINES.general)
   const explain = pickLine(explainPool, at)(name)
   if (!add(explain)) {
     for (let step = 1; step < explainPool.length; step += 1) if (add(explainPool[(at + step) % explainPool.length](name))) break
@@ -709,14 +716,15 @@ function buildOnce({ name, kind, goal, note, detailsText, motifHint = '', hookOf
   }
   if (body.length > 4) body.length = 4
 
-  const facebook = joinLines(body)
+  const facebook = motif === 'islamic' ? calmIslamicCaption(joinLines(body)) : joinLines(body)
   const withDetails = detailsText ? `${facebook}\n\n${detailsText}` : facebook
 
   const tiktokHook = pick(rng, TIKTOK_HOOKS)
   const tiktokBody = (TIKTOK_LINES[kind] || TIKTOK_LINES.general)(name)
-  const tiktok = noteText && rng() > 0.5
+  let tiktok = noteText && rng() > 0.5
     ? joinLines([tiktokBody, noteText])
     : joinLines([tiktokHook, tiktokBody])
+  if (motif === 'islamic') tiktok = calmIslamicCaption(tiktok)
 
   const templateLines = [...body.filter((item) => item !== noteText), tiktokHook].map((item) => lineKey(item))
   return { facebook: withDetails, instagram: withDetails, tiktok, hook, kind, templateLines }
@@ -827,6 +835,7 @@ export function generateStyleBankCaptions({
       goal: selectedGoal,
       note: mergedNote,
       motifHint: [readField(record.category), readField(record.description), readField(record.material)].filter(Boolean).join(' '),
+      category: readField(record.category),
 
       detailsText: details.text,
       hookOffset: index + kindSalt,
