@@ -8,6 +8,7 @@ import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGen
 import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption } from './bruttiFbCaptionPlaybook.js'
 import { TOPIC_ONLY_GOALS, buildTopicCaptionOnce, hasSabahVoice, lineKey } from './bmPostTypeCaptions.js'
 import { buildHiringTemplate, parseHiringNotes } from './bmHiringTemplate.js'
+import { buildEventTemplate } from './bmEventTemplate.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
 // The template lines of the last few captions, so a new click does not reuse the same hook, middle or close.
@@ -763,6 +764,25 @@ export function generateStyleBankCaptions({
       playbookVersion: bruttiFbCaptionPlaybook.version,
       playbookReady: false,
       postType: 'hiring',
+      mode: 'topic',
+    }
+  }
+
+  // Event uses the fixed Brutti Open Day template (Michelle, 21 Dec 2026). Topic is line 1; labelled Key points
+  // (Tarikh / Masa / Tempat) fill the date block, and other Key points sit under the Topic.
+  if (selectedGoal === 'event' && name) {
+    const event = buildEventTemplate({ topic: name, note })
+    return {
+      facebook: sanitizePlaybookCaption(event.facebook),
+      instagram: sanitizePlaybookCaption(event.instagram),
+      tiktok: sanitizePlaybookCaption(event.tiktok),
+      variation: index,
+      structureId: 'event-template',
+      usedFacts: ['topic', ...Object.keys(event.fields)],
+      styleVersion: bruttiCaptionStyle.meta?.version,
+      playbookVersion: bruttiFbCaptionPlaybook.version,
+      playbookReady: false,
+      postType: 'event',
       mode: 'topic',
     }
   }
