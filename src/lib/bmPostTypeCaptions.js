@@ -7,6 +7,7 @@
 // Announcement posts (Event, Hiring) put the key info on line 1, as the Reach playbook says.
 
 import { captionDisplayName, isBlankField } from './bmCaptionGenerator.js'
+import { detectMotif, weaveNoteSentence } from './bmStyleBankCaptions.js'
 
 export const TOPIC_ONLY_GOALS = ['event', 'hiring', 'custom']
 export const TOPIC_GOALS = ['event', 'hiring', 'behind', 'tips', 'custom', 'customer']
@@ -378,7 +379,10 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
     }
     const explain = fresh(bank.mids, entries.map((e) => e.text))
     if (explain) add(explain, true)
-    mergeItems(facts, 1).forEach((item) => add(item, false))
+    if (facts.length) {
+      const woven = weaveNoteSentence(facts.join(', '))
+      if (woven) add(woven, false)
+    }
   } else if (type === 'hiring') {
     add(topicLine, true)
     mergeItems(facts, 2).forEach((item) => add(item, false))
@@ -386,7 +390,22 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
   } else {
     add(hook, true)
     add(topicLine, true)
-    if (facts.length) mergeItems(facts, 1).forEach((item) => add(item, false))
+    if (facts.length && type === 'tips') {
+      // Several typed tips stay one tip per line.
+      mergeItems(facts, 2).forEach((item) => add(item, false))
+    } else if (facts.length) {
+      // Michelle (21 Dec 2026): weave the Note into the caption instead of tacking it on raw.
+      const noteMotif = detectMotif(name, note)
+      const woven = weaveNoteSentence(facts.join(', '), { motif: noteMotif })
+      if (noteMotif) {
+        const motifLine = noteMotif === 'islamic'
+          ? 'Motif Islamik dia kemas dan tenang, bagi sentuhan eksklusif pada ruang.'
+          : 'Corak tradisional dia bawa identiti Sabah, dengan detail kerja tangan yang kemas.'
+        add(motifLine, true)
+      }
+      if (woven) add(woven, false)
+      else if (!noteMotif) mergeItems(facts, 1).forEach((item) => add(item, false))
+    }
     else {
       const practical = fresh(bank.mids, entries.map((e) => e.text))
       if (practical) add(practical, true)

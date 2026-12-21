@@ -250,3 +250,27 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
     }
   }
 }
+
+// Michelle (21 Dec 2026): motif must be explained, and a Note must be woven into the caption, not tacked on raw.
+{
+  const bodyOf = (text) => { const cut = String(text).indexOf('\n\nProduct Details:'); return (cut === -1 ? String(text) : String(text).slice(0, cut)).split('\n').map((l) => l.trim()).filter(Boolean) }
+  const ethnic = /kadazan|dusun|bajau|murut|rungus|iranun|lotud|suluk|tausug|bisaya|lundayeh/i
+  for (let run = 0; run < 6; run += 1) {
+    const islamic = bodyOf(generateBmCaptions({ product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'highlight', note: 'islamic motif', store: memoryStore() }).facebook)
+    assert(islamic.length >= 3 && islamic.length <= 4, `Islamic motif caption must be 3 or 4 lines:\n${islamic.join('\n')}`)
+    assert(/motif islamik/i.test(islamic.join('\n')) && /(tenang|kemas|eksklusif)/i.test(islamic.join('\n')), `Islamic motif must be explained:\n${islamic.join('\n')}`)
+    assert(!islamic.some((line) => /^islamic motif\.?$/i.test(line)), `Raw motif note must not be a line:\n${islamic.join('\n')}`)
+    assert(!/warna/i.test(islamic.join('\n')), 'Colour must stay out of the body.')
+
+    const trad = bodyOf(generateBmCaptions({ product: { name: 'Kaanangan', category: 'Wardrobe' }, goal: 'highlight', note: 'traditional motif', store: memoryStore() }).facebook)
+    assert(trad.length >= 3 && trad.length <= 4, `Traditional motif caption must be 3 or 4 lines:\n${trad.join('\n')}`)
+    assert(/(corak|motif) tradisional|warisan tempatan|identiti sabah/i.test(trad.join('\n')), `Traditional motif must be explained:\n${trad.join('\n')}`)
+    assert(!ethnic.test(trad.join('\n')), `Traditional motif must not name an ethnic group:\n${trad.join('\n')}`)
+    assert(!trad.some((line) => /^(yang bestnya, )?traditional motif\.?$/i.test(line)), `Raw motif note must not be a line:\n${trad.join('\n')}`)
+
+    const custom = bodyOf(generateBmCaptions({ product: { name: 'Kaanangan', category: 'Wardrobe' }, goal: 'highlight', note: 'sesuai untuk ruang tamu kecil, ada laci tersembunyi', store: memoryStore() }).facebook)
+    assert(custom.length >= 3 && custom.length <= 4, `Custom note caption must be 3 or 4 lines:\n${custom.join('\n')}`)
+    const noteLine = custom.find((line) => /laci tersembunyi/i.test(line))
+    assert(noteLine && /ruang tamu kecil/i.test(noteLine) && !/^sesuai untuk/i.test(noteLine), `Note must be woven into a sentence:\n${custom.join('\n')}`)
+  }
+}

@@ -574,19 +574,100 @@ function pickFreshLine(list, at, used) {
   return ''
 }
 
-function noteSentence(note) {
-  const text = stripPriceAndLabels(note)
-  if (!text) return ''
-  const short = text.length > 110 ? `${text.slice(0, 107).trim()}…` : text
-  return finish(short)
+// Michelle (21 Dec 2026): motif (Islamic / traditional) must be explained properly, and a Note must be
+// woven into the caption instead of being tacked on as a raw new line. A motif is only used when the
+// product data or the Note actually mentions one.
+const ISLAMIC_MOTIF = /\b(?:islamic|islamik|islam|arabesque|geometri islam)\b/i
+const TRAD_MOTIF = /\b(?:traditional|tradisional|motif|motifs|ukiran|ukir|corak|carve[d]?|carving|ethnic|etnik|batik)\b/i
+const MOTIF_WORD = /\b(?:motifs?|ukiran|ukir|corak|carvings?|traditional|tradisional)\b/i
+const ETHNIC_NAMES = /\b(?:kadazan(?:dusun)?|dusun|bajau|murut|rungus|iranun|lotud|suluk|tausug|bisaya|lundayeh|orang sungai|kimaragang|tatana)\b/gi
+const COLOUR_WORDS = /\b(?:warna|colour|color)\b[^,.;]*/gi
+
+export function detectMotif(...texts) {
+  const blob = texts.filter(Boolean).join(' ')
+  if (!MOTIF_WORD.test(blob) && !ISLAMIC_MOTIF.test(blob)) return ''
+  if (ISLAMIC_MOTIF.test(blob)) return 'islamic'
+  if (TRAD_MOTIF.test(blob)) return 'traditional'
+  return ''
 }
 
-function buildOnce({ name, kind, goal, note, detailsText, hookOffset = 0, rotation = 0 }, seed) {
+const MOTIF_EXPLAIN = {
+  islamic: [
+    (n) => `Kenalkan ${n}, dengan motif Islamik yang kemas dan tenang. Detail dia bagi sentuhan eksklusif pada ruang.`,
+    (n) => `${n} ni ada motif Islamik yang halus dan kemas, bagi rasa tenang dan eksklusif pada ruang.`,
+  ],
+  traditional: [
+    (n) => `Kenalkan ${n}, dengan corak tradisional yang bawa identiti Sabah. Setiap ukiran bagi detail kerja tangan pada piece ni.`,
+    (n) => `${n} ni ada motif tradisional yang kasi karakter warisan tempatan, dengan detail kerja tangan yang kemas.`,
+  ],
+}
+const MOTIF_BENEFIT = {
+  islamic: [
+    'Corak geometri dia tersusun kemas, jadi ruang nampak lebih tenang dan kemas.',
+    'Motif dia simple tapi ada karakter, ngam untuk ruang yang mau nampak kemas dan tenang.',
+  ],
+  traditional: [
+    'Detail corak dia nampak jelas dari dekat, dan bagi karakter tempatan pada ruang.',
+    'Setiap detail corak dia dibuat dengan teliti, jadi piece ni ada cerita dia sendiri.',
+  ],
+}
+
+// Note fragments that only name the motif (e.g. "islamic motif") are explained, not repeated.
+function isMotifOnly(part) {
+  const rest = part
+    .replace(new RegExp(ISLAMIC_MOTIF.source, 'gi'), ' ')
+    .replace(new RegExp(TRAD_MOTIF.source, 'gi'), ' ')
+    .replace(/\b(?:ada|dengan|dan|with|and|design|reka bentuk|style|gaya|the|sabah)\b/gi, ' ')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .trim()
+  return rest.length === 0
+}
+
+function noteParts(note) {
+  const text = stripPriceAndLabels(note).replace(COLOUR_WORDS, ' ').replace(ETHNIC_NAMES, ' ')
+  return text
+    .split(/\n+|\s*[;.]\s+|,\s*/)
+    .map((part) => part.replace(/\s+/g, ' ').replace(/[.,;:!?…]+$/, '').trim())
+    .filter((part) => part && !/^(?:dan|and)$/i.test(part))
+}
+
+function lowerJoin(a, b) {
+  const second = /^[A-Z][a-z]/.test(b) && !/^[A-Z]{2,}/.test(b) ? b[0].toLowerCase() + b.slice(1) : b
+  return `${a}, ${second}`
+}
+
+// Turn the user's Note into one natural sentence. The Note wording is kept (a design note must still appear).
+export function weaveNoteSentence(note, { motif = '' } = {}) {
+  let parts = noteParts(note)
+  if (motif) parts = parts.filter((part) => !isMotifOnly(part))
+  if (!parts.length) return ''
+  let text = parts[0]
+  for (const part of parts.slice(1)) {
+    text = /^(?:ada|sesuai|boleh|ngam|dan|dengan|untuk|ready|custom)\b/i.test(part) && !/,/.test(text.slice(-3))
+      ? `${text}, ${/^[A-Z][a-z]/.test(part) ? part[0].toLowerCase() + part.slice(1) : part}`
+      : lowerJoin(text, part)
+  }
+  if (text.length > 110) text = `${text.slice(0, 107).trim()}…`
+  if (/^(?:ada|sesuai|boleh|ngam|siap|ready stock|ready|custom|untuk|dibuat|guna|pakai|material|kayu|besi|kaki|top|design|reka|dilengkapi|tersedia|kita|kami|ini|ni)\b/i.test(text)) {
+    if (/^ada\b/i.test(text)) return finish(`Yang bestnya, ${text[0].toLowerCase()}${text.slice(1)}`)
+    if (/^(?:sesuai|ngam)\b/i.test(text)) return finish(`Piece ni ${text[0].toLowerCase()}${text.slice(1)}`)
+    if (/^boleh\b/i.test(text)) return finish(`Piece ni pun ${text[0].toLowerCase()}${text.slice(1)}`)
+    if (/^(?:ready stock|ready|siap)\b/i.test(text)) return finish(`Good news, ${text[0].toLowerCase()}${text.slice(1)}`)
+    if (/^untuk\b/i.test(text)) return finish(`Ngam ${text[0].toLowerCase()}${text.slice(1)}`)
+    if (/^[a-zà-ÿ]/.test(text) && !/^(?:ada|sesuai|boleh|untuk|ready|siap)\b/i.test(text)) return finish(`Yang bestnya, ${text}`)
+    return finish(text)
+  }
+  if (/^[a-zà-ÿ]/.test(text)) return finish(`Yang bestnya, ${text}`)
+  return finish(text)
+}
+
+function buildOnce({ name, kind, goal, note, detailsText, motifHint = '', hookOffset = 0, rotation = 0 }, seed) {
   const rng = mulberry32(seed)
   const hookList = hooksFor(goal)
   const at = hookOffset + rotation
   const hook = hookList.length ? hookList[((at % hookList.length) + hookList.length) % hookList.length] : pick(rng, EXTRA_HOOKS.highlight)
-  const noteText = noteSentence(note)
+  const motif = detectMotif(name, motifHint, note)
+  const noteText = note ? weaveNoteSentence(note, { motif }) : ''
 
   const body = []
   const add = (candidate) => {
@@ -598,17 +679,18 @@ function buildOnce({ name, kind, goal, note, detailsText, hookOffset = 0, rotati
 
   // 1. Hook (kept as it is).
   body.push(finish(hook))
-  // 2. Clear explanation: introduce the piece and say what it is or does.
-  const explain = pickLine(EXPLAIN_LINES[kind] || EXPLAIN_LINES.general, at)(name)
+  // 2. Clear explanation: introduce the piece and say what it is or does. With a motif, explain the motif.
+  const explainPool = motif ? MOTIF_EXPLAIN[motif] : (EXPLAIN_LINES[kind] || EXPLAIN_LINES.general)
+  const benefitPool = motif ? MOTIF_BENEFIT[motif] : (BENEFIT_LINES[kind] || BENEFIT_LINES.general)
+  const explain = pickLine(explainPool, at)(name)
   if (!add(explain)) {
-    const pool = EXPLAIN_LINES[kind] || EXPLAIN_LINES.general
-    for (let step = 1; step < pool.length; step += 1) if (add(pool[(at + step) % pool.length](name))) break
+    for (let step = 1; step < explainPool.length; step += 1) if (add(explainPool[(at + step) % explainPool.length](name))) break
   }
-  // 3. Practical line: the user's note when there is one, otherwise how the piece is used.
+  // 3. Practical line: the user's Note, woven into a sentence, replaces the generic benefit line.
   if (noteText) {
-    if (!add(noteText)) body.push(finish(noteText))
+    body.push(finish(noteText))
   } else {
-    const benefit = pickFreshLine(BENEFIT_LINES[kind] || BENEFIT_LINES.general, at, body)
+    const benefit = pickFreshLine(benefitPool, at, body)
     if (benefit) add(benefit)
   }
 
@@ -621,8 +703,8 @@ function buildOnce({ name, kind, goal, note, detailsText, hookOffset = 0, rotati
   }
   // Never fewer than 3 lines: add a benefit line that says something new.
   if (body.length < 3) {
-    const extra = pickFreshLine(BENEFIT_LINES[kind] || BENEFIT_LINES.general, at + 1, body)
-    if (extra) body.splice(body.length, 0, finish(extra))
+    const extra = pickFreshLine(benefitPool, at + 1, body) || pickFreshLine(BENEFIT_LINES[kind] || BENEFIT_LINES.general, at + 1, body)
+    if (extra && !body.includes(finish(extra))) body.splice(body.length, 0, finish(extra))
   }
   if (body.length > 4) body.length = 4
 
@@ -724,6 +806,7 @@ export function generateStyleBankCaptions({
       kind,
       goal: selectedGoal,
       note: mergedNote,
+      motifHint: [readField(record.category), readField(record.description), readField(record.material)].filter(Boolean).join(' '),
 
       detailsText: details.text,
       hookOffset: index + kindSalt,
