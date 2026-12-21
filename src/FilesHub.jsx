@@ -197,7 +197,7 @@ export default function FilesHub({ toast }) {
       }
       await markShared()
       await refresh()
-      toast?.(saved === 1 ? 'Image saved as WebP.' : `${saved} images saved as WebP.`)
+      toast?.(saved === 1 ? 'Image saved.' : `${saved} images saved.`)
     } catch (err) {
       setError(err.message || 'Could not save image.')
     } finally {
