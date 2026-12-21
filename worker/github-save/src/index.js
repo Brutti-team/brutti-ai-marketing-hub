@@ -286,17 +286,25 @@ async function writeImage(env, path, bytes, message) {
 }
 
 async function savePhotos(env, kind, id, photos = [], versioned = false) {
-  const urls = []
-  for (const photo of photos) {
-    const slot = Number(photo.slot) || (urls.length + 1)
-    const { mime, bytes } = decodeDataUrl(photo.dataUrl || photo.dataURL || '')
-    const ext = extensionFor(mime)
-    const digest = versioned ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('').slice(0, 20) : ''
-    const path = versioned ? imagePath(kind, id, slot, ext).replace(/\.[^.]+$/, `-${digest}.${ext}`) : (photo.path || imagePath(kind, id, slot, ext))
-    await writeImage(env, path, bytes, `hub: photo ${path}`)
-    urls.push({ slot, path })
+  // Upload a small batch concurrently: every photo has its own repository path,
+  // and writeImage retries branch-SHA conflicts. Keep batches bounded so mobile
+  // uploads do not overwhelm the Worker or GitHub API.
+  const results = []
+  const batchSize = 3
+  for (let start = 0; start < photos.length; start += batchSize) {
+    const batch = photos.slice(start, start + batchSize)
+    const uploaded = await Promise.all(batch.map(async (photo, index) => {
+      const slot = Number(photo.slot) || (start + index + 1)
+      const { mime, bytes } = decodeDataUrl(photo.dataUrl || photo.dataURL || '')
+      const ext = extensionFor(mime)
+      const digest = versioned ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('').slice(0, 20) : ''
+      const path = versioned ? imagePath(kind, id, slot, ext).replace(/\.[^.]+$/, `-${digest}.${ext}`) : (photo.path || imagePath(kind, id, slot, ext))
+      await writeImage(env, path, bytes, `hub: photo ${path}`)
+      return { slot, path }
+    }))
+    results.push(...uploaded)
   }
-  return urls
+  return results.sort((a, b) => a.slot - b.slot)
 }
 
 const UNSAFE_GALLERY_URL = /^(data:|blob:|javascript:)/i
