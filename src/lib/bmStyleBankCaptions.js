@@ -472,17 +472,45 @@ function buildOnce({ name, kind, goal, note, colour, detailsText, hookOffset = 0
     midFinal = midPool[(step + 1) % midPool.length]
   }
 
-  const body = [hook, nameFinal]
-  if (noteText) body.push(noteText)
-  else body.push(categoryFinal)
-  if (colourText) body.push(colourText)
-  else if (!noteText) body.push(midFinal)
-  else if (rng() > 0.4) body.push(categoryFinal)
-  body.push(close)
+  // Compose from meaningfully different jobs: hook, product identity, one supplied fact,
+  // one useful benefit/detail, and a soft close. Never pad the caption with repeated filler.
+  const body = []
+  const addDistinct = (candidate) => {
+    const line = finish(candidate)
+    if (!line || body.some((existing) => sameIdea(existing, line))) return false
+    body.push(line)
+    return true
+  }
 
-  // Keep 4 or 5 short body lines, drop extras from the middle if needed.
-  while (body.length > 5) body.splice(3, 1)
-  while (body.length < 4) body.splice(body.length - 1, 0, categoryFinal || midFinal)
+  addDistinct(hook)
+  addDistinct(nameFinal)
+  if (noteText) addDistinct(noteText)
+  else addDistinct(categoryFinal)
+  if (colourText) addDistinct(colourText)
+  else addDistinct(midFinal)
+
+  // If two lines overlap in meaning, use another line from the same relevant bank.
+  // This keeps the 4-line studio shape without repeating the same benefit in new words.
+  const alternatives = [
+    ...(CATEGORY_LINES[kind] || CATEGORY_LINES.general),
+    ...(GOAL_MID[goal] || GOAL_MID.highlight),
+    ...CLOSES,
+  ]
+  for (let step = 0; body.length < 4 && step < alternatives.length; step += 1) {
+    addDistinct(alternatives[(at + step) % alternatives.length])
+  }
+
+  // A close is optional if every available phrase would repeat an earlier point.
+  // When possible, keep it as the final line and cap the body at five lines.
+  if (body.length < 5) {
+    const closeAdded = addDistinct(close)
+    if (!closeAdded) {
+      for (let step = 1; step < closeList.length; step += 1) {
+        if (addDistinct(closeList[(closeAt + step) % closeList.length])) break
+      }
+    }
+  }
+  if (body.length > 5) body.length = 5
 
   const facebook = joinLines(body)
   const withDetails = detailsText ? `${facebook}\n\n${detailsText}` : facebook
