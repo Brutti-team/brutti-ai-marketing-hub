@@ -2262,7 +2262,11 @@ function App() {
     const sync = () => { metadata(); pull() }
     const visibility = () => { if (document.visibilityState === 'visible') sync() }
     sync()
-    const timer = window.setInterval(sync, 20000)
+    // Poll more frequently while visible so a second device sees newly saved
+    // product photos sooner. Hidden tabs rely on the immediate visibility/focus pull.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') sync()
+    }, 8000)
     window.addEventListener('focus', sync)
     window.addEventListener('online', sync)
     window.addEventListener(PRODUCT_SYNC_EVENT, sync)
