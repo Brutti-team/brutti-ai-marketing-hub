@@ -38,6 +38,8 @@ function FolderMark() {
 }
 
 const SLIDE_MS = 3200
+const ROOT_UPLOAD_NOTICE = 'Open a folder or create a new folder before uploading images.'
+const ROOT_DROP_NOTICE = 'Open a folder or drop images onto a folder first.'
 
 function FolderCoverSlideshow({ urls }) {
   const [index, setIndex] = useState(0)
@@ -198,6 +200,11 @@ export default function FilesHub({ toast }) {
     const targetFolderId = explicitFolderId === undefined || explicitFolderId === null
       ? folderIdRef.current
       : String(explicitFolderId)
+    // Photos must always live inside a folder: never save a loose photo at the Files root.
+    if (!targetFolderId) {
+      setError(ROOT_UPLOAD_NOTICE)
+      return
+    }
     setBusy(true)
     setError('')
     let saved = 0
@@ -228,6 +235,10 @@ export default function FilesHub({ toast }) {
     event.preventDefault()
     setDragging(false)
     setDropFolderId('')
+    if (!folderIdRef.current) {
+      setError(ROOT_DROP_NOTICE)
+      return
+    }
     const files = filesFromDataTransfer(event.dataTransfer, 'image/*')
     if (files.length) addFiles(files, folderIdRef.current)
   }
@@ -424,17 +435,23 @@ export default function FilesHub({ toast }) {
           </nav>
           <p className="files-hub-target-hint">Uploads here go into “{path[path.length - 1].name}”.</p>
         </>
-      ) : null}
+      ) : (
+        <p className="files-hub-target-hint">Photos must be saved inside a folder. Open a folder, or drop images onto a folder.</p>
+      )}
 
       <section
-        className={`files-hub-drop${dragging ? ' is-dragging' : ''}`}
+        className={`files-hub-drop${folderId ? ' is-inside-folder' : ' is-root'}${dragging ? ' is-dragging' : ''}`}
         onClick={(event) => {
           if (busy) return
           if (event.target.closest('.files-hub-card, .files-hub-new-folder, button, input, a, label')) return
+          if (!folderIdRef.current) {
+            setError(ROOT_UPLOAD_NOTICE)
+            return
+          }
           inputRef.current?.click()
         }}
-        onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
-        onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }}
+        onDragEnter={(event) => { event.preventDefault(); if (folderIdRef.current) setDragging(true) }}
+        onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = folderIdRef.current ? 'copy' : 'none' }}
         onDragLeave={(event) => { if (isLeavingDropTarget(event)) setDragging(false) }}
         onDrop={onDrop}
       >
@@ -461,7 +478,7 @@ export default function FilesHub({ toast }) {
         {empty ? (
           <div className="files-hub-empty">
             <strong>{folderId ? 'This folder is empty.' : 'No files yet.'}</strong>
-            <p>{folderId ? `Drop images here, or tap this box, to save them in “${path[path.length - 1]?.name || 'this folder'}”.` : 'Open Files on the laptop first. Folders from there appear here after they sync.'}</p>
+            <p>{folderId ? `Drop images here, or tap this box, to save them in “${path[path.length - 1]?.name || 'this folder'}”.` : 'Create a folder with “New folder”, then upload images inside it.'}</p>
           </div>
         ) : (
           <div className="files-hub-grid">
@@ -528,9 +545,6 @@ export default function FilesHub({ toast }) {
                     {moveDestinations().map((folder) => (
                       <button key={folder.id} type="button" className="button secondary small" disabled={busy} onClick={() => moveFile(item, folder)}>{folder.name}</button>
                     ))}
-                    {folderId ? (
-                      <button type="button" className="button secondary small" disabled={busy} onClick={() => moveFile(item, { id: ROOT_FOLDER_ID, name: 'Files' })}>Files (outside folders)</button>
-                    ) : null}
                     <button type="button" className="files-hub-move-cancel" onClick={() => setMovingId('')}>Cancel</button>
                   </div>
                 ) : null}

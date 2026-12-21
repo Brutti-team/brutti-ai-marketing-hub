@@ -86,6 +86,9 @@
   border: 1px dashed var(--line);
   border-radius: 18px;
   background: var(--paper, #fffefa);
+  cursor: default;
+}
+.files-hub-drop.is-inside-folder {
   cursor: pointer;
 }
 .files-hub-drop.is-dragging {
