@@ -118,6 +118,6 @@ export function buildHiringTemplate({ topic = '', note = '' }) {
   const extra = extraHiringKeyPoints(note)
   // Extra key points sit in the body, before the resume and share closing lines.
   const facebook = [...variable, HIRING_FIXED_LINES[0], ...(extra ? [extra] : []), ...HIRING_FIXED_LINES.slice(1)].join('\n\n')
-  const tiktok = variable[0] || HIRING_FIXED_LINES[0]
+  const tiktok = 'Brutti is open vacancy now!'
   return { facebook, instagram: facebook, tiktok, fields }
 }
