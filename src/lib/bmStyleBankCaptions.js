@@ -743,7 +743,7 @@ export function generateStyleBankCaptions({
   const productName = readField(record.name || record.productName)
   const topicText = readField(topic)
   // Event, Hiring and Custom are always about the topic. Other types use the product when there is one.
-  const topicOnly = TOPIC_ONLY_GOALS.includes(selectedGoal)
+  const topicOnly = TOPIC_ONLY_GOALS.includes(selectedGoal) || selectedGoal === 'customer'
   const topicMode = topicOnly ? Boolean(topicText || productName) : (!productName && Boolean(topicText))
   const name = captionDisplayName(topicMode ? (topicText || productName) : (productName || topicText))
   const index = ((Number(variation) || 0) % 24 + 24) % 24
