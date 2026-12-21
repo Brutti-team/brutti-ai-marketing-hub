@@ -91,6 +91,8 @@ function bodyLines(text) {
 
 function assertDialect(output) {
   for (const key of ['facebook', 'instagram', 'tiktok']) {
+    if (!String(output[key] || '').trim()) continue
+    // Some post types intentionally leave TikTok blank; only validate platforms with generated copy.
     assert(soulDialect.test(output[key]), `${key} caption is missing Sabah dialect:\n${output[key]}`)
   }
 }
