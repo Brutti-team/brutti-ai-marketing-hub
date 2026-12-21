@@ -3,7 +3,7 @@ import { HIRING_NOTES_PLACEHOLDER, parseHiringNotes } from './bmHiringTemplate.j
 const hasHiringRole = (note) => Boolean(parseHiringNotes(note).role)
 
 // Post types for the Content Studio caption generator (Michelle, 7 Dec 2026).
-// product: 'required' = a product must be chosen (Product highlight, Promotion),
+// product: 'required' = a product must be chosen (Product highlight),
 //          'optional' = a product may be chosen, otherwise write a topic,
 //          'hidden'   = the post is not about a product, so only Topic and Key points show.
 // The ids are the generator goals in bmCaptionGenerator.js / bmStyleBankCaptions.js.
@@ -16,7 +16,6 @@ const REMOVED_POST_TYPES = [
 
 export const POST_TYPES = [
   { id: 'highlight', label: 'Product highlight', product: 'required' },
-  { id: 'promo', label: 'Promotion', product: 'required' },
   {
     id: 'customer',
     label: 'Customer feedback',
@@ -30,13 +29,6 @@ export const POST_TYPES = [
     product: 'hidden',
     topicPlaceholder: 'Example: Open Day at the workshop',
     pointsPlaceholder: 'Date, time, place, what people can expect',
-  },
-  {
-    id: 'behind',
-    label: 'Behind the scenes',
-    product: 'optional',
-    topicPlaceholder: 'Example: Finishing process',
-    pointsPlaceholder: 'What is happening in the photo or video',
   },
   {
     id: 'hiring',
