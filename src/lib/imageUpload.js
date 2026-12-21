@@ -106,7 +106,20 @@ export async function shrinkImageToWebp(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) 
     }
   }
   if (lastBlob?.type === 'image/webp') return { blob: lastBlob, name: webpFileName(file.name), mimeType: 'image/webp' }
-  throw new Error('This browser cannot save WebP. Try Chrome or Safari.')
+
+  // Some installed PWAs run in browser engines that can display WebP but
+  // cannot encode it from canvas. Fall back to JPEG so Files uploads still
+  // work from the home-screen app; the source image remains unchanged in shape.
+  const jpegDataUrl = await shrinkImageToJpeg(file, maxSide)
+  const jpegBlob = dataUrlToBlob(jpegDataUrl)
+  if (!jpegBlob || jpegBlob.type !== 'image/jpeg') {
+    throw new Error('This browser could not prepare the image. Try choosing a JPG or PNG photo.')
+  }
+  return {
+    blob: jpegBlob,
+    name: `${String(file.name || 'image').replace(/\\.[^.]+$/i, '') || 'image'}.jpg`,
+    mimeType: 'image/jpeg',
+  }
 }
 
 export async function prepareExtraImage(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
