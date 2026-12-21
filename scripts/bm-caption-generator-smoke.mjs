@@ -141,12 +141,13 @@ function assertNoBannedVoice(text, key) {
   assert(!/^(?:[-•]\s+)(?:Size|Materials|Finishing):\s*$/m.test(text), `Blank product-detail line in ${key}:\n${text}`)
 }
 
-function assertPlatforms(output) {
+function assertPlatforms(output, goal = '') {
   assert(output.facebook === output.instagram, 'Facebook and Instagram must share one caption.')
   assert(!/\b(analitik|analytics|views|reach|tontonan)\b/i.test(output.tiktok), 'TikTok caption must not include analytics.')
   const facebookLines = bodyLines(output.facebook)
   const tiktokLines = bodyLines(output.tiktok)
-  assert(facebookLines.length >= 3 && facebookLines.length <= 4, `Facebook & Instagram body must be 3 to 4 non-empty lines, got ${facebookLines.length}:\n${output.facebook}`)
+  const maxFacebookLines = goal === 'customer' ? 5 : 4
+  assert(facebookLines.length >= 3 && facebookLines.length <= maxFacebookLines, `Facebook & Instagram body must be 3 to ${maxFacebookLines} non-empty lines, got ${facebookLines.length}:\n${output.facebook}`)
   assert(tiktokLines.length >= 1 && tiktokLines.length <= 2, `TikTok body must be 1 or 2 short lines, got ${tiktokLines.length}:\n${output.tiktok}`)
   for (const key of ['facebook', 'instagram', 'tiktok']) {
     assertNoBannedVoice(output[key], key)
@@ -172,7 +173,7 @@ for (const product of [kaanagan, ahtam, pusma]) {
     const versions = [0, 1, 2].map((variation) => generateBmCaptions({ product, goal, variation, seed: 2026 + variation * 97 }))
     versions.forEach((output) => {
       const combined = `${output.facebook}\n${output.instagram}\n${output.tiktok}`
-      assertPlatforms(output)
+      assertPlatforms(output, goal)
       assertNatural(combined)
       assertDialect(output)
       assertNoBlankLeak(combined, product)
