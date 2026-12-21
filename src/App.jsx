@@ -56,7 +56,7 @@ import { useGalleryUrls } from './lib/productGallery'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
 import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
 import { moveItem, planGalleryReorder } from './lib/photoStripOrder.js'
-import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareBruttiProductImage, prepareExtraImage, resolvePlannedReorder, shrinkKolImage } from './lib/imageUpload.js'
+import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareProductImage, prepareExtraImage, resolvePlannedReorder, shrinkKolImage } from './lib/imageUpload.js'
 import { MAX_GALLERY_IMAGES, blobToDataUrl, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
@@ -1630,7 +1630,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
         const key = looseFileSignature(file)
         if (key && seenPhotoKeys.current.has(key)) { skipped += 1; continue }
         if (!imageDataUrl && !existingImageUrl) {
-          const prepared = await prepareBruttiProductImage(file)
+          const prepared = await prepareProductImage(file)
           if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           imageDataUrl = prepared.dataUrl
           imageName = prepared.name
@@ -1638,7 +1638,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
           seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
           if (key) seenPhotoKeys.current.add(key)
         } else {
-          const prepared = await prepareBruttiProductImage(file)
+          const prepared = await prepareProductImage(file)
           if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
           seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
