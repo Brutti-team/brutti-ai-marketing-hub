@@ -149,9 +149,12 @@ export function productGuidePromptBlock({ category = '', name = '', size = '', m
   const lines = ['Panduan caption produk Brutti (ikut panduan ini, tanpa langgar peraturan di atas):']
   lines.push('- Mula dari fungsi dan ruang sebenar yang diselesaikan oleh perabot, bukan ayat katalog atau hard selling. Suara BM santai + English ringkas dengan sentuhan Sabah ringan, mesra dan jujur.')
   lines.push('- Fikir dahulu sebelum menulis: kenal pasti jenis produk, kegunaan utama, ruang/situasi yang relevan, dan fakta yang benar-benar tersedia. Jangan terus pilih hook generik.')
-  lines.push('- Struktur 3 baris: (1) hook yang berkait dengan situasi sebenar kategori produk, tanpa menganggap masalah yang belum disahkan; (2) nama produk + penerangan jelas tentang apa produk itu atau bagaimana ia membantu; (3) penutup lembut yang menambah sesuatu, bukan mengulang hook atau manfaat.')
+  lines.push('- Output Product Highlight Facebook/Instagram: tepat 3 ayat pendek, setiap ayat satu baris dan dipisahkan satu baris kosong. Ayat 1: nama produk + satu ciri utama atau kegunaan/ruang + 1 emoji. Ayat 2: fungsi praktikal atau ciri yang benar-benar diberi, gunakan & jika sesuai. Ayat 3: vibe/manfaat/ruang yang sesuai + 1 emoji.')
   lines.push('- Utamakan Note/Key Points yang Michelle beri. Susun semula supaya natural tanpa mengubah maksud. Pilih satu manfaat paling kuat; jangan himpunkan manfaat umum.')
   lines.push('- Jangan paksa ayat untuk cukupkan 3 baris. Jika maklumat terlalu sedikit untuk caption yang tepat, minta Michelle tambah konteks daripada mereka fungsi, ciri atau cerita.')
+  lines.push('- Jumlah body 20–40 perkataan, maksimum 2 emoji, tiada hashtag, tiada harga kecuali diminta khusus untuk post itu. Jangan guna CTA hard-sell, nama client/staf/artisan atau frasa Designed & crafted by Brutti.')
+  lines.push('- Product Details hanya muncul jika Size, Materials dan Finishing ketiga-tiganya lengkap. Format tepat: Product Details: kemudian Size, Materials, Finishing; semua nilai 100% English. Jangan masukkan kod warna, N/A, TBC atau tekaan. Auto-split gabungan Materials & Finishing.')
+  lines.push('- Jika Caption Language ialah Simple English, tulis body dalam simple English. Product Details sentiasa English. Festive/greeting bukan caption produk: 3–4 ayat pendek, 1–2 emoji, tanpa Product Details.')
   lines.push('- Semak setiap ayat: bunyi natural bila dibaca kuat-kuat, jelas, tidak berulang, tidak hard sell, dan setiap dakwaan disokong oleh maklumat produk atau gambar.')
   const angle = categoryAngle(category, name)
   if (angle) lines.push(`- Angle kategori ${angle.category}: ${angle.angle}`)
