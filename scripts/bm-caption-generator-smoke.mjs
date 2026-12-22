@@ -219,7 +219,11 @@ const filledBody = captionBody(filled.facebook)
 assert(!filledBody.includes('RM890') && !filledBody.includes('Plywood') && !filledBody.includes('180 x 40 x 90 cm'), 'Price, size and material must stay out of the caption body.')
 assert(!/Natural/i.test(captionBody(filled.facebook)) && !/\bwarna\b/i.test(captionBody(filled.facebook)), 'Colour must never appear in the main caption body (Michelle, 21 Dec 2026).')
 // Product Highlight: Product Details only when Size, Materials and Finishing are all filled (Michelle, 21 Dec 2026).
-assert(!filled.facebook.includes('Product Details:'), 'Size and material without finishing must not add a partial Product Details block.')
+// Master instruction (Michelle, 22 Dec 2026): Finishing may be a short finish or colour name, so the stored colour
+// fills Finishing when no finishing is given. This replaces the 21 Dec "colour alone is not finishing" rule.
+assert(filled.facebook.includes('Product Details:\nSize: 180 x 40 x 90 cm\nMaterials: Plywood\nFinishing: Natural'), `Size, material and a stored colour fill Product Details (22 Dec master instruction):
+${filled.facebook}`)
+assert(!/Natural/i.test(filledBody), 'Colour used as Finishing still stays out of the caption body.')
 assert(!filled.facebook.includes('Price starts from') && !filled.facebook.includes('RM890'), 'Price must never appear in the generated caption.')
 assert(!filled.facebook.includes('• Finishing:'), 'A material with no finishing part must omit Finishing.')
 assert(filled.instagram === filled.facebook, 'The Instagram field stays in sync with the combined caption.')
@@ -364,7 +368,8 @@ for (const product of [pusma, { name: 'Bespoke Piece', category: 'Bespoke' }, { 
   }
 }
 const colourOnly = generateBmCaptions({ product: { ...pusma, dimensions: '4 ft W', material: 'Plywood', colour: 'White' }, goal: 'highlight' })
-assert(!colourOnly.facebook.includes('Product Details:'), 'Colour alone must not substitute for explicit finishing.')
+assert(colourOnly.facebook.includes('Finishing: White'), `A stored colour fills Finishing (22 Dec master instruction):
+${colourOnly.facebook}`)
 
 assert(!/\b(fetch|openai|supabase|generativelanguage|api\.openai)\b/i.test(engine), 'The caption generator must stay local.')
 assert(engine.includes('HUMOUR') && engine.includes('Product Details:'), 'Phrase banks and the product details block should live in the generator.')

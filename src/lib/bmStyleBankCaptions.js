@@ -3,6 +3,7 @@
 // and never dah / nak / tak / mahu. The word mija is kept as a Brutti term.
 
 import { notesToPlainText } from './notesChecklist.js'
+import { buildMasterProductCaption as masterProductCaption } from './bmMasterProductCaption.js'
 import { bruttiCaptionStyle } from './bruttiCaptionStyle.js'
 import { captionDisplayName, isBlankField, productDetails } from './bmCaptionGenerator.js'
 import { bruttiFbCaptionPlaybook, sanitizePlaybookCaption } from './bruttiFbCaptionPlaybook.js'
@@ -840,7 +841,7 @@ function repeatScore(built, recentLines) {
   return (built.templateLines || []).reduce((sum, key) => sum + (recentLines.has(key) ? 1 : 0), 0)
 }
 
-function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
+function StrictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const details = productDetails(record, { includePrice: false })
   const index = ((Number(variation) || 0) % 6 + 6) % 6
   const sourceText = [readField(record.category), readField(record.description), readField(note), readField(record.notes), readField(record.specialMotif)].join(' ')
@@ -969,7 +970,8 @@ export function generateStyleBankCaptions({
     // The strict three-line path must use recent history too. The old early return
     // skipped the normal variation selector, so repeated Generate clicks were identical.
     const history = (recent || readRecentCaptions(store)).map(fingerprint)
-    const variants = Array.from({ length: 6 }, (_, offset) => strictBruttiProductCaption({ name, record, note, variation: index + offset }))
+    // Michelle (22 Dec 2026): Product Highlight follows the master caption instruction.
+    const variants = Array.from({ length: 6 }, (_, offset) => masterProductCaption({ name, record, note, variation: index + offset }))
     const score = (candidate) => {
       const fb = fingerprint(candidate.facebook)
       const tt = fingerprint(candidate.tiktok)

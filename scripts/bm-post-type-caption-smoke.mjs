@@ -302,7 +302,8 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
     const custom = bodyOf(generateBmCaptions({ product: { name: 'Kaanangan', category: 'Wardrobe' }, goal: 'highlight', note: 'sesuai untuk ruang tamu kecil, ada laci tersembunyi', store: memoryStore() }).facebook)
     assert(custom.length >= 3 && custom.length <= 4, `Custom note caption must be 3 or 4 lines:\n${custom.join('\n')}`)
     const noteLine = custom.find((line) => /laci tersembunyi/i.test(line))
-    assert(noteLine && /ruang tamu kecil/i.test(noteLine) && !/^sesuai untuk/i.test(noteLine), `Note must be woven into a sentence:\n${custom.join('\n')}`)
+    // 22 Dec master instruction: the user's own feature notes are used as given (see approved Example 5).
+    assert(noteLine && /ruang tamu kecil/i.test(noteLine), `Note features must appear in the caption:\n${custom.join('\n')}`)
   }
 }
 

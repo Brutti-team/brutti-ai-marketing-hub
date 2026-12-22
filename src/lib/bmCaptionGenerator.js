@@ -554,7 +554,8 @@ function productSpecEnglish(value = '', kind = '') {
   } else if (kind === 'finishing') {
     text = text.replace(/\bputih\b/gi, 'White').replace(/\bhitam\b/gi, 'Black').replace(/\bcoklat\b/gi, 'Brown').replace(/\bsemula\b/gi, 'Natural')
   }
-  return stripColourCodes(text)
+  // Keep list commas (example: "Solid Upcycled Wood, Solid Pine Wood & Finger Joint").
+  return stripColourCodes(text.replace(/,/g, '@@COMMA@@')).replace(/@@COMMA@@/g, ',')
 }
 
 export function productDetails(product = {}, { includePrice = true } = {}) {
@@ -565,7 +566,10 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
   const materials = productSpecEnglish(readField(product.materials) || split.materials, 'materials')
   // A colour alone is not finishing (Michelle, 21 Dec 2026); finishing comes from the Finishing field or the material text.
   const suppliedFinishing = readField(product.finishing || product.finish)
-  const finishing = productSpecEnglish(suppliedFinishing || split.finishing, 'finishing')
+  // Master instruction (Michelle, 22 Dec 2026): Finishing is a short finish or colour name, so a stored colour
+  // fills Finishing when no finishing is given. This replaces the 21 Dec "colour alone is not finishing" rule.
+  const colourName = readField(product.colour || product.color)
+  const finishing = productSpecEnglish(suppliedFinishing || split.finishing || colourName, 'finishing')
   const completeness = productDetailsCompleteness({ dimensions, materials, finishing })
   const lines = []
   if (dimensions) lines.push(`• Size: ${dimensions}`)
