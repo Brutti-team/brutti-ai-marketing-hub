@@ -17,6 +17,7 @@
 import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
 import { productDetailsCompleteness, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
 import { generateStyleBankCaptions } from './bmStyleBankCaptions.js'
+import { buildMasterProductCaption } from './bmMasterProductCaption.js'
 
 // Style-bank templates (Michelle, 30 Nov 2026). Set false to use the older 3-variation phrase banks.
 export const USE_STYLE_BANK_TEMPLATES = true
@@ -661,6 +662,12 @@ function enforceCaptionEmojiPolicy(captions = {}, goal = 'highlight') {
 }
 
 export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
+  // The 22 Dec master instruction is the active source for Product Highlight captions.
+  if (goal === 'highlight' && product && typeof product === 'object') {
+    const index = ((Number(variation) || 0) % 6 + 6) % 6
+    const name = captionDisplayName(readField(product.name || product.productName) || readField(topic))
+    return { ...buildMasterProductCaption({ name, record: product, note, variation: index }), variation: index, structureId: `master-product-highlight-${index}`, usedFacts: [] }
+  }
   if (USE_STYLE_BANK_TEMPLATES) {
     return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal)
   }
