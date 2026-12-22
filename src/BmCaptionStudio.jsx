@@ -300,12 +300,14 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
               <label>Category<input type="text" value={category} onChange={(event) => { setCategory(event.target.value); clearResult() }} placeholder="e.g. Kiosks, Panels, Racks & Shelves" /></label>
               <label>Key Features (optional)<textarea rows="3" value={keyFeatures} onChange={(event) => { setKeyFeatures(event.target.value); clearResult() }} placeholder="List only confirmed features" /></label>
               <label>Actual Use (function, decoration or prop)<input type="text" value={actualUse} onChange={(event) => { setActualUse(event.target.value); clearResult() }} placeholder="e.g. Decoration, Prop, or its daily function" /></label>
+              {SHOW_STUDIO_PRODUCT_DETAILS && !topicMode ? (
               <div className="bm-details">
                 <span className="bm-details-title">Product details</span>
                 <label>Size<input type="text" value={size} onChange={(event) => { setSize(event.target.value); clearResult() }} placeholder="Fill in size" /></label>
                 <label>Materials<input type="text" value={materials} onChange={(event) => { setMaterials(event.target.value); clearResult() }} placeholder="Fill in materials" /></label>
                 <label>Finishing<input type="text" value={finishing} onChange={(event) => { setFinishing(event.target.value); clearResult() }} placeholder="Fill in finishing / colour" /></label>
               </div>
+              ) : null}
               <label>Special Motif<select value={specialMotif} onChange={(event) => { setSpecialMotif(event.target.value); clearResult() }}><option value="">Choose if applicable</option><option value="Islamic">Islamic</option><option value="Traditional">Traditional</option><option value="None">None</option></select></label>
               <label>Motif Name (optional)<input type="text" value={motifName} onChange={(event) => { setMotifName(event.target.value); clearResult() }} placeholder="Enter the confirmed motif name" /></label>
               <label>Caption Language<select value={captionLanguage} onChange={(event) => { setCaptionLanguage(event.target.value); clearResult() }}><option value="default">Default</option><option value="simple-english">Simple English</option></select></label>
