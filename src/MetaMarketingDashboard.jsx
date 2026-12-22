@@ -1,6 +1,8 @@
 import { formatDisplayDate, formatDisplayDateTime } from './lib/formatDate'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { USE_GITHUB_DATA, dataUrl, loadMetaArchivePosts } from './lib/dataSource.js'
+import { buildSlideModel } from './lib/exportSlidesModel.js'
+import { PlannerMonthYearPicker } from './PlannerMonthCalendar'
 
 // Meta marketing dashboard (read-only). Uses only the post-level fields the
 // existing meta-insights snapshot already returns. Metrics Meta does not sync
@@ -96,9 +98,9 @@ function MonthYearControls({ year, onYearChange, month, onMonthChange, years, mo
   )
 }
 function labelStep(count, width) {
-  // Show a label on every day when they fit. A week always shows all 7; a month shows all
-  // days when each label has at least 28px, otherwise skip just enough to stay readable.
-  if (count <= 14) return 1
+  // Show a label on every day when they fit (a week usually shows all 7). If the
+  // chart is too narrow, skip just enough ticks so the short date labels stay readable.
+  if (count <= 1) return 1
   const inner = Math.max(120, width - 52)
   const minPx = 28
   if (inner / count >= minPx) return 1
@@ -123,44 +125,23 @@ function postTitle(post) {
   return type || 'Untitled post'
 }
 
-function FacebookLogo() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path fill="#fff" d="M15.55 8.18h-1.72c-.22 0-.62.12-.62.7v1.32h2.26l-.3 2.42h-1.96V20h-2.5v-7.38H8.5v-2.42h2.21V8.7c0-2.18 1.2-3.4 3.31-3.4.66 0 1.47.06 1.85.13l.18 2.75z" />
-    </svg>
-  )
-}
-
-function InstagramLogo() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="5.15" y="5.15" width="13.7" height="13.7" rx="4.3" fill="none" stroke="#fff" strokeWidth="1.7" />
-      <circle cx="12" cy="12" r="3.35" fill="none" stroke="#fff" strokeWidth="1.7" />
-      <circle cx="16.85" cy="7.2" r="1.05" fill="#fff" />
-    </svg>
-  )
-}
-
-function PlatformBadge({ platform, corner = false }) {
-  const isIg = platform === 'instagram'
-  return (
-    <i
-      className={`mmd-badge ${platform}${corner ? ' mmd-badge-corner' : ''}`}
-      aria-label={isIg ? 'Instagram' : 'Facebook'}
-    >
-      {isIg ? <InstagramLogo /> : <FacebookLogo />}
-    </i>
-  )
+function platformLogo(post) {
+  const instagram = post.platform === 'instagram'
+  return {
+    src: `${import.meta.env.BASE_URL}icons/${instagram ? 'instagram' : 'facebook'}-logo.png`,
+    alt: instagram ? 'Instagram' : 'Facebook',
+  }
 }
 
 function PostThumb({ post }) {
   const [broken, setBroken] = useState(false)
   const src = post.thumbnailUrl
-  if (!src || broken) return <PlatformBadge platform={post.platform} />
+  const logo = platformLogo(post)
+  if (!src || broken) return <img className={`mmd-badge ${post.platform}`} src={logo.src} alt={logo.alt} width="20" height="20" />
   return (
     <span className="mmd-post-thumb">
       <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
-      <PlatformBadge platform={post.platform} corner />
+      <img className={`mmd-badge mmd-badge-corner ${post.platform}`} src={logo.src} alt={logo.alt} width="18" height="18" />
     </span>
   )
 }
@@ -242,10 +223,18 @@ function monthLabel(keyOrTime) {
     : new Date(keyOrTime)
   return date.toLocaleDateString('ms-MY', { month: 'short', year: 'numeric' })
 }
-function fullMonthLabel(key) {
-  const date = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1)
-  return date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+function dateFromMonthKey(key) {
+  return new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1)
 }
+function monthKeyFromDate(date) {
+  const value = date instanceof Date ? date : new Date(date)
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`
+}
+const TOP_SORT_METRICS = [
+  { key: 'views', label: 'Views' },
+  { key: 'reach', label: 'Reach' },
+  { key: 'interactions', label: 'Interaksi' },
+]
 function monthRange(key) {
   const from = monthStart(new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).getTime())
   const to = addMonths(from, 1)
@@ -425,8 +414,9 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
   const [monthKey, setMonthKey] = useState('')
   const [yearKey, setYearKey] = useState('')
   const [platform, setPlatform] = useState('all')
-  const [sortKey, setSortKey] = useState('interactions')
+  const [sortKey, setSortKey] = useState('views')
   const [openBreaks, setOpenBreaks] = useState({})
+  const [exportState, setExportState] = useState('idle')
   const wasEmpty = useRef(true)
   // Older posts live in yearly archive files; fetch them only when the chosen
   // period (or its comparison period) reaches past the recent window.
@@ -515,7 +505,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
       return { type, count: list2.length, avg: list2.length ? (sum(list2, 'interactions') || 0) / list2.length : 0 }
     }).filter((t) => t.count)
     return {
-      current, grain, labels, lineSets, types,
+      current, grain, labels, lineSets, types, list, currentFrom, currentTo,
       now: summarise(current), before: summarise(previous),
       fb: summarise(fbPosts), ig: summarise(igPosts),
       breakdown: [
@@ -559,7 +549,43 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
   const topMonth = monthRange(topMonthKey)
   const topMonthPosts = (platform === 'all' ? allPosts : allPosts.filter((p) => p.platform === platform))
     .filter((p) => p.time >= topMonth.from && p.time < topMonth.to)
-  const topPosts = [...topMonthPosts].sort((a, b) => (b[sortKey] ?? -1) - (a[sortKey] ?? -1)).slice(0, 8)
+  const topPosts = [...topMonthPosts].sort((a, b) => {
+    const left = Number(b?.[sortKey])
+    const right = Number(a?.[sortKey])
+    return (Number.isFinite(left) ? left : -1) - (Number.isFinite(right) ? right : -1)
+  }).slice(0, 8)
+  // Export slide (BD-89): builds the 5-slide PowerPoint (.pptx) from what the dashboard shows right now.
+  // The PowerPoint library is only loaded here, on click.
+  const exportSlides = async () => {
+    if (exportState === 'working') return
+    setExportState('working')
+    try {
+      const shown = view.list.filter((bucket) => bucket.from < end)
+      const count = Math.max(1, shown.length)
+      const rangeFrom = shown.length ? shown[0].from : view.currentFrom
+      const rangeTo = Math.min(view.currentTo, end) - DAY
+      const lineId = (name) => (name === 'Facebook' ? 'facebook' : 'instagram')
+      const series = view.series('interactions').map((line) => ({ id: lineId(line.name), name: line.name, color: line.color, values: line.values.slice(0, count) }))
+      const model = buildSlideModel({
+        platform, monthKey, days, topMonthKey,
+        labels: view.labels.slice(0, count), series,
+        now: view.now, before: view.before, fb: view.fb, ig: view.ig,
+        topPosts: [...topMonthPosts].sort((a, b) => (b.interactions ?? -1) - (a.interactions ?? -1)).slice(0, 4).map((post) => ({
+          platform: post.platform, time: post.time, type: post.type, title: postTitle(post),
+          views: post.views, reach: post.reach, interactions: post.interactions, thumbnailUrl: post.thumbnailUrl,
+        })),
+        syncedAt: snapshot?.sourceUpdatedAt || null, rangeFrom, rangeTo,
+      })
+      const { exportSlidesPptx, downloadBlob } = await import('./lib/slidesPptx.js')
+      const { blob, fileName } = await exportSlidesPptx(model, { base: import.meta.env.BASE_URL })
+      downloadBlob(blob, fileName)
+      setExportState('idle')
+    } catch (error) {
+      console.error('Export slide failed', error)
+      setExportState('error')
+      window.setTimeout(() => setExportState('idle'), 4000)
+    }
+  }
   const lastSync = snapshot?.sourceUpdatedAt ? formatDisplayDateTime(snapshot.sourceUpdatedAt) : 'Belum ada'
 
   if (!allPosts.length) {
@@ -584,6 +610,10 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
         <div>{SHOW_META_DASHBOARD_EYEBROW ? <span className="eyebrow">PRESTASI META · FACEBOOK &amp; INSTAGRAM</span> : null}<h1>Dashboard Marketing</h1>{syncing ? <small className="mmd-updating" role="status">Mengemas kini…</small> : null}{SHOW_META_SYNC_LINE ? <small>Sync terakhir: {lastSync} · {fmt(allPosts.length)} post</small> : null}</div>
         <div className="mmd-controls">
           <div className="mmd-seg" role="group" aria-label="Platform">{PLATFORMS.map((p) => <button key={p.id} className={platform === p.id ? 'active' : ''} onClick={() => setPlatform(p.id)}>{p.label}</button>)}</div>
+          <button type="button" className="mmd-export" onClick={exportSlides} disabled={exportState === 'working'} aria-busy={exportState === 'working'} title="Muat turun slide PowerPoint (.pptx) 16:9">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /><path d="M9 10l3-3 3 3" /></svg>
+            <span>{exportState === 'working' ? 'Menyediakan…' : exportState === 'error' ? 'Cuba lagi' : 'Export slide'}</span>
+          </button>
           <select className="mmd-select" value={String(days)} onChange={(e) => { setMonthKey(''); setDays(Number(e.target.value)) }} aria-label="Tempoh">{PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}</select>
           {SHOW_DASHBOARD_MONTH_PICKER ? <MonthYearControls year={selectedYear} onYearChange={changeYear} month={monthKey} onMonthChange={(key) => setMonthKey(key)} years={yearOptions} months={monthsForYear} /> : null}
           {SHOW_META_REFRESH && onRefresh ? <button className="mmd-refresh" onClick={onRefresh} disabled={syncing}>{syncing ? 'Menyelaras…' : 'Muat semula'}</button> : null}
@@ -599,17 +629,19 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
       </div>
 
       <div className="mmd-grid">
-        <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">Interaction by day</span></div><span className="mmd-chip">Last 7 days</span></div>
-          <LineChart labels={weekView.labels} lines={weekView.series('interactions')} />
-          <Legend items={weekView.lineSets} />
-        </article>
+        <div className="mmd-daily-graphs">
+          <article className="panel mmd-card">
+            <div className="mmd-card-head"><div><span className="eyebrow">Interaction by day</span></div><span className="mmd-chip">Last 7 days</span></div>
+            <LineChart labels={weekView.labels} lines={weekView.series('interactions')} height={220} />
+            <Legend items={weekView.lineSets} />
+          </article>
 
-        <article className="panel mmd-card mmd-wide">
-          <div className="mmd-card-head"><div><span className="eyebrow">Views by day</span></div><span className="mmd-chip">Last 7 days</span></div>
-          <BarChart labels={weekView.labels} groups={weekView.series('views')} />
-          <Legend items={weekView.lineSets} />
-        </article>
+          <article className="panel mmd-card">
+            <div className="mmd-card-head"><div><span className="eyebrow">Views by day</span></div><span className="mmd-chip">Last 7 days</span></div>
+            <BarChart labels={weekView.labels} groups={weekView.series('views')} height={220} />
+            <Legend items={weekView.lineSets} />
+          </article>
+        </div>
 
         <article className="panel mmd-card">
           <div className="mmd-card-head"><div><span className="eyebrow mmd-eyebrow-plain">Platform Interactions</span></div></div>
@@ -666,13 +698,39 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
 
         <article className="panel mmd-card mmd-full">
           <div className="mmd-card-head">
-            <div><span className="eyebrow">TOP POSTING BY MONTH</span><h4>{fullMonthLabel(topMonthKey)}</h4></div>
-            <select className="mmd-select" value={sortKey} onChange={(e) => setSortKey(e.target.value)} aria-label="Susun ikut">
-              <option value="interactions">Ikut interaksi</option><option value="views">Ikut views</option><option value="reach">Ikut reach</option><option value="time">Terbaru</option>
-            </select>
+            <div>
+              <span className="eyebrow">TOP POSTING BY MONTH</span>
+              <PlannerMonthYearPicker
+                monthAnchor={dateFromMonthKey(topMonthKey)}
+                onChange={(date) => setMonthKey(monthKeyFromDate(date))}
+                planYears={[]}
+              />
+            </div>
           </div>
           {topPosts.length ? <div className="mmd-posts">
-            <div className="mmd-post mmd-post-head"><span>Post</span><b>Views</b><b>Reach</b><b>Interaksi</b><span /></div>
+            <div className="mmd-sort-chips" role="group" aria-label="Susun ikut nombor tertinggi">
+              {TOP_SORT_METRICS.map((metric) => (
+                <button
+                  type="button"
+                  key={metric.key}
+                  className={sortKey === metric.key ? 'is-active' : ''}
+                  aria-pressed={sortKey === metric.key}
+                  onClick={() => setSortKey(metric.key)}
+                >{metric.label}</button>
+              ))}
+            </div>
+            <div className="mmd-post mmd-post-head"><span aria-hidden="true" />
+              {TOP_SORT_METRICS.map((metric) => (
+                <button
+                  type="button"
+                  key={metric.key}
+                  className={`mmd-sort-col${sortKey === metric.key ? ' is-active' : ''}`}
+                  aria-pressed={sortKey === metric.key}
+                  onClick={() => setSortKey(metric.key)}
+                >{metric.label}</button>
+              ))}
+              <span />
+            </div>
             {topPosts.map((p) => (
               <div className="mmd-post" key={p.id}>
                 <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)}</small></span></span>

@@ -51,7 +51,11 @@ html:not([data-theme='dark']) .button.primary:hover {
 }
 
 /* Mint on the dark bottom nav; deeper mint for text/links/lines on white. */
-html:not([data-theme='dark']) .mobile-bottom-navigation button.active svg,
+html:not([data-theme='dark']) .mobile-bottom-navigation button.active,
+html:not([data-theme='dark']) .mobile-bottom-navigation button.active svg {
+  color: #0B0B0B;
+}
+
 html:not([data-theme='dark']) .nav-link.active svg {
   color: #A8E6CF;
 }

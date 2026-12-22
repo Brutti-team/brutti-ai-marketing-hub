@@ -29,8 +29,19 @@
 .mmd-wide { grid-column: span 3; }
 .mmd-full { grid-column: 1 / -1; }
 @media (min-width: 1100px) { .mmd-wide { grid-column: span 3; } }
+.mmd-daily-graphs { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr; gap: 12px; align-items: stretch; min-width: 0; }
+@media (min-width: 900px) { .mmd-daily-graphs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mmd-daily-graphs .mmd-card { height: 100%; padding: 12px; gap: 8px; grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
 .mmd-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .mmd-card-head h4 { margin: 5px 0 0; font-size: 15px; }
+.mmd-card-head .pcal-my { display: block; margin-top: 5px; }
+.mmd-card-head .pcal-my-button.month-title-big {
+  padding: 2px 8px 2px 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.mmd-card-head .pcal-my-label { font-size: 15px; font-weight: 600; }
 .mmd-chip { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font: 600 11px/1 'Manrope', sans-serif; color: var(--muted); white-space: nowrap; }
 .mmd-chart { width: 100%; height: 190px; display: block; overflow: visible; }
 .mmd-grid line.mmd-grid, .mmd-chart .mmd-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -96,27 +107,53 @@
 .mmd-pending li { display: grid; gap: 2px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; }
 .mmd-pending li span { color: var(--muted); font-size: 12px; }
 
-.mmd-posts { display: grid; }
-.mmd-post { display: grid; grid-template-columns: minmax(0, 3fr) repeat(3, minmax(56px, .7fr)) 110px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
-.mmd-post b { text-align: right; font-weight: 700; }
+.mmd-posts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) repeat(3, minmax(56px, .7fr)) max-content;
+  column-gap: 10px;
+}
+.mmd-post {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.mmd-post b { text-align: center; font-weight: 700; justify-self: stretch; display: grid; justify-items: center; }
 .mmd-post-head { border-top: 0; padding-top: 0; color: var(--muted); font-size: 11px; }
 .mmd-post-head b { font-weight: 600; }
+.mmd-post-head .mmd-sort-col {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  width: 100%;
+  justify-self: stretch;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  cursor: pointer;
+}
+.mmd-post-head .mmd-sort-col.is-active {
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.mmd-sort-chips { display: none; grid-column: 1 / -1; }
 .mmd-post-main { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
 .mmd-post-main > span { display: grid; gap: 3px; min-width: 0; }
 .mmd-post-main strong { color: inherit; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mmd-post-main small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mmd-badge { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; font-style: normal; color: #fff; overflow: hidden; }
-.mmd-badge svg { display: block; width: 72%; height: 72%; }
-.mmd-badge.facebook { background: #1877F2; }
-.mmd-badge.instagram {
-  background:
-    radial-gradient(circle at 30% 107%, #feda75 0%, #fa7e1e 40%, #d62976 60%, transparent 75%),
-    linear-gradient(45deg, #4f5bd5, #962fbf, #d62976, #fa7e1e);
-}
-.mmd-post-thumb { position: relative; flex: 0 0 auto; width: 40px; height: 40px; overflow: hidden; border-radius: 8px; background: var(--soft, #e8eee9); }
-.mmd-post-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.mmd-badge-corner { position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
-.mmd-badge-corner svg { width: 78%; height: 78%; }
+.mmd-badge { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; display: block; object-fit: cover; background: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.mmd-post-thumb { position: relative; flex: 0 0 auto; width: 40px; height: 40px; overflow: visible; border-radius: 8px; background: var(--soft, #e8eee9); margin-right: 9px; }
+.mmd-post-thumb > img:not(.mmd-badge) { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.mmd-badge-corner { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; border-radius: 50%; transform: translate(50%, 50%); box-shadow: 0 1px 2px rgba(0, 0, 0, .55); z-index: 1; }
 .mmd-link { justify-self: end; color: var(--terracotta); font-weight: 700; font-size: 12px; text-decoration: none; white-space: nowrap; }
 .mmd-card-head .eyebrow.mmd-eyebrow-plain { text-transform: none; letter-spacing: 0; }
 .mmd-view-post {
@@ -167,9 +204,32 @@
   .mmd-grid { grid-template-columns: 1fr; }
   .mmd-chart { height: 170px; }
   .mmd-post-head { display: none; }
-  .mmd-post { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+  .mmd-sort-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin: 0 0 10px;
+  }
+  .mmd-sort-chips button {
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 12px;
+    background: var(--paper);
+    color: inherit;
+    font: 700 11px/1 'Manrope', sans-serif;
+    cursor: pointer;
+  }
+  .mmd-sort-chips button.is-active {
+    background: #A8E6CF;
+    color: #0B0B0B;
+    border-color: #7FD1B0;
+  }
+  .mmd-posts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mmd-post { grid-template-columns: subgrid; row-gap: 8px; }
   .mmd-post-main { grid-column: 1 / -1; }
-  .mmd-post b { text-align: left; display: grid; font-size: 14px; }
+  .mmd-post b { text-align: center; display: grid; justify-items: center; font-size: 14px; }
   .mmd-post b::before { content: attr(data-label); color: var(--muted); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
   .mmd-link, .mmd-view-post { grid-column: 1 / -1; justify-self: start; }
 }
@@ -222,8 +282,7 @@ html[data-theme='dark'] .mmd-up { color: #7fe0a8; } html[data-theme='dark'] .mmd
 
 /* Subtle "updating" note while fresh Meta data loads behind the saved snapshot. Takes no space, so nothing shifts. */
 .mmd-head > div:first-child { position: relative; }
-.mmd-head .mmd-updating { position: absolute; left: 2px; bottom: 100%; margin-bottom: 0; white-space: nowrap; font-size: 11px; opacity: .65; pointer-events: none; animation: mmd-updating-pulse 1.6s ease-in-out infinite; }
-@keyframes mmd-updating-pulse { 0%, 100% { opacity: .35; } 50% { opacity: .75; } }
+.mmd-head .mmd-updating { position: absolute; left: 2px; bottom: 100%; margin-bottom: 0; white-space: nowrap; font-size: 11px; opacity: .65; pointer-events: none; }
 
 .mmd-axis.is-dense { font-size: 9px; }
 
@@ -248,4 +307,90 @@ html[data-theme='dark'] .mmd-up { color: #7fe0a8; } html[data-theme='dark'] .mmd
 @media (max-width: 700px) {
   .mmd-month-pickers { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .mmd-shell .mmd-controls .mmd-select[aria-label='Pilih tahun'] { width: 100%; min-width: 0; max-width: none; box-sizing: border-box; }
+}
+
+/* Export slide button (BD-89): mint with dark text, right after the platform pills. */
+.mmd-export { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 999px; padding: 8px 16px; min-height: 36px; background: #A8E6CF; color: #0B0B0B; font: 700 12px/1 'Manrope', sans-serif; cursor: pointer; white-space: nowrap; }
+.mmd-export svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.mmd-export:hover:not(:disabled) { background: #bdeedb; }
+.mmd-export:disabled { opacity: .7; cursor: progress; }
+.mmd-export:focus-visible { outline: 2px solid #0B0B0B; outline-offset: 2px; }
+html[data-theme='dark'] .mmd-export { background: #A8E6CF; color: #0B0B0B; }
+@media (min-width: 701px) and (max-width: 1100px) { .mmd-controls { flex-wrap: wrap; } }
+@media (max-width: 700px) { .mmd-controls .mmd-export { grid-column: 1 / -1; width: 100%; min-height: 44px; font-size: 13px; box-sizing: border-box; } }
+
+/* Keep the three date filters on one row on mobile: period, year, month. */
+@media (max-width: 700px) {
+  .mmd-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mmd-month-pickers { display: contents; }
+  .mmd-shell .mmd-controls .mmd-select[aria-label='Tempoh'],
+  .mmd-shell .mmd-controls .mmd-select[aria-label='Pilih tahun'],
+  .mmd-shell .mmd-controls .mmd-select[aria-label='Pilih bulan'] {
+    width: 100%; min-width: 0; max-width: none; box-sizing: border-box;
+  }
+}
+
+
+/* KPI cards: center all text and keep identical sizing across metrics. */
+.mmd-kpis { grid-auto-rows: 1fr; align-items: stretch; }
+.mmd-kpi {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.mmd-kpi-label, .mmd-kpi strong { text-align: center; }
+.mmd-kpi .mmd-delta { justify-content: center; text-align: center; }
+.mmd-kpi .mmd-delta em { text-align: center; }
+@media (max-width: 700px) {
+  .mmd-kpi { min-height: 96px; }
+}
+
+
+/* Center the Top Posting by Month section heading and month selector. */
+.mmd-card:has(> .mmd-posts) > .mmd-card-head {
+  justify-content: center;
+  text-align: center;
+}
+.mmd-card:has(> .mmd-posts) > .mmd-card-head > div {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+
+/* Laptop: View post sits at the far right of the row. Phone keeps the centered pill under the metrics. */
+@media (min-width: 701px) {
+  .mmd-posts {
+    grid-template-columns: minmax(0, 3fr) repeat(3, minmax(56px, .7fr)) max-content;
+  }
+  .mmd-post .mmd-view-post {
+    grid-column: auto;
+    justify-self: end;
+    min-width: 0;
+  }
+}
+@media (max-width: 700px) {
+  .mmd-post .mmd-view-post {
+    grid-column: 1 / -1;
+    justify-self: center;
+    min-width: 140px;
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+}
+
+
+/* Center the Marketing Dashboard page title. */
+.mmd-shell .page-header {
+  justify-content: center;
+  text-align: center;
+}
+.mmd-shell .page-header > div:first-child {
+  width: 100%;
+  text-align: center;
 }

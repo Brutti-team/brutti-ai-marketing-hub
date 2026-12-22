@@ -1,0 +1,7 @@
+/* Hub-wide sync warning: only rendered when sync is not working. */
+.hub-sync-warning{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px;padding:10px 12px;border:1px solid #e0a33a;border-radius:12px;background:#fff6e3;color:#5a3b00;font-size:13px;line-height:1.4;order:-1}
+.hub-sync-warning-text{flex:1 1 220px;min-width:0}
+.hub-sync-warning-actions{display:flex;flex-wrap:wrap;gap:6px}
+.hub-sync-warning .button.small{padding:6px 10px;font-size:12px}
+html[data-theme='dark'] .hub-sync-warning{background:#3a2c0c;color:#ffe2a8;border-color:#a8771f}
+@media (max-width:480px){.hub-sync-warning{padding:9px 10px}.hub-sync-warning-actions{width:100%}}

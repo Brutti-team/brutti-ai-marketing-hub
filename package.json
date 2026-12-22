@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run quality:soul-lock && vite build",
+    "build": "npm run quality:soul-lock && vite build && node scripts/js-bundle-budget.mjs",
     "preview": "vite preview",
     "quality": "node scripts/content-studio-quality-smoke.mjs",
     "quality:soul": "node scripts/content-studio-soul-policy-smoke.mjs",
     "quality:soul-lock": "node scripts/brutti-soul-master-source-lock.mjs",
     "quality:product": "node scripts/content-studio-product-context-smoke.mjs",
-    "quality:product-photo": "node scripts/product-library-meta-photo-smoke.mjs",
+    "quality:product-photo": "node scripts/product-library-meta-photo-smoke.mjs && node scripts/product-details-under-buttons-smoke.mjs",
+    "quality:catalog-category": "node scripts/catalog-category-smoke.mjs",
     "quality:live-caption": "node scripts/live-caption-narrative-smoke.mjs",
     "quality:voice": "node scripts/brutti-voice-quality-smoke.mjs",
     "quality:caption-v3": "node scripts/brutti-caption-v3-smoke.mjs",
@@ -21,12 +22,31 @@
     "quality:caption-legacy-guard": "node scripts/caption-engine-legacy-guard-smoke.mjs",
     "quality:post-search": "node scripts/synced-post-search-smoke.mjs",
     "quality:bm-caption": "node scripts/bm-caption-generator-smoke.mjs",
+    "quality:bm-post-type": "node scripts/bm-post-type-caption-smoke.mjs",
     "quality:bm-gemini": "node scripts/bm-gemini-caption-dry-run.mjs",
+    "quality:product-guide": "node scripts/brutti-product-caption-guide-smoke.mjs",
     "check:css": "node scripts/css-balance-check.mjs",
-    "check": "eslint . && node scripts/github-save-smoke.mjs && node scripts/shared-product-sync-smoke.mjs && npm run quality && npm run quality:soul && npm run quality:soul-lock && npm run quality:product && npm run quality:product-photo && npm run quality:live-caption && npm run quality:voice && npm run quality:caption-v3 && npm run quality:caption-v32 && npm run quality:caption-final && npm run quality:language-lock && npm run quality:caption-legacy-guard && npm run quality:post-search && npm run quality:bm-caption && npm run quality:bm-gemini && npm run quality:marketing-tools && npm run check:css",
-    "quality:marketing-tools": "node scripts/marketing-tools-store-smoke.mjs"
+    "quality:export-slides-e2e": "node scripts/export-slides-e2e.mjs",
+    "check": "eslint . && node scripts/github-save-smoke.mjs && node scripts/notification-read-smoke.mjs && node scripts/cross-device-sync-smoke.mjs && node scripts/export-slides-smoke.mjs && node scripts/export-slides-e2e.mjs && npm run quality:push-reminders && npm run quality:shared-planner && npm run quality:planner-holidays && node scripts/shared-product-sync-smoke.mjs && node scripts/local-draft-migration-smoke.mjs && npm run quality:product-sync-e2e && npm run quality:gallery-url && npm run quality:gallery-url-e2e && npm run quality:photo-queue-e2e && npm run quality && npm run quality:soul && npm run quality:soul-lock && npm run quality:product && npm run quality:product-photo && npm run quality:catalog-category && npm run quality:live-caption && npm run quality:voice && npm run quality:caption-v3 && npm run quality:caption-v32 && npm run quality:caption-final && npm run quality:language-lock && npm run quality:caption-legacy-guard && npm run quality:post-search && npm run quality:bm-caption && npm run quality:bm-post-type && npm run quality:bm-gemini && npm run quality:product-guide && node scripts/caption-master-instruction-smoke.mjs && npm run quality:marketing-tools && npm run quality:kol-directory && npm run quality:kol-approach && npm run quality:image-picker && npm run quality:photo-strip-order && npm run quality:notes-checklist && npm run quality:files-hub && npm run quality:top-posting && npm run check:css",
+    "quality:notes-checklist": "node scripts/notes-checklist-smoke.mjs",
+    "quality:files-hub": "node scripts/files-hub-smoke.mjs && node scripts/files-hub-sync-smoke.mjs && node scripts/files-hub-export-smoke.mjs",
+    "quality:top-posting": "node scripts/top-posting-month-smoke.mjs",
+    "quality:marketing-tools": "node scripts/marketing-tools-store-smoke.mjs && node scripts/bunting-billboard-tab-smoke.mjs && node scripts/campaign-sync-smoke.mjs",
+    "quality:kol-directory": "node scripts/kol-directory-store-smoke.mjs",
+    "quality:kol-approach": "node scripts/kol-approach-template-smoke.mjs",
+    "quality:image-picker": "node scripts/image-picker-files-smoke.mjs",
+    "quality:photo-strip-order": "node scripts/photo-strip-order-smoke.mjs",
+    "quality:push-reminders": "node scripts/push-reminders-smoke.mjs",
+    "quality:shared-planner": "node scripts/shared-planner-smoke.mjs",
+    "quality:local-draft-migration": "node scripts/local-draft-migration-smoke.mjs",
+    "quality:product-sync-e2e": "node scripts/product-library-sync-e2e.mjs",
+    "quality:gallery-url": "node scripts/gallery-url-smoke.mjs",
+    "quality:gallery-url-e2e": "node scripts/product-library-gallery-url-e2e.mjs",
+    "quality:photo-queue-e2e": "node scripts/product-library-rapid-photos-e2e.mjs && BD79B_SCENARIO=parked BD79B_CONFLICTS=3 node scripts/product-library-rapid-photos-e2e.mjs",
+    "quality:planner-holidays": "node scripts/planner-holidays-smoke.mjs"
   },
   "dependencies": {
+    "pptxgenjs": "^4.0.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
@@ -39,6 +59,12 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.3.0",
+    "playwright-core": "^1.57.0",
     "vite": "^7.1.2"
+  },
+  "overrides": {
+    "pptxgenjs": {
+      "image-size": "2.4.0"
+    }
   }
 }

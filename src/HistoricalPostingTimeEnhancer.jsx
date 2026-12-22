@@ -225,19 +225,19 @@ function syncPlanModalTiming() {
   const modal = document.querySelector('#root .plan-modal')
   if (!modal) return
   if (!SHOW_PLAN_MODAL_TIMING) { modal.querySelector('.plan-modal-smart-timing')?.remove(); return }
-  const dateInput = [...modal.querySelectorAll('label')]
-    .find((label) => label.textContent?.trim().startsWith('Date'))
-    ?.querySelector('input[type="date"]')
-  if (!dateInput?.value) return
+  const dateField = [...modal.querySelectorAll('label')].find((label) => label.textContent?.trim().startsWith('Date'))
+  const dateInput = dateField?.querySelector('[data-hub-date-picker]') || dateField?.querySelector('.hub-date-picker-value')
+  const dateValue = dateInput?.getAttribute?.('data-hub-date-value') || dateInput?.value || ''
+  if (!dateValue) return
 
-  const target = new Date(`${dateInput.value}T00:00:00`)
-  const timing = getHistoricalPostingTime(target, dateInput.value === dateKey(new Date()))
+  const target = new Date(`${dateValue}T00:00:00`)
+  const timing = getHistoricalPostingTime(target, dateValue === dateKey(new Date()))
   let note = modal.querySelector('.plan-modal-smart-timing')
   if (!note) {
     note = document.createElement('div')
     note.className = 'plan-modal-smart-timing'
     note.style.cssText = 'margin:-2px 0 14px;padding:10px 12px;border-radius:12px;background:rgba(238,246,239,.7);font-size:12px;line-height:1.45;'
-    const dateRow = dateInput.closest('.two-fields')
+    const dateRow = dateInput.closest('.two-fields') || dateField?.closest('.two-fields')
     dateRow?.insertAdjacentElement('afterend', note)
   }
   const timingLabel = timing.fallback ? 'practical office-hours slot' : 'historical activity window'
@@ -247,6 +247,7 @@ function syncPlanModalTiming() {
   if (dateInput.dataset.smartTimingBound !== '1') {
     dateInput.dataset.smartTimingBound = '1'
     dateInput.addEventListener('change', () => window.setTimeout(syncPlanModalTiming, 20))
+    dateInput.querySelector?.('.hub-date-picker-value')?.addEventListener('change', () => window.setTimeout(syncPlanModalTiming, 20))
   }
 }
 

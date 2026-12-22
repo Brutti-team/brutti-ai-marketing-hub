@@ -18,3 +18,7 @@ Sumber: tab META_POST_INSIGHTS, dibaca sahaja. 7,198 caption ada teks (3,544 Fac
 ## Apa yang Content Studio ikut
 
 Caption yang dijana tetap 4–5 baris pendek, hook di baris pertama (bukan nama produk saja), tiada hashtag, tiada perkataan "bah", dan kotak Product Details hanya keluar jika kamu isi Note atau checklist Product details (Dimensions, Materials & Finishing, Price).
+
+## Reach-first Facebook playbook (3 Dec 2026)
+
+Untuk gaya caption harian yang terbukti tarik Reach tinggi, rujuk juga `docs/brutti-fb-caption-playbook.md` dan `src/data/brutti-fb-caption-reference.json`. Matlamat utama ialah visibility (bukan comment-bait); Content Studio masih jaga bentuk 4–5 baris dan ujian sedia ada.

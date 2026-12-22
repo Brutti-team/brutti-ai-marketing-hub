@@ -9,7 +9,7 @@ export const NOTIFICATION_DEFAULTS = {
   workspace: true, // alert id: workspace-local
   calendar: true, // alert ids: cal-* (Calendar Planner note reminders, bell + system notification)
   showBell: true, // show the bell icon in the top bar
-  dnd: false, // do not disturb: hide the red count, reminders stay in the list
+  dnd: false, // Do not disturb row removed (BD-87): always off, a stored dnd=true is ignored
   systemOptOut: false, // Settings → System notifications "Don't allow": stop pop-up reminders in the app (browser permission is kept)
 }
 
@@ -27,6 +27,7 @@ export function readNotificationPrefs() {
     Object.keys(NOTIFICATION_DEFAULTS).forEach((key) => {
       if (typeof saved?.[key] === 'boolean') next[key] = saved[key]
     })
+    next.dnd = false
     return next
   } catch {
     return { ...NOTIFICATION_DEFAULTS }

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { CAPTION_GOALS, generateBmCaptions, isBlankField, productDetails } from './lib/bmCaptionGenerator'
+import { generateBmCaptions, isBlankField, productDetails } from './lib/bmCaptionGenerator'
+import { POST_TYPES, studioPostTypeById, studioInputState } from './lib/bmPostTypes'
+import { bruttiFbCaptionPlaybook } from './lib/bruttiFbCaptionPlaybook.js'
 import { buildGeminiCaptionRequest, finalizeGeminiCaptions } from './lib/bmGeminiCaption'
 import { callMarketingApi } from './lib/googleWorkspace'
 import { USE_GEMINI_ASSIST } from './lib/dataSource.js'
@@ -9,13 +11,10 @@ const NO_PRODUCT = ''
 
 // Content Studio form chrome. Hidden for now (Michelle, 25 Nov 2026). Code kept.
 const SHOW_STUDIO_STEP_HEADER = false
-const SHOW_STUDIO_TIKTOK_CHECKBOX = false
 const SHOW_STUDIO_GEMINI_NOTE = false
 const SHOW_STUDIO_EMPTY_RESULT = false
-const SHOW_STUDIO_TOPIC_FIELD = false
-const SHOW_STUDIO_TIP_GOAL = false
-// Product field is a free-text box with the Product Library as suggestions (Michelle, 26 Nov). Set true for the old dropdown.
-const SHOW_STUDIO_PRODUCT_DROPDOWN = false
+// Product field is the same mint pill dropdown as Type of post (Michelle, 16 Dec). Set false for the old type-a-name box.
+const SHOW_STUDIO_PRODUCT_DROPDOWN = true
 // Hidden (Michelle, 26 Nov): the 'Generate another variation' button and the 'Choose a product first.' hint. Set true to bring them back.
 const SHOW_STUDIO_VARIATION_BUTTON = false
 const SHOW_STUDIO_PRODUCT_HINT = false
@@ -23,11 +22,11 @@ const SHOW_STUDIO_PRODUCT_HINT = false
 const SHOW_STUDIO_PRODUCT_DETAILS = true
 // Include checkboxes on each Product details row. Hidden (Michelle, 26 Nov 2026). Set true to show them again. Filling a value still marks the row as included.
 const SHOW_STUDIO_DETAIL_CHECKBOX = false
-// Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price). Hidden (Michelle, 26 Nov 2026). Set true to show them again.
-const SHOW_STUDIO_DETAIL_REMOVE = false
-// Caption output (Michelle, 30 Nov 2026). Combined FB & IG, always show a short TikTok box.
-const SHOW_COMBINED_FB_IG_CAPTION = true
-const SHOW_TIKTOK_CAPTION = true
+// Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price).
+const SHOW_STUDIO_DETAIL_REMOVE = true
+// + Add item under Product details, next to Generate caption. Hidden (Michelle, 16 Dec 2026). Set true to show it again.
+const SHOW_STUDIO_DETAIL_ADD = false
+// One general caption is used across all publishing platforms.
 // Hidden helper and Gemini-unavailable status. Set true to bring them back.
 const SHOW_CAPTION_HELPER_HINT = false
 const SHOW_CAPTION_TEMPLATE_STATUS = false
@@ -37,17 +36,13 @@ const DETAIL_ROW_LABELS_BM = { Dimensions: 'Dimensi', 'Materials & Finishing': '
 const uiLanguage = () => { try { return window.localStorage.getItem('brutti-ui-language-v1') === 'en' ? 'en' : 'bm' } catch { return 'bm' } }
 const defaultRowLabel = (label, language = uiLanguage()) => (language === 'bm' ? DETAIL_ROW_LABELS_BM[label] || label : label)
 const canonicalRowLabel = (label) => Object.keys(DETAIL_ROW_LABELS_BM).find((key) => DETAIL_ROW_LABELS_BM[key] === label) || label
-const EMPTY_FACT = "not filled, won't be included"
-
-const GOAL_LABELS = {
-  highlight: 'Product highlight',
-  promo: 'Promotion',
-  customer: 'Project or customer feedback',
-  behind: 'Behind the scenes',
-  tips: 'Tip',
+// Empty-state text under "Ready to generate." follows the chosen post type.
+const EMPTY_COPY = {
+  product: 'Choose a product from the Product Library, then press Generate caption. One caption will be ready for all platforms.',
+  optional: 'Choose a product, or write a topic and key points, then press Generate caption. One caption will be ready for all platforms.',
+  topic: 'Write the topic and key points for this post (date, time, place, what to say), then press Generate caption. One caption will be ready for all platforms.',
 }
-
-const visibleGoals = CAPTION_GOALS.filter((item) => item.id !== 'tips' || SHOW_STUDIO_TIP_GOAL)
+const EMPTY_FACT = "not filled, won't be included"
 
 function clean(value = '') {
   return String(value ?? '').replace(/\s+/g, ' ').trim()
@@ -137,8 +132,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [topic, setTopic] = useState('')
   const [goal, setGoal] = useState('highlight')
   const [note, setNote] = useState('')
+  const [actualUse, setActualUse] = useState('')
   const [detailRows, setDetailRows] = useState(() => DEFAULT_DETAIL_ROWS.map((label) => ({ label: defaultRowLabel(label), value: '', done: false })))
-  const [showTikTok, setShowTikTok] = useState(false)
   const [variation, setVariation] = useState(0)
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -150,8 +145,16 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
     : typedMatch
   // A typed name that is not in the library is used as the product name (no library facts are invented for it).
   const customName = SHOW_STUDIO_PRODUCT_DROPDOWN || typedMatch ? '' : typedName
-  const needsProduct = !SHOW_STUDIO_TOPIC_FIELD
-  const canGenerate = needsProduct ? Boolean(product || customName) : Boolean(product || customName || topic.trim())
+  // Post type decides which fields show (Michelle, 7 Dec 2026): Product is required for Product highlight and
+  // Promotion, optional for Project, Behind the scenes and Tips, and hidden for Event, Hiring and Custom.
+  const postType = studioPostTypeById(goal)
+  const state = studioInputState(postType, { hasProduct: Boolean(product || customName), topic, note })
+  const { topicMode, canGenerate } = state
+  const productForType = state.productUsed ? product : null
+  const customForType = state.productUsed ? customName : ''
+  const selectedProductName = productForType?.name || customForType
+  const requiresMoonPanelUse = goal === 'highlight' && /moon\s*panel/i.test(selectedProductName)
+  const canGenerateNow = canGenerate && (!requiresMoonPanelUse || Boolean(actualUse.trim()))
 
   // Switching the App language renames only the prefilled rows that were not edited.
   useEffect(() => {
@@ -172,7 +175,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   // Filled checklist values become product fields (never price in the caption).
   // They are not pasted into the Note, so size and material stay in Product Details only.
   const detailOverlay = {}
-  if (SHOW_STUDIO_PRODUCT_DETAILS) {
+  if (SHOW_STUDIO_PRODUCT_DETAILS && !topicMode) {
     for (const row of detailRows) {
       if (!row.done || !clean(row.value)) continue
       const key = canonicalRowLabel(clean(row.label))
@@ -184,23 +187,24 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
 
   const run = async (nextVariation) => {
     if (busy) return
-    if (needsProduct && !product && !customName) {
-      toast('Choose a product first.')
+    if (!canGenerate) {
+      toast(postType.product === 'required' ? 'Choose a product first.' : postType.product === 'hidden' ? 'Write a topic first.' : 'Choose a product or write a topic first.')
       return
     }
-    if (!product && !customName && !topic.trim()) {
-      toast('Choose a product or write a topic first.')
+    if (requiresMoonPanelUse && !actualUse.trim()) {
+      toast('Please specify whether the Moon Panel is for Decoration or Prop.')
       return
     }
-    const productForCaption = product || customName ? { ...(product || { name: customName }), ...detailOverlay } : null
+    const productForCaption = productForType || customForType
+      ? { ...(productForType || { name: customForType }), ...detailOverlay, ...(goal === 'highlight' ? { actualUse: actualUse.trim() } : {}) }
+      : null
     const input = {
       product: productForCaption,
-      topic: productForCaption ? '' : topic, // topic: product ? '' : topic
-      goal,
+      topic: topicMode ? topic : '',
+      goal: postType.id,
       note: noteForCaption,
       variation: nextVariation,
     }
-    if (!product && customName && !productForCaption.name) input.topic = customName
     setBusy(true)
     let output = null
     try {
@@ -219,6 +223,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
       output = null
     }
     if (!output) output = { ...generateBmCaptions(input), source: 'template' }
+    const generalCaption = String(output.facebook || output.instagram || '').trim()
+    output = { ...output, facebook: generalCaption, instagram: generalCaption, tiktok: generalCaption }
     setVariation(output.variation)
     setResult(output)
     setBusy(false)
@@ -229,13 +235,15 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
     const value = event.target.value
     setResult((current) => {
       if (!current) return current
-      if (SHOW_COMBINED_FB_IG_CAPTION && field === 'facebook') return { ...current, facebook: value, instagram: value }
+      if (field === 'facebook') return { ...current, facebook: value, instagram: value, tiktok: value }
       return { ...current, [field]: value }
     })
   }
 
+  const emptyCopy = postType.product === 'required' ? EMPTY_COPY.product : postType.product === 'optional' ? EMPTY_COPY.optional : EMPTY_COPY.topic
+
   return (
-    <div className="bm-caption-studio">
+    <div className="bm-caption-studio" data-caption-playbook={bruttiFbCaptionPlaybook.version} data-caption-goal={bruttiFbCaptionPlaybook.primary_goal}>
       <div className={`bm-caption-layout ${result ? 'has-output' : ''}`}>
         <form className="bm-caption-form" onSubmit={(event) => { event.preventDefault(); run(0) }}>
           {SHOW_STUDIO_STEP_HEADER ? (
@@ -248,12 +256,18 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </div>
           ) : null}
 
-          <div className="bm-caption-row">
-          {SHOW_STUDIO_PRODUCT_DROPDOWN ? (
+          <div className={`bm-caption-row${state.productShown ? '' : ' is-single'}`}>
           <label>
-            Product
-            <select value={productId} onChange={(event) => { setProductId(event.target.value); clearResult() }}>
-              <option value={NO_PRODUCT}>{SHOW_STUDIO_TOPIC_FIELD ? 'No product — use a topic' : 'Choose a product'}</option>
+            Type of post
+            <select aria-label="Type of post" value={postType.id} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
+              {POST_TYPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+          {state.productShown ? (SHOW_STUDIO_PRODUCT_DROPDOWN ? (
+          <label>
+            {postType.product === 'optional' ? 'Product (optional)' : 'Product'}
+            <select aria-label="Product" value={productId} onChange={(event) => { setProductId(event.target.value); clearResult() }}>
+              <option value={NO_PRODUCT}>Choose a product</option>
               {productOptions.filter((item) => item?.name).map((item) => (
                 <option key={optionValue(item)} value={optionValue(item)}>{item.name}</option>
               ))}
@@ -261,7 +275,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </label>
           ) : (
           <label>
-            Product
+            {postType.product === 'optional' ? 'Product (optional)' : 'Product'}
             <input
               type="text"
               list="bm-product-suggestions"
@@ -274,38 +288,47 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
               {productOptions.filter((item) => item?.name).map((item) => <option key={optionValue(item)} value={item.name} />)}
             </datalist>
           </label>
-          )}
-          <label>
-            Type of post
-            <select value={goal} onChange={(event) => { setGoal(event.target.value); clearResult() }}>
-              {visibleGoals.map((item) => <option key={item.id} value={item.id}>{GOAL_LABELS[item.id] || item.id}</option>)}
-            </select>
-          </label>
+          )) : null}
           </div>
-          <FactPreview product={product} />
+          <FactPreview product={productForType} />
 
-          {SHOW_STUDIO_TOPIC_FIELD && !product ? (
+          {topicMode ? (
             <label>
-              Topic (if no product)
+              {postType.product === 'optional' ? 'Topic (if no product)' : 'Topic'}
               <input
+                type="text"
                 value={topic}
+                autoComplete="off"
                 onChange={(event) => { setTopic(event.target.value); clearResult() }}
-                placeholder="Example: tips for arranging a shop space"
+                placeholder={postType.topicPlaceholder || 'What is this post about?'}
+              />
+            </label>
+          ) : null}
+
+          {!topicMode && goal === 'highlight' && (productForType || customForType) ? (
+            <label>
+              Actual Use (function, decoration or prop)
+              <input
+                type="text"
+                value={actualUse}
+                onChange={(event) => { setActualUse(event.target.value); clearResult() }}
+                placeholder="e.g. Decoration, Prop, or its daily function"
+                aria-label="Actual Use (function, decoration or prop)"
               />
             </label>
           ) : null}
 
           <label>
-            Note
+            {topicMode ? 'Key points' : 'Note'}
             <textarea
               rows="4"
               value={note}
               onChange={(event) => { setNote(event.target.value); clearResult() }}
-              placeholder="example: steel legs, wood top, open concept"
+              placeholder={topicMode ? (postType.pointsPlaceholder || 'Facts to include, one per line') : 'example: steel legs, wood top, open concept'}
             />
           </label>
 
-          {SHOW_STUDIO_PRODUCT_DETAILS ? (
+          {SHOW_STUDIO_PRODUCT_DETAILS && !topicMode ? (
           <div className={`bm-details${SHOW_STUDIO_DETAIL_REMOVE ? '' : ' no-remove'}`}>
             <span className="bm-details-title">Product details</span>
             {detailRows.map((row, index) => (
@@ -316,22 +339,15 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
                 {SHOW_STUDIO_DETAIL_REMOVE ? <button type="button" className="bm-details-remove" aria-label="Remove item" title="Remove item" onClick={() => { setDetailRows((rows) => rows.filter((_, at) => at !== index)); clearResult() }}>×</button> : null}
               </div>
             ))}
-            <button type="button" className="button secondary small bm-details-add" onClick={() => { setDetailRows((rows) => [...rows, { label: '', value: '', done: false }]); clearResult() }}>+ Add item</button>
+            {SHOW_STUDIO_DETAIL_ADD ? <button type="button" className="button secondary small bm-details-add" onClick={() => { setDetailRows((rows) => [...rows, { label: '', value: '', done: false }]); clearResult() }}>+ Add item</button> : null}
           </div>
-          ) : null}
-
-          {SHOW_STUDIO_TIKTOK_CHECKBOX ? (
-          <label className="checkbox-row bm-caption-check">
-            <input type="checkbox" checked={showTikTok} onChange={(event) => setShowTikTok(event.target.checked)} />
-            <span>Show a short TikTok caption (optional)</span>
-          </label>
           ) : null}
 
           <div className={`bm-caption-actions ${SHOW_STUDIO_VARIATION_BUTTON ? '' : 'is-single'}`}>
-            <button className="button primary" type="submit" disabled={busy || !canGenerate}>{busy ? 'Generating…' : 'Generate caption'}</button>
+            <button className="button primary" type="submit" disabled={busy || !canGenerateNow}>{busy ? 'Generating…' : 'Generate caption'}</button>
             {SHOW_STUDIO_VARIATION_BUTTON ? <button className="button secondary" type="button" disabled={busy || !canGenerate} onClick={() => run(result ? variation + 1 : 1)}>Generate another variation</button> : null}
           </div>
-          {SHOW_STUDIO_PRODUCT_HINT && needsProduct && !product && !customName ? <p className="bm-caption-disclaimer">Choose a product first.</p> : null}
+          {SHOW_STUDIO_PRODUCT_HINT && postType.product === 'required' && !productForType && !customForType ? <p className="bm-caption-disclaimer">Choose a product first.</p> : null}
           {SHOW_STUDIO_GEMINI_NOTE ? <p className="bm-caption-disclaimer">The generator tries free Gemini first. If Gemini is unavailable, the in-browser template is used. Check the caption before posting. Empty fields are not filled with new numbers or claims.</p> : null}
         </form>
 
@@ -344,22 +360,12 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </div>
           {result ? (
             <>
-              {SHOW_COMBINED_FB_IG_CAPTION ? (
-                <CaptionCard platform="Facebook & Instagram" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." rows={8} />
-              ) : (
-                <>
-                  <CaptionCard platform="Facebook" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} />
-                  <CaptionCard platform="Instagram" text={result.instagram} onChange={updateDraft('instagram')} onCopy={() => copyText(result.instagram, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags." />
-                </>
-              )}
-              {SHOW_TIKTOK_CAPTION || showTikTok ? (
-                <CaptionCard platform="TikTok" text={result.tiktok} onChange={updateDraft('tiktok')} onCopy={() => copyText(result.tiktok, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags or analytics." rows={5} compact />
-              ) : null}
+              <CaptionCard platform="General caption" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
             </>
           ) : (
             <div className="bm-caption-empty">
               <h3>Ready to generate.</h3>
-              <p>Choose a product from the Product Library, or write a topic. Then pick a post goal and press Generate caption. Facebook and Instagram are generated together.</p>
+              <p>{emptyCopy}</p>
             </div>
           )}
         </section>

@@ -1,9 +1,12 @@
 // Free-tier Gemini caption request. The API key stays in Apps Script.
 // Voice: Brutti Soul Master, with the owner's caption rules over that document.
-// Style examples include real posts from 2020–2026 (see src/data/brutti-caption-style.json). They teach rhythm only.
+// Style examples include real posts from 2020–2026 (see src/data/brutti-caption-style.json).
+// Reach-first Facebook rules also come from src/data/brutti-fb-caption-reference.json. They teach rhythm and bans only.
 
 import { CAPTION_GOALS, captionBrief } from './bmCaptionGenerator.js'
 import { styleHookOpeners, styleSystemAddendum } from './bruttiCaptionStyle.js'
+import { sanitizePlaybookCaption, violatesPlaybookHardRules } from './bruttiFbCaptionPlaybook.js'
+import { productGuidePromptBlock } from './bruttiProductCaptionGuide.js'
 
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 export const STYLE_EXAMPLE_COUNT = 8
@@ -76,7 +79,7 @@ const STYLE_EXAMPLES = [
   {
     id: 'sumandak',
     lines: [
-      'Si "Sumandak" ni nampak macam single bed biasa kannn 😆',
+      'Si "Sumandak" ni nampak macam single bed biasa kannn',
       'Tapi di bawah ada satu lagi bed slider.',
       'Bila perlu extra tempat tidur, tarik keluar ja dan terus muat dua orang.',
       'Bila tidak guna, kasi tolak ja masuk dalam balik',
@@ -88,7 +91,7 @@ const STYLE_EXAMPLES = [
     lines: [
       'Tondurongon. Mesti kamu tertanya kan apa bah tu maksud dia? 🤭',
       'Tondurongon ni tempat duduk relax sambil minum-minum kupi.',
-      'Ngam ni letak di luar sambil ambil angin lagi 😆',
+      'Ngam ni letak di luar sambil ambil angin lagi',
       'Ambil suasana sambil hirup kupi kannn',
     ],
   },
@@ -130,12 +133,16 @@ const HOOK_OPENERS = [...new Set([
   ...styleHookOpeners(),
 ])]
 
-const SYSTEM_INSTRUCTION = `You write Facebook, Instagram, and TikTok captions for Brutti, a Sabah custom furniture workshop. The voice source is Brutti Soul Master: a friend telling a real scene, not a salesperson and not a corporate brand.
+import { BRUTTI_CAPTION_MASTER_INSTRUCTION } from './bruttiCaptionMasterInstruction.js'
+
+// Michelle (22 Dec 2026): the master caption instruction comes first; where older rules below conflict, it wins.
+const SYSTEM_INSTRUCTION = `${BRUTTI_CAPTION_MASTER_INSTRUCTION}\n\n---\nEarlier Brutti caption rules (follow only where they do not conflict with the master instruction above):\n\n` + `You write Facebook, Instagram, and TikTok captions for Brutti, a Sabah custom furniture workshop. The voice source is Brutti Soul Master: a friend telling a real scene, not a salesperson and not a corporate brand.
 
 Voice
 - Sabahan Malay, short lines, one thought each. Light humour. One main point. First person "kami" when it fits.
-- Words that belong in this voice: ni, ngam, ja, kan, boleh, sudah, bikin, kasi, tinguk, mau, pigi, la, piece, custom, simple, client, display, drawer, storage, Team, ruang, bilik, nampak, senang, kemas, tempat, barang.
+- Words that belong in this voice: ni, ngam, ja, kan, boleh, sudah, bikin, kasi, tinguk, mau, ndak, kamurang, pigi, la, piece, custom, simple, client, display, drawer, storage, Team, ruang, bilik, nampak, senang, kemas, tempat, barang.
 - Never use the whole word "bah". It sounds unnatural.
+- Never write "Designed & crafted by Brutti" or start a caption with POV.
 - teda is rare. Use at most one, and not in every caption.
 - Never use the whole word "nak". Use "mau". Never write "mahu".
 - Never write the phrase "mesej kami bah".
@@ -207,7 +214,7 @@ function none(value) {
 }
 
 function dropBah(text) {
-  return String(text || '').replace(/\bbah\b/gi, ' ').replace(/[ ]{2,}/g, ' ').replace(/[ ]+([,!.?])/g, '$1').trim()
+  return sanitizePlaybookCaption(text)
 }
 
 function stripPov(line) {
@@ -250,6 +257,16 @@ export function buildGeminiCaptionRequest({ product = null, topic = '', goal = '
       ? 'Fakta design untuk baris 4. Tulis satu ayat Sabah yang lain untuk Facebook, Instagram, dan TikTok. Jangan ulang ayat yang sama. Jangan mula semua dengan "Bahan dia". Satu ayat boleh pasal rasa atau kemasan, satu pasal tona atau warna, satu pasal saiz yang muat. Saiz boleh dalam angka atau perkataan, seperti lima kaki atau dua puluh inci. Guna sudut itu hanya jika fakta dia ada di bawah. Jangan tampal fakta sebagai senarai. Jangan cipta bahan, saiz, warna, finishing, fungsi, atau dakwaan lain seperti dirancang khas. Jangan guna perkataan pelik seperti zohor. Jangan tulis harga. Jangan guna perkataan bah.'
       : 'Tiada fakta design. Tiga baris 4 mesti lain, pandangan neutral, tanpa bahan, saiz, bentuk, warna, atau fungsi baru. Jangan tulis harga. Jangan guna perkataan bah.',
     designFacts.join('\n'),
+    '',
+    productGuidePromptBlock({
+      category: brief.category,
+      name: brief.name,
+      size: brief.dimensions,
+      materials: brief.materials,
+      finishing: brief.finishing,
+      colour: brief.colour,
+      note: brief.note,
+    }),
     strict
       ? `Cubaan semula. Kapsyen tadi ditolak. Nama produk mesti disebut sekali saja dalam setiap kapsyen: ${brief.name}. Kalau belum ada, letak dalam baris 2 atau 3, dan buang sebutan yang berulang. Jangan ulang saiz, bahan, finishing, atau warna pada dua baris. Jangan ulang idea yang sama, contohnya kemas. Baris 1 mesti hook pendek, soalan, tease, atau open loop, bukan ayat panjang yang rata, dan jangan mula dengan POV. Jangan guna perkataan bah, langsung. Jangan guna diperbuat daripada, mahu, reka bentuk, bersama, selepas, kepala-otak, atau zohor. Jangan cipta dakwaan seperti dirancang khas. Guna mau. Baris 4 sebut satu fakta helaian dalam ayat biasa. Saiz boleh dalam angka atau perkataan, seperti lima kaki atau dua puluh inci. Facebook, Instagram, dan TikTok mesti tiga ayat berbeza. Kekal 4 atau 5 baris, nama dalam title case, tanpa hashtag, tanpa nak, tanpa mesej kami bah. Letak satu baris kosong sebelum INSTAGRAM: dan sebelum TIKTOK:.`
       : '',
@@ -528,7 +545,7 @@ function priceLeak(lines, brief) {
 function hardPlatform(lines, brief) {
   if (!lines.length) return true
   const text = lines.join('\n')
-  if (/#/.test(text) || /mesej kami bah/i.test(text) || /\bnak\b/i.test(text) || /\bbah\b/i.test(text) || /kepala-otak/i.test(text)) return true
+  if (violatesPlaybookHardRules(text) || /mesej kami bah/i.test(text) || /\bnak\b/i.test(text) || /kepala-otak/i.test(text)) return true
   if (/\bdiperbuat daripada\b|\breka bentuk\b|\bbersama\b|\bselepas\b/i.test(text)) return true
   if (priceLeak(lines, brief) || copiedStyle(lines)) return true
   return false
@@ -574,7 +591,10 @@ export function finalizeGeminiCaptions(rawText, { product = null, topic = '', go
     || designKeys.size < 3
   if (soft && !allowSoft) return null
   const details = brief.details.text
-  const join = (lines) => (details ? `${lines.join('\n')}\n\n${details}` : lines.join('\n'))
+  const join = (lines) => {
+    const body = lines.map((line) => sanitizePlaybookCaption(line)).filter(Boolean).join('\n')
+    return details ? `${body}\n\n${details}` : body
+  }
   const index = variationIndex(variation)
   return {
     facebook: join(platforms.facebook),
@@ -585,5 +605,6 @@ export function finalizeGeminiCaptions(rawText, { product = null, topic = '', go
     usedFacts: brief.colour ? [...brief.details.used, 'colour'] : brief.details.used,
     source: 'gemini',
     model: GEMINI_MODEL,
+    playbookReady: brief.details.playbookReady === true,
   }
 }

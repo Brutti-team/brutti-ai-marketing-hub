@@ -33,12 +33,18 @@ import './planner-calendar-modern.css'
 import './dropdown-style.css'
 import './light-mint-theme.css'
 import './navy-green-theme.css'
+import './hub-date-picker.css'
 import './app-error-recovery.css'
 import './product-gallery.css'
+import './studio-planner-viewport.css'
+import './mint-accent-unify.css'
+import './kol-approach-template.css'
+import './notes-checklist.css'
 
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
 const loadAnalyticsCopy = () => import('./AnalyticsCopyPolish.jsx')
 const loadNotificationCenter = () => import('./NotificationCenterEnhancer.jsx')
+const HubSyncStatus = lazy(() => import('./HubSyncStatus.jsx'))
 const loadProductCatalogQuality = () => import('./ProductCatalogQualityEnhancer.jsx')
 const loadLightModeAnalyticsContrast = () => import('./LightModeAnalyticsContrastEnhancer.jsx')
 const loadBrandCasing = () => import('./BrandCasingEnhancer.jsx')
@@ -68,6 +74,7 @@ function activePageLabel() {
   const labels = {
     dashboard: 'Dashboard', studio: 'Content Studio', planner: 'Calendar Planner',
     'marketing-tools': 'Marketing Tools', brand: 'Brand Library', products: 'Product Library',
+    files: 'Files',
     analytics: 'Analytics', settings: 'Settings',
   }
   return labels[id] || document.querySelector('#root .nav-link.active span')?.textContent?.trim() || 'Dashboard'
@@ -151,6 +158,7 @@ export function DeferredEnhancers() {
       <LowRiskSafeUiEnhancer page={page} />
       <MetaInsightsEnhancer />
       {backgroundReady ? <NotificationCenterEnhancer /> : null}
+      <Suspense fallback={null}><HubSyncStatus /></Suspense>
       {backgroundReady ? <BrandCasingEnhancer /> : null}
 
       {page === 'Dashboard' || page === 'Calendar Planner' ? <HistoricalPostingTimeEnhancer /> : null}

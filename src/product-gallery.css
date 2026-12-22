@@ -113,6 +113,17 @@
   flex: 0 0 auto;
 }
 
+.photo-strip-item img,
+.photo-strip-item a,
+.photo-strip-ghost,
+.photo-strip-ghost img,
+.photo-editor-preview img,
+.photo-editor-preview a {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
 .photo-strip-item img {
   width: 100%;
   height: 100%;
@@ -169,11 +180,22 @@
   box-sizing: border-box;
 }
 
-.photo-strip-add input {
+.photo-strip-add input,
+.photo-strip-file {
+  /* Keep the input for click-to-upload via the label, but don't let it
+     intercept drag-and-drop (native file inputs can swallow or double-fire). */
   position: absolute;
-  inset: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
   opacity: 0;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .photo-strip-add span {
@@ -191,6 +213,12 @@
 .photo-strip-error {
   margin: 0.35rem 0 0;
   color: #b42318;
+  font-size: 0.85rem;
+}
+
+.photo-strip-info {
+  margin: 0.35rem 0 0;
+  color: #3D9A76;
   font-size: 0.85rem;
 }
 
@@ -261,8 +289,10 @@ html[data-theme="dark"] .form-label-center > .field-label {
 .photo-editor.is-drop-target {
   border: 2px dashed #3D9A76;
   background: rgba(61, 154, 118, 0.08);
+  box-shadow: 0 0 0 3px rgba(61, 154, 118, 0.16), 0 0 22px rgba(61, 154, 118, 0.22);
 }
 
+.photo-editor.is-drop-target .photo-strip-item,
 .photo-editor.is-drop-target .photo-strip-add {
   border: 2px dashed #3D9A76;
   background: rgba(61, 154, 118, 0.12);
@@ -274,10 +304,12 @@ html[data-theme="dark"] .form-label-center > .field-label {
 }
 
 html[data-theme="dark"] .photo-editor.is-drop-target {
+  border-color: #A8E6CF;
   background: rgba(168, 230, 207, 0.1);
-  outline-color: #A8E6CF;
+  box-shadow: 0 0 0 3px rgba(168, 230, 207, 0.2), 0 0 24px rgba(168, 230, 207, 0.32);
 }
 
+html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-item,
 html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
   border-color: #A8E6CF;
   background: rgba(168, 230, 207, 0.12);
@@ -298,7 +330,6 @@ html[data-theme="dark"] .photo-editor.is-drop-target .photo-strip-add {
   color: var(--charcoal);
   padding: 0 11px;
   gap: 6px;
-  transition: .15s;
 }
 .price-input:focus-within {
   border-color: #98a69e;
@@ -379,4 +410,163 @@ html[data-theme='dark'] .price-input:focus-within {
   object-fit: cover;
   border-radius: 8px;
   display: block;
+}
+
+.photo-strip-item.is-reorderable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+.photo-strip-item.is-reorderable:active,
+.photo-editor.is-reordering .photo-strip-item.is-reorderable {
+  cursor: grabbing;
+}
+
+.photo-strip-item.is-dragging {
+  opacity: 0.35;
+}
+
+.photo-strip-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 80;
+  pointer-events: none;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #A8E6CF;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.photo-strip-ghost img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+body.is-photo-reorder {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+
+/* Full-picture Product Library viewer: swipe on touch screens, arrows/dots on all sizes. */
+.product-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 72px 54px;
+  background: #0a0e0c;
+  isolation: isolate;
+}
+.product-lightbox-gallery {
+  width: min(100%, 1280px);
+  height: min(100%, calc(100vh - 118px));
+  min-height: 0;
+  margin: auto;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.product-lightbox-gallery img,
+.product-lightbox-gallery .product-real-image,
+.product-lightbox-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1 !important;
+  object-fit: contain !important;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+.product-lightbox-title {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  right: 64px;
+  z-index: 5;
+  margin: 0;
+  color: #fff;
+  font: 700 16px/1.3 Manrope, 'DM Sans', sans-serif;
+}
+.product-lightbox .product-gallery-arrow { width: 44px; height: 44px; font-size: 1.8rem; }
+.product-lightbox .product-gallery-prev { left: 18px; }
+.product-lightbox .product-gallery-next { right: 18px; }
+.product-lightbox .product-gallery-dots { bottom: 14px; gap: 9px; }
+.product-lightbox .product-gallery-dots button { width: 9px; height: 9px; }
+.product-lightbox-close {
+  position: absolute; top: 16px; right: 18px; z-index: 5;
+  color: #fff; border-color: rgba(255,255,255,.35); background: rgba(0,0,0,.45);
+}
+@media (max-width: 700px) {
+  .product-lightbox { padding: 58px 10px 44px; }
+  .product-lightbox-gallery { width: 100%; height: calc(100dvh - 112px); border-radius: 4px; }
+  .product-lightbox .product-gallery-arrow { width: 34px; height: 34px; font-size: 1.35rem; }
+  .product-lightbox .product-gallery-prev { left: 6px; }
+  .product-lightbox .product-gallery-next { right: 6px; }
+  .product-lightbox-close { top: 10px; right: 10px; }
+}
+
+
+/* Full-size preview from the Add Product image strip. */
+.photo-strip-full-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.photo-strip-full-view img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.photo-fullview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 58px 16px 20px;
+  background: rgba(5, 9, 7, 0.96);
+}
+.photo-fullview-image {
+  display: block;
+  max-width: min(100%, 1500px);
+  max-height: calc(100dvh - 84px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.photo-fullview-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255,255,255,.4);
+  border-radius: 50%;
+  background: rgba(0,0,0,.6);
+  color: #fff;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .photo-fullview-overlay { padding: 56px 8px 12px; }
+  .photo-fullview-image { max-width: 100%; max-height: calc(100dvh - 76px); }
+  .photo-fullview-close { top: 8px; right: 8px; }
 }

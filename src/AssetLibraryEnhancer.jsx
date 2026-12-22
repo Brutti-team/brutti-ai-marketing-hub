@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { callMarketingApi, hasWorkspaceKey } from './lib/googleWorkspace'
 import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
-import { dataTransferHasFiles, filesFromClipboard, filesFromDataTransfer, isTypingTarget } from './lib/imagePickerFiles'
+import { dataTransferHasFiles, fileSignature, filesFromClipboard, filesFromDataTransfer, isLeavingDropTarget, isTypingTarget, looseFileSignature, uniqueAcceptedFiles } from './lib/imagePickerFiles'
+import { attachSearchClear } from './lib/attachSearchClear.js'
+import { notifyWorkspaceNotesChanged } from './lib/workspaceNotesSync.js'
 
 const META_KEY = 'brutti-asset-library-metadata-v1'
 const HIDDEN_KEY = 'brutti-asset-library-hidden-v1'
@@ -20,6 +22,7 @@ function readJson(key, fallback) {
 
 function writeJson(key, value) {
   window.localStorage.setItem(key, JSON.stringify(value))
+  if (key === META_KEY || key === HIDDEN_KEY) notifyWorkspaceNotesChanged()
 }
 
 function assetKey(asset) {
@@ -248,6 +251,7 @@ function AssetLibraryEnhancer() {
   useEffect(() => {
     let pageCleanup = null
     let activationTimer = 0
+    let setupBusy = false
 
     const setup = () => {
       window.clearTimeout(activationTimer)
@@ -258,10 +262,16 @@ function AssetLibraryEnhancer() {
           if (pageCleanup) { pageCleanup(); pageCleanup = null }
           return
         }
-        if (document.querySelector('.asset-upgrade-toolbar')) return
+        if (setupBusy || panel.dataset.assetUpgradeBound === '1' || document.querySelector('.asset-upgrade-toolbar')) return
+        setupBusy = true
+        panel.dataset.assetUpgradeBound = '1'
 
         const nativeGrid = panel.querySelector('.asset-grid')
-        if (!nativeGrid) return
+        if (!nativeGrid) {
+          setupBusy = false
+          delete panel.dataset.assetUpgradeBound
+          return
+        }
         nativeGrid.classList.add('asset-grid-native')
         nativeGrid.setAttribute('aria-hidden', 'true')
         nativeGrid.style.display = 'none'
@@ -302,15 +312,22 @@ function AssetLibraryEnhancer() {
             remoteAssets = []
           }
         }
-        if (disposed) return
+        if (disposed) {
+          setupBusy = false
+          delete panel.dataset.assetUpgradeBound
+          return
+        }
 
         const toolbar = document.createElement('section')
         toolbar.className = 'asset-upgrade-toolbar panel'
         const searchWrap = document.createElement('div')
         searchWrap.className = 'asset-upgrade-search'
         const search = document.createElement('input')
+        search.type = 'search'
         search.placeholder = 'Search name, product, project or tags…'
+        search.setAttribute('aria-label', 'Search name, product, project or tags')
         searchWrap.append(search)
+        attachSearchClear(search)
         const category = document.createElement('select')
         const all = document.createElement('option')
         all.value = 'All'
@@ -489,26 +506,50 @@ function AssetLibraryEnhancer() {
         picker.multiple = true
         picker.hidden = true
         document.body.append(picker)
+        let assetAdding = false
+        const existingAssetKeys = () => new Set(localAssets.flatMap((asset) => {
+          const blob = asset.blob
+          const named = { name: asset.name || blob?.name || '', size: blob?.size || asset.size || 0, lastModified: blob?.lastModified || 0, type: blob?.type || asset.mimeType || '' }
+          return [fileSignature(named), looseFileSignature(named)].filter(Boolean)
+        }))
         const addPickedFiles = async (files) => {
-          const picked = [...(files || [])]
-          if (!picked.length) return
-          for (const file of picked) {
-            if (file.size > 50 * 1024 * 1024) {
-              toastMessage(`${file.name} terlalu besar. Maximum 50 MB untuk local staging.`)
-              continue
-            }
-            const id = `local-${Date.now()}-${Math.random().toString(36).slice(2,8)}`
-            await saveLocalAsset({ id, name:file.name, mimeType:file.type || 'application/octet-stream', createdAt:new Date().toISOString(), blob:file })
-          }
-          objectUrls.forEach((url) => URL.revokeObjectURL(url))
-          objectUrls = []
-          localAssets = (await getLocalAssets()).map((record) => {
-            const objectUrl = URL.createObjectURL(record.blob)
-            objectUrls.push(objectUrl)
-            return { ...record, local:true, objectUrl, source:'Local upload' }
+          const { files: unique, skipped: batchSkipped } = uniqueAcceptedFiles(files || [], assetAccept || 'image/*,video/*')
+          if (!unique.length && !batchSkipped) return
+          if (assetAdding) return
+          const known = existingAssetKeys()
+          const picked = unique.filter((file) => {
+            const key = fileSignature(file)
+            const loose = looseFileSignature(file)
+            return !known.has(key) && !known.has(loose)
           })
-          render()
-          toastMessage('Asset added to local staging. Move it to Drive before publishing.')
+          const skipped = batchSkipped + (unique.length - picked.length)
+          if (!picked.length) {
+            if (skipped) toastMessage(skipped === 1 ? 'File already added.' : 'Those files are already added.')
+            return
+          }
+          assetAdding = true
+          try {
+            for (const file of picked) {
+              if (file.size > 50 * 1024 * 1024) {
+                toastMessage(`${file.name} terlalu besar. Maximum 50 MB untuk local staging.`)
+                continue
+              }
+              const id = `local-${Date.now()}-${Math.random().toString(36).slice(2,8)}`
+              await saveLocalAsset({ id, name:file.name, mimeType:file.type || 'application/octet-stream', createdAt:new Date().toISOString(), blob:file })
+            }
+            objectUrls.forEach((url) => URL.revokeObjectURL(url))
+            objectUrls = []
+            localAssets = (await getLocalAssets()).map((record) => {
+              const objectUrl = URL.createObjectURL(record.blob)
+              objectUrls.push(objectUrl)
+              return { ...record, local:true, objectUrl, source:'Local upload' }
+            })
+            render()
+            if (skipped) toastMessage(skipped === 1 ? 'Skipped a file that was already added.' : `Skipped ${skipped} files that were already added.`)
+            else toastMessage('Asset added to local staging. Move it to Drive before publishing.')
+          } finally {
+            assetAdding = false
+          }
         }
         picker.addEventListener('change', async () => {
           const files = [...(picker.files || [])]
@@ -543,13 +584,15 @@ function AssetLibraryEnhancer() {
           event.dataTransfer.dropEffect = 'copy'
         }
         const onAssetDragLeave = (event) => {
-          if (!dataTransferHasFiles(event.dataTransfer) && assetDragDepth === 0) return
+          if (assetDragDepth === 0) return
           event.preventDefault()
-          assetDragDepth = Math.max(0, assetDragDepth - 1)
-          if (assetDragDepth === 0) setAssetDropTarget(false)
+          if (!isLeavingDropTarget(event)) return
+          assetDragDepth = 0
+          setAssetDropTarget(false)
         }
         const onAssetDrop = (event) => {
           event.preventDefault()
+          event.stopPropagation()
           assetDragDepth = 0
           setAssetDropTarget(false)
           const files = filesFromDataTransfer(event.dataTransfer, assetAccept)
@@ -610,6 +653,9 @@ function AssetLibraryEnhancer() {
 
         pageCleanup = () => {
           disposed = true
+          setupBusy = false
+          delete panel.dataset.assetUpgradeBound
+          panel.classList.remove('is-drop-target')
           objectUrls.forEach((url) => URL.revokeObjectURL(url))
           toolbar.remove()
           grid.remove()

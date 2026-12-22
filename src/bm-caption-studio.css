@@ -11,9 +11,12 @@
 .bm-caption-form label { font-size: 13px; }
 .bm-caption-form > label { text-align: center; }
 .bm-caption-form .bm-caption-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.bm-caption-form .bm-caption-row.is-single { grid-template-columns: 1fr; }
 .bm-caption-form .bm-caption-row > label { text-align: center; }
 .bm-caption-form .bm-caption-row > label input,
 .bm-caption-form .bm-caption-row > label select { text-align: start; }
+.bm-caption-form .dd,
+.bm-caption-form .bm-caption-row .dd { display: block; width: 100%; }
 @media (max-width: 600px) {
   .bm-caption-form .bm-caption-row { grid-template-columns: 1fr; }
 }
@@ -69,17 +72,32 @@
 /* Product details checklist (under Note) */
 .bm-details { display: grid; gap: 8px; }
 .bm-details-title { display: block; width: 100%; text-align: center; font-size: 13px; font-weight: 600; }
-.bm-details-row { display: flex; align-items: center; gap: 8px; }
+.bm-details-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .bm-caption-form .bm-details-row input[type=checkbox] { width: 18px; height: 18px; flex: none; padding: 0; accent-color: #111; }
 .bm-caption-form .bm-details-label { flex: 0 1 38%; min-width: 0; font-weight: 600; }
 .bm-caption-form .bm-details-value { flex: 1; min-width: 0; }
-.bm-details-remove { width: 28px; height: 28px; flex: none; border: 0; border-radius: 6px; background: transparent; color: #6b7280; font-size: 18px; cursor: pointer; }
+.bm-details-remove { width: 28px; height: 28px; flex: none; border: 0; border-radius: 6px; background: transparent; color: #6b7280; font-size: 18px; line-height: 1; cursor: pointer; }
 .bm-details-remove:hover { background: #eef0f3; color: #111; }
+html[data-theme='dark'] .bm-details-remove { color: #9a9a9a; }
+html[data-theme='dark'] .bm-details-remove:hover { background: rgba(255,255,255,.08); color: #fff; }
 .bm-details-add { justify-self: start; }
 @media (max-width: 600px) {
-  .bm-details-row { flex-wrap: wrap; }
-  .bm-caption-form .bm-details-label { flex: 1 1 calc(100% - 70px); }
-  .bm-caption-form .bm-details-value { flex: 1 1 100%; order: 3; }
+  .bm-details { margin-inline: -8px; }
+  .bm-details-row { flex-wrap: nowrap; gap: 4px; }
+  .bm-caption-form .bm-details-label {
+    flex: 2.2 1 0;
+    font-size: 11px;
+    padding-inline: 6px;
+    letter-spacing: -0.01em;
+  }
+  .bm-caption-form .bm-details-value {
+    flex: 1 1 0;
+    min-width: 68px;
+    order: 0;
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+  .bm-details-remove { width: 22px; height: 22px; font-size: 16px; }
 }
 
 

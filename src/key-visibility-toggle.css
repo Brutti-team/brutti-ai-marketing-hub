@@ -1,0 +1,55 @@
+/* BD-85: show/hide eye toggle inside the Settings "Workspace key" input */
+.key-visibility-field {
+  position: relative;
+  display: block;
+}
+
+.github-save-form .key-visibility-field input {
+  padding-right: 48px;
+}
+
+.key-visibility-toggle {
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #3d4742;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.key-visibility-toggle:hover {
+  background: rgba(18, 55, 42, 0.07);
+}
+
+.key-visibility-toggle:focus-visible {
+  outline: 2px solid var(--forest, #12372a);
+  outline-offset: -3px;
+}
+
+.key-visibility-toggle svg {
+  display: block;
+  pointer-events: none;
+}
+
+html[data-theme='dark'] .key-visibility-toggle {
+  color: #f4f1ea;
+}
+
+html[data-theme='dark'] .key-visibility-toggle:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] .key-visibility-toggle:focus-visible {
+  outline-color: var(--mint, #a8e6cf);
+}

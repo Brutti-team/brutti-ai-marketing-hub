@@ -1,6 +1,7 @@
 // Local Bahasa Malaysia captions for Content Studio. No network, no paid model.
-// Voice: Brutti Soul Master, plus src/data/brutti-caption-style.json (7,198 FB/IG captions, Oct 2020–Nov 2026).
-// Captions open on a short question, tease, or open loop, never on POV, and never on the bare product name.
+// Voice: Brutti Soul Master, plus src/data/brutti-caption-style.json (7,198 FB/IG captions, Oct 2020–Nov 2026)
+// and the Reach-first Facebook playbook in src/data/brutti-fb-caption-reference.json (3,567 FB posts, Oct 2020–Nov 2026).
+// Captions open on a short question, tease, workshop scene, or open loop, never on POV, and never on the bare product name.
 // A name that is stored in capitals is written in title case, such as Ayyash.
 // Dialect that actually shows up: ni, ngam, ja, kan, sudah, boleh, bikin, kasi,
 // tinguk, mau, and only rarely teda, jaaa. Never bah. Never mahu, diperbuat
@@ -14,18 +15,20 @@
 // a Product Details list follows the 4-line caption. Blank fields are omitted.
 
 import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
-import { generateStyleBankCaptions } from './bmStyleBankCaptions.js'
+import { productDetailsCompleteness, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
+import { generateStyleBankCaptions, readRecentCaptions, rememberCaption, rememberLines } from './bmStyleBankCaptions.js'
+import { buildMasterProductCaption } from './bmMasterProductCaption.js'
 
 // Style-bank templates (Michelle, 30 Nov 2026). Set false to use the older 3-variation phrase banks.
 export const USE_STYLE_BANK_TEMPLATES = true
 
 const HUMOUR = {
-  wardrobe: 'Baju banyak, tapi bilik masih boleh nampak kemas. 😆',
-  storage: 'Barang kecil pun kena ada tempat. 😆',
-  display: 'Kalau semua barang sama, teda yang orang nampak. 😆',
-  kiosk: 'Meja jualan yang kemas, barang nampak dari jauh. 😆',
-  bespoke: 'Ruang kecil pun boleh ada piece sendiri. 😆',
-  general: 'Gambar orang lain cantik. Hidup kamu lain. 😆',
+  wardrobe: 'Baju banyak, tapi bilik masih boleh nampak kemas.',
+  storage: 'Barang kecil pun kena ada tempat.',
+  display: 'Kalau semua barang sama, teda yang orang nampak.',
+  kiosk: 'Meja jualan yang kemas, barang nampak dari jauh.',
+  bespoke: 'Ruang kecil pun boleh ada piece sendiri.',
+  general: 'Gambar orang lain cantik. Hidup kamu lain.',
 }
 
 const OPEN = {
@@ -38,7 +41,7 @@ const OPEN = {
     general: ['Barang belum ada tempat kan? ✨', HUMOUR.general, 'Satu sudut dulu, tidak perlu ubah semua sekali. ✨'],
   },
   promo: {
-    wardrobe: ['Baju minggu ni patut ada tempat. ✨', 'Bilik yang baju dia banyak. 😆', 'Tempat gantung dan drawer, dalam satu piece. ✨'],
+    wardrobe: ['Baju minggu ni patut ada tempat. ✨', 'Bilik yang baju dia banyak.', 'Tempat gantung dan drawer, dalam satu piece. ✨'],
     storage: ['Barang banyak, satu tempat dulu. 🌿', 'Barang banyak, tapi setiap satu boleh ada tempat. ✨', 'Storage yang ngam ikut apa yang kamu simpan. 😉'],
     display: ['Barang penting patut nampak. ✨', 'Display yang kemas, mata terus nampak. 😍', 'Barang penting, kasi dia nampak. 😉'],
     kiosk: ['Jualan hari ni, kaunter masih kosong. ✨', 'Kaunter custom untuk jualan kamu. ✨', 'Bukan meja kosong. 😉'],
@@ -302,12 +305,12 @@ const TIP_MID = {
 
 const IG_OPEN = {
   highlight: {
-    wardrobe: ['Drawer untuk baju yang dilipat. ✨', 'Bilik yang baju dia banyak. 😆', 'Satu sudut, satu fungsi. 😍'],
-    storage: ['Setiap barang, satu tempat. ✨', 'Barang kecil pun kena tempat. 😆', 'Ruang rumah, barang masih banyak. 😍'],
-    display: ['Display barang dengan kemas. ✨', 'Kadang semua barang sama kuat. 😆', 'Dari jauh, barang terus nampak. 😍'],
-    kiosk: ['Kaunter untuk jualan. ✨', 'Meja jualan yang kemas. 😆', 'Barang nampak dari jauh. 😍'],
-    bespoke: ['Piece ikut ruang. ✨', 'Ruang kecil, piece sendiri. 😆', 'Custom untuk ruang kamu. 😍'],
-    general: ['Satu sudut dulu. ✨', 'Gambar orang lain, hidup kamu lain. 😆', 'Barang harian ada tempat. 😍'],
+    wardrobe: ['Drawer untuk baju yang dilipat. ✨', 'Bilik yang baju dia banyak.', 'Satu sudut, satu fungsi. 😍'],
+    storage: ['Setiap barang, satu tempat. ✨', 'Barang kecil pun kena tempat.', 'Ruang rumah, barang masih banyak. 😍'],
+    display: ['Display barang dengan kemas. ✨', 'Kadang semua barang sama kuat.', 'Dari jauh, barang terus nampak. 😍'],
+    kiosk: ['Kaunter untuk jualan. ✨', 'Meja jualan yang kemas.', 'Barang nampak dari jauh. 😍'],
+    bespoke: ['Piece ikut ruang. ✨', 'Ruang kecil, piece sendiri.', 'Custom untuk ruang kamu. 😍'],
+    general: ['Satu sudut dulu. ✨', 'Gambar orang lain, hidup kamu lain.', 'Barang harian ada tempat. 😍'],
   },
   promo: {
     wardrobe: ['Untuk baju kamu. ✨', 'Bilik yang mau kemas. 😉', 'Gantung dan drawer, satu piece. 😍'],
@@ -383,7 +386,7 @@ const IG_MID = [
 ]
 
 const TT_OPEN = {
-  wardrobe: ['Baju dengan drawer. ✨', 'Bilik yang kemas. 😆', 'Satu wardrobe. 😍'],
+  wardrobe: ['Baju dengan drawer. ✨', 'Bilik yang kemas.', 'Satu wardrobe. 😍'],
   storage: ['Storage untuk barang kamu. 🌿', 'Setiap barang, satu tempat. ✨', 'Ruang rumah lebih kemas. 😉'],
   display: ['Display yang kemas. ✨', 'Barang nampak dari jauh. 😍', 'Ruang kosong sikit. 😉'],
   kiosk: ['Kaunter untuk jualan. ✨', 'Barang nampak dari jauh. 😍', 'Setup simple. 😉'],
@@ -406,7 +409,13 @@ export const CAPTION_GOALS = [
   { id: 'customer', label: 'Projek atau maklum balas pelanggan' },
   { id: 'behind', label: 'Di sebalik tabir' },
   { id: 'tips', label: 'Tip' },
+  { id: 'event', label: 'Acara' },
+  { id: 'hiring', label: 'Jawatan kosong' },
+  { id: 'custom', label: 'Lain-lain (custom)' },
 ]
+
+// The older 3-variation phrase banks only know these five goals.
+const LEGACY_GOALS = ['highlight', 'promo', 'customer', 'behind', 'tips']
 
 export const VARIATION_COUNT = 3
 
@@ -467,7 +476,7 @@ const NEUTRAL_LOOK = [
 ]
 
 function dropBah(text) {
-  return String(text || '').replace(/\bbah\b/gi, ' ').replace(/[ ]{2,}/g, ' ').replace(/[ ]+([,!.?])/g, '$1')
+  return sanitizePlaybookCaption(text)
 }
 
 function finishLine(text) {
@@ -487,7 +496,7 @@ function designDescriptors(name) {
 
 function designLine(name, colour, note, index) {
   const noteRaw = readField(note)
-  const colourText = readField(colour)
+  const colourText = stripColourCodes(readField(colour))
   const noteKey = noteRaw.toLowerCase()
   const descriptors = designDescriptors(name).filter((item) => !noteKey.includes(item.toLowerCase()))
   const showColour = Boolean(colourText) && !noteKey.includes(colourText.toLowerCase())
@@ -537,11 +546,32 @@ function splitMaterial(material) {
   return { materials: text, finishing: '' }
 }
 
+function productSpecEnglish(value = '', kind = '') {
+  let text = clean(value)
+  if (kind === 'size') {
+    text = text.replace(/\b(lebar|width)\b/gi, 'W').replace(/\b(tinggi|height)\b/gi, 'H').replace(/\b(dalam|depth)\b/gi, 'D').replace(/\b(panjang|length)\b/gi, 'L')
+  } else if (kind === 'materials') {
+    text = text.replace(/\bkayu\s+padu\b/gi, 'Solid Wood').replace(/\bpapan\s+lapis\b/gi, 'Plywood').replace(/\bpapan\s+blok\b/gi, 'Block Board').replace(/\bbesi\s+hollow\b/gi, 'Steel Hollow')
+  } else if (kind === 'finishing') {
+    text = text.replace(/\bputih\b/gi, 'White').replace(/\bhitam\b/gi, 'Black').replace(/\bcoklat\b/gi, 'Brown').replace(/\bsemula\b/gi, 'Natural')
+  }
+  // Keep list commas (example: "Solid Upcycled Wood, Solid Pine Wood & Finger Joint").
+  return stripColourCodes(text.replace(/,/g, '@@COMMA@@')).replace(/@@COMMA@@/g, ',')
+}
+
 export function productDetails(product = {}, { includePrice = true } = {}) {
-  const dimensions = readField(product.dimensions || product.dimension)
-  const material = readField(product.material)
+  const dimensions = productSpecEnglish(readField(product.dimensions || product.dimension), 'size')
+  const material = readField(product.material || product.materials)
   const price = readField(product.price)
-  const { materials, finishing } = splitMaterial(material)
+  const split = splitMaterial(material)
+  const materials = productSpecEnglish(readField(product.materials) || split.materials, 'materials')
+  // A colour alone is not finishing (Michelle, 21 Dec 2026); finishing comes from the Finishing field or the material text.
+  const suppliedFinishing = readField(product.finishing || product.finish)
+  // Master instruction (Michelle, 22 Dec 2026): Finishing is a short finish or colour name, so a stored colour
+  // fills Finishing when no finishing is given. This replaces the 21 Dec "colour alone is not finishing" rule.
+  const colourName = readField(product.colour || product.color)
+  const finishing = productSpecEnglish(suppliedFinishing || split.finishing || colourName, 'finishing')
+  const completeness = productDetailsCompleteness({ dimensions, materials, finishing })
   const lines = []
   if (dimensions) lines.push(`• Size: ${dimensions}`)
   if (materials) lines.push(`• Materials: ${materials}`)
@@ -551,20 +581,14 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
   if (includePrice && price) used.push('price')
   if (materials || finishing) used.push('material')
   if (dimensions) used.push('dimensions')
-  return {
-    text: lines.length ? `Product Details:\n${lines.join('\n')}` : '',
-    used,
-    materials,
-    finishing,
-    dimensions,
-  }
+  return { text: lines.length ? `Product Details:\n${lines.join('\n')}` : '', used, materials, finishing, dimensions, completeness, playbookReady: completeness.ready }
 }
 
 export function captionBrief({ product = null, topic = '', note = '' } = {}) {
   const record = product || {}
   const officialName = readField(record.name || record.productName) || readField(topic)
   const name = captionDisplayName(officialName)
-  const colour = readField(record.colour || record.color)
+  const colour = stripColourCodes(readField(record.colour || record.color))
   const noteText = readField(note)
   const details = productDetails(record)
   return {
@@ -619,18 +643,77 @@ function tiktokLines(kind, name, index) {
   ]
 }
 
+const APPROVED_CAPTION_EMOJIS = new Set(['😍', '😉', '✨', '😆', '❤️', '🥰'])
+
+function enforceApprovedCaptionEmojis(value = '') {
+  return String(value ?? '')
+    .replace(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu, (emoji) => APPROVED_CAPTION_EMOJIS.has(emoji) ? emoji : '')
+    .replace(/[ \t]+([,.!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+}
+
+function enforceCaptionEmojiPolicy(captions = {}, goal = 'highlight') {
+  // The six-emoji rule belongs only to Product Highlights; other post types keep their own emoji.
+  if (goal !== 'highlight') return captions
+  return Object.fromEntries(Object.entries(captions).map(([key, value]) => [
+    key,
+    typeof value === 'string' ? enforceApprovedCaptionEmojis(value) : value,
+  ]))
+}
+
+function normalizeGeneralCaption(output = {}) {
+  const caption = String(output.facebook || output.instagram || output.tiktok || '').trim()
+  return { ...output, facebook: caption, instagram: caption, tiktok: caption }
+}
+
 export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
-  if (USE_STYLE_BANK_TEMPLATES) {
-    return generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed })
+  // The 22 Dec master instruction remains the source for Product Highlight captions.
+  // Use recent history to choose a fresh master variation on every Generate click.
+  if (goal === 'highlight' && product && typeof product === 'object') {
+    const index = ((Number(variation) || 0) % 24 + 24) % 24
+    const name = captionDisplayName(readField(product.name || product.productName) || readField(topic))
+    const history = (recent || readRecentCaptions(store)).map((value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase())
+    const variants = Array.from({ length: 24 }, (_, offset) => {
+      const variant = (index + offset) % 24
+      return { variant, caption: buildMasterProductCaption({ name, record: product, note, variation: variant }) }
+    })
+    const fingerprint = (value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    const score = ({ caption }) => {
+      const fb = fingerprint(caption.facebook)
+      const tt = fingerprint(caption.tiktok)
+      return history.reduce((total, previous, position) => {
+        const weight = position === 0 ? history.length + 1 : 1
+        return total + (previous === fingerprint(fb + '\n' + tt) ? weight * 10 : 0)
+          + (previous === fb ? weight * 5 : 0)
+          + (previous.endsWith(' ' + tt) ? weight * 5 : 0)
+      }, 0)
+    }
+    const chosen = variants.find(({ caption }) => {
+      const fb = fingerprint(caption.facebook)
+      const tt = fingerprint(caption.tiktok)
+      return !history.some((previous) => previous === fingerprint(fb + '\n' + tt) || previous === fb || previous.endsWith(' ' + tt))
+    }) || variants.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best)
+    const generated = chosen.caption
+    const details = productDetails(product, { includePrice: false })
+    const usedFacts = [...details.used]
+    if (readField(product.colour || product.color) && !usedFacts.includes('colour')) usedFacts.push('colour')
+    if (remember !== false) {
+      rememberCaption(fingerprint(generated.facebook + '\n' + generated.tiktok), store)
+      rememberLines(generated.templateLines || [], store)
+    }
+    return normalizeGeneralCaption({ ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts })
   }
-  return generateLegacyBmCaptions({ product, topic, goal, note, variation })
+  if (USE_STYLE_BANK_TEMPLATES) {
+    return normalizeGeneralCaption(enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal))
+  }
+  return normalizeGeneralCaption(enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal))
 }
 
 function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {
   const record = product || {}
   const name = captionDisplayName(readField(record.name || record.productName) || readField(topic))
   const index = ((Number(variation) || 0) % VARIATION_COUNT + VARIATION_COUNT) % VARIATION_COUNT
-  const selectedGoal = CAPTION_GOALS.some((item) => item.id === goal) ? goal : 'highlight'
+  const selectedGoal = LEGACY_GOALS.includes(goal) ? goal : 'highlight'
 
   if (!name) {
     return {

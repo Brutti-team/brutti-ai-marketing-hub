@@ -71,6 +71,29 @@ export function contactLinks(text) {
   return links
 }
 
-export const profileLinks = (kol) => [['TikTok', kol.tiktok], ['Instagram', kol.instagram], ['Facebook', kol.facebook], ['YouTube', kol.youtube]]
-  .filter(([, url]) => /^https?:\/\//i.test(url || ''))
-  .map(([label, url]) => ({ label, href: url }))
+export function profileHref(platform, value) {
+  const raw = String(value || '').trim()
+  if (!raw || /^(javascript|data|vbscript):/i.test(raw)) return ''
+  if (/^https?:\/\//i.test(raw)) return raw
+  if (raw.startsWith('//')) return `https:${raw}`
+  if (/^(www\.)?(tiktok|instagram|facebook|fb\.com|youtube|youtu\.be)\b/i.test(raw) || /^[\w.-]+\.[a-z]{2,}([/:?#]|$)/i.test(raw)) {
+    return `https://${raw.replace(/^https?:\/\//i, '')}`
+  }
+  const handle = raw.replace(/^@/, '').replace(/^\/+/, '')
+  if (!handle || /\s/.test(handle)) return ''
+  const key = String(platform || '').toLowerCase()
+  if (key === 'tiktok') return `https://www.tiktok.com/@${handle}`
+  if (key === 'instagram') return `https://www.instagram.com/${handle}`
+  if (key === 'facebook') return `https://www.facebook.com/${handle}`
+  if (key === 'youtube') return `https://www.youtube.com/@${handle}`
+  return ''
+}
+
+export function displayPhone(text) {
+  const match = String(text || '').match(/(?:\+?6?0)1[\d\s-]{7,11}\d/)
+  return match ? match[0].replace(/\s+/g, ' ').trim() : ''
+}
+
+export const profileLinks = (kol) => [['tiktok', 'TikTok', kol?.tiktok], ['instagram', 'Instagram', kol?.instagram], ['facebook', 'Facebook', kol?.facebook], ['youtube', 'YouTube', kol?.youtube]]
+  .map(([field, label, value]) => ({ label, href: profileHref(field, value) }))
+  .filter((item) => item.href)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   campaignIdeas,
   initialContent,
@@ -17,7 +17,6 @@ import {
   clearWorkspaceKey,
   deleteGoogleContent,
   deleteGooglePlan,
-  deleteGoogleProductReference,
   googleConfigured,
   hasWorkspaceKey,
   loadWorkspace,
@@ -28,17 +27,25 @@ import {
   suggestProductImageMatches,
   confirmProductImageMatch,
   setWorkspaceKey,
+  listGoogleKolSabah,
 } from './lib/googleWorkspace'
-import PlannerMonthCalendar from './PlannerMonthCalendar'
+import PlannerMonthCalendar, { PlannerMonthYearPicker } from './PlannerMonthCalendar'
+import HubDatePicker from './HubDatePicker.jsx'
 import PlannerChecklist from './PlannerChecklist'
-import { buildPlanObjective, parsePlanObjective } from './lib/plannerNote'
-import { addMonths, dateFromKey, formatMonthTitle, formatTimestamp, greetingForNow, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
+import NotesChecklistField from './NotesChecklistField'
+import { buildPlanObjective, parsePlanObjective, DEFAULT_PLAN_ITEM_TYPE, planItemTypeLabel, planTypeSelectOptions, normalizePlanItemType, withPlanItemType } from './lib/plannerNote'
+import { addMonths, dateFromKey, formatTimestamp, greetingForNow, localDateKey, monthGridKeys, startOfMonth } from './lib/dateUtils'
 import { formatDisplayDate, formatDisplayDateFromKey, formatDisplayDateTime, formatDisplayTime } from './lib/formatDate'
 import { matchProductPhotos, postsFromSnapshot, productLibraryPhoto } from './lib/metaProductPhoto'
-import { downloadLocalProductEdits } from './lib/exportProductEdits'
+import { downloadLocalProductEdits, downloadProductLibraryMarkdown, printProductLibraryPdf } from './lib/exportProductEdits'
 import { formatStoredPrice, priceAmountForInput } from './lib/productPriceFormat'
 import MetaMarketingDashboard from './MetaMarketingDashboard.jsx'
-import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
+import { schedulePlannerSync } from './lib/pushReminders.js'
+import { plannerSync, PLANNER_SYNC_EVENT } from './lib/plannerSync.js'
+import { filesSync, FILES_SYNC_EVENT } from './lib/filesSync.js'
+import { campaignSync, CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
+import { applyHubShared, hubFileDataUrl, listHubMeta } from './lib/hubFilesStore.js'
+import { SHOW_GOOGLE_CONNECT, SHOW_GOOGLE_WORKSPACE_PROMPTS, SHOW_PRODUCT_LIBRARY_LABELS, SHOW_PRODUCT_PHOTO_NOTE, SHOW_PRODUCT_MODAL_EYEBROW, SHOW_PRODUCT_PHOTO_BADGE, SHOW_CREATE_PRODUCT_CONTENT, SHOW_PRODUCT_ID_BADGE, SHOW_MT_COST_NUMBER, SHOW_MT_FORM_EYEBROW, SHOW_MT_STATUS_FIELD, USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, deviceListNeedsSeed, loadLiveProductSnapshot, loadGitHubKols, loadGitHubSeed, markDeviceListSeeded } from './lib/dataSource.js'
 import './meta-marketing-dashboard.css'
 import { productPhotoOverride } from './lib/productPhotoOverrides'
 import { preferRepoWebp } from './lib/preferRepoWebp'
@@ -47,20 +54,41 @@ import AppErrorBoundary from './AppErrorBoundary.jsx'
 import ProductImageGallery, { StoredImageGallery } from './ProductImageGallery'
 import { useGalleryUrls } from './lib/productGallery'
 import ProductPhotoStrip from './ProductPhotoStrip.jsx'
-import { MAX_GALLERY_IMAGES, blobToDataUrl, dataUrlToBlob, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
+import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
+import { moveItem, planGalleryReorder } from './lib/photoStripOrder.js'
+import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareExtraImage, resolvePlannedReorder, shrinkKolImage } from './lib/imageUpload.js'
+import { MAX_GALLERY_IMAGES, blobToDataUrl, deleteGalleryImage, getGalleryImage, normalizeExtraImageIds, saveGalleryImage } from './lib/productImageStore'
 import { readBruttiSoulStyleProfile, styleLibraryLabel } from './lib/bruttiSoulStyleLibrary'
 import PWAInstallControl from './PWAInstallControl'
 import NotificationSettingsCard from './NotificationSettingsCard.jsx'
 import GithubSaveSettings from './GithubSaveSettings.jsx'
-import { flushGithubSaveQueue, getGithubSyncStatus, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { discardParkedGalleryJobs, flushGithubSaveQueue, getGithubSyncStatus, isGithubAutosaveActive, notifyGithubSaveResult, queueGithubKolPhotos, queueGithubProductDelete, queueGithubProductSave, sendAllEditsToGithub, subscribeGithubSyncStatus, readProductSyncMetadata, PRODUCT_SYNC_EVENT, QUEUE_EVENT } from './lib/githubAutosave.js'
+import { migrateLocalOnlyProducts, readMigrationHistory } from './lib/localDraftMigration.js'
 import { updateProductDraft } from './lib/githubSaveStorage.js'
 import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
 import './notification-settings.css'
-import BmCaptionStudio from './BmCaptionStudio'
-import KolSabahDirectory from './KolSabahDirectory'
-import { contactLinks } from './lib/kolSabah'
+import { contentSync, ideaSync, readLocalIdeas, applyIdeaShared, IDEAS_CHANGED_EVENT } from './lib/recordListSync.js'
+import { workspaceNotesSync, readLocalWorkspaceNotes, applyWorkspaceNotesShared, WORKSPACE_NOTES_CHANGED_EVENT } from './lib/workspaceNotesSync.js'
+import { pullAllSharedData } from './lib/syncAll.js'
+import { mergeSharedIntoLocal } from './lib/recordListShared.js'
+import HubSyncStatus from './HubSyncStatus.jsx'
+import { SearchField } from './SearchField.jsx'
+import { CardEditButton } from './CardEditButton.jsx'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
-import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
+import { OPEN_HUB_ITEM_EVENT, openHubItem } from './lib/hubReminders'
+import { NOT_FOUND_WAIT_MS, startNotificationDeepLink } from './lib/notificationDeepLink'
+import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, applyCampaignShared, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, readCampaignPhotos, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
+import { campaignFieldsFromKol, campaignKolName, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
+
+// Keep the Dashboard available immediately; load secondary tools when opened.
+const loadBmCaptionStudio = () => import('./BmCaptionStudio.jsx')
+const loadKolSabahDirectory = () => import('./KolSabahDirectory.jsx')
+const loadBuntingBillboardDirectory = () => import('./BuntingBillboardDirectory.jsx')
+const loadFilesHub = () => import('./FilesHub.jsx')
+const BmCaptionStudio = lazy(loadBmCaptionStudio)
+const KolSabahDirectory = lazy(loadKolSabahDirectory)
+const BuntingBillboardDirectory = lazy(loadBuntingBillboardDirectory)
+const FilesHub = lazy(loadFilesHub)
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
 // Hidden for now (Michelle, 24 Nov 2026) because the Meta dashboard replaces them.
@@ -102,6 +130,7 @@ const navigation = [
   { id: 'marketing-tools', label: 'Marketing Tools', icon: 'megaphone' },
   { id: 'brand', label: 'Brand Library', icon: 'brand' },
   { id: 'products', label: 'Product Library', icon: 'box' },
+  { id: 'files', label: 'Files', icon: 'image' },
   { id: 'analytics', label: 'Analytics', icon: 'chart' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
@@ -130,6 +159,8 @@ const catalogNameAliases = {
   [normalizeProductName('BESPOKE RACK')]: normalizeProductName('Bespoke Rack – Open Concept Modular Closet'),
   [normalizeProductName('AGATANG Display Rack')]: normalizeProductName('Mr Agatang Display Rack'),
   [normalizeProductName('SULOB Bespoke Shoe Rack')]: normalizeProductName('Sulob Shoe Rack'),
+  [normalizeProductName('TOMODON Shawl/Sampin Organizer')]: normalizeProductName('Tomodon'),
+  [normalizeProductName('PALANGKO Pastry Rack')]: normalizeProductName('Palangko'),
 }
 const canonicalProductKey = (name = '') => {
   const key = normalizeProductName(name)
@@ -182,10 +213,28 @@ function primaryLibraryPhoto(product, confirmedSrc, matches) {
 
 
 
+// Real Product Library categories for catalog-PDF cards. Never use "Catalog PDF"
+// as a category — that was an import-source label, not part of the taxonomy.
+const catalogProductCategories = {
+  'AHTAM XL Shelving Rack': 'Racks & Shelves',
+  'AHTAM M Shelving Rack': 'Racks & Shelves',
+  'GANTUNG Open Concept Cloth Rack': 'Racks & Shelves',
+  'BESPOKE RACK': 'Racks & Shelves',
+  'BESPOKE RACK – Open Concept Modular Closet': 'Racks & Shelves',
+  ADUDU: 'Built in Cabinet',
+  'AGATANG Display Rack': 'Racks & Shelves',
+  'PALANGKO Pastry Rack': 'Racks & Shelves',
+  'PUSMA Display Rack': 'Racks & Shelves',
+  'POPO TV Console': 'Built in Cabinet',
+  'SULOB Bespoke Shoe Rack': 'Racks & Shelves',
+  'TOMODON Shawl/Sampin Organizer': 'Built in Cabinet',
+}
+const catalogCategoryFor = (name = '') => catalogProductCategories[name] || catalogProductCategories[Object.keys(catalogProductCategories).find((key) => canonicalProductKey(key) === canonicalProductKey(name)) || ''] || ''
+
 const catalogProductRecords = Object.keys(catalogVisualByProduct).map((name, index) => ({
   id: `CAT-${String(index + 1).padStart(2, '0')}`,
   name,
-  category: 'Catalog PDF',
+  category: catalogCategoryFor(name) || 'Racks & Shelves',
   imageUrl: catalogVisualFor(name),
   sourceStatus: isPostPhoto(name) ? 'Facebook post photo' : 'Catalog PDF visual',
 }))
@@ -210,6 +259,12 @@ function useStoredState(key, fallback) {
       return fallback
     }
     if (stored.missing) return fallback
+    // Dashboard / planner call .filter / .map on this value. A leftover object
+    // or string in localStorage used to crash the whole hub on launch.
+    if (Array.isArray(fallback) && !Array.isArray(stored.value)) {
+      skipWrite.current = true
+      return fallback
+    }
     return stored.value
   })
 
@@ -312,7 +367,7 @@ function Logo() {
 }
 
 function Sidebar({ page, setPage, open, setOpen, workspaceActive, counts }) {
-  const navigate = (id) => { setPage(id); setOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const navigate = (id) => { setPage(id); setOpen(false); window.scrollTo(0, 0) }
   return (
     <>
       <button className={`mobile-scrim ${open ? 'show' : ''}`} onClick={() => setOpen(false)} aria-label="Close navigation" />
@@ -344,13 +399,14 @@ const mobileNavigation = [
   { id: 'studio', label: 'Content', icon: 'notepad' },
   { id: 'planner', label: 'Calendar Planner', icon: 'calendar' },
   { id: 'products', label: 'Product Library', icon: 'box' },
+  { id: 'files', label: 'Files', icon: 'image' },
   { id: 'marketing-tools', label: 'Marketing Tools', icon: 'megaphone' },
 ]
 
 function MobileBottomNavigation({ page, setPage }) {
   const navigate = (id) => {
     setPage(id)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
   return (
     <nav className="mobile-bottom-navigation" aria-label="Mobile navigation">
@@ -380,20 +436,34 @@ function GithubSyncControl({ onSetup, toast }) {
   const waiting = status.pending > 0 || !status.online
   const saved = status.phase === 'saved' && !waiting && status.configured
   const label = !status.ready && !failed ? 'Checking…' : !status.configured ? 'Set up sync' : syncing ? 'Syncing…' : failed ? (status.needsRecovery ? 'Recover edits' : 'Retry sync') : waiting ? (status.pending ? `Pending ${status.pending}` : 'Offline') : saved ? 'Synced' : 'Sync'
-  const detail = !status.configured ? 'Set up GitHub save in Settings. Edits remain on this device until synced.' : failed ? status.error : syncing ? 'Sending changes to GitHub' : waiting ? 'Changes will retry when online' : saved ? 'GitHub confirmed sync' : 'Sync pending edits and check the GitHub connection'
+  const parkedOnly = status.pending > 0 && status.parked === status.pending
+  const detail = !status.configured ? 'Set up GitHub save in Settings. Edits remain on this device until synced.' : failed ? status.error : syncing ? 'Sending changes to GitHub' : parkedOnly ? 'Tap to set aside queued photos on this device. GitHub is not overwritten.' : waiting ? 'Changes will retry when online' : saved ? 'GitHub confirmed sync' : 'Sync pending edits and check the GitHub connection'
   const syncNow = async () => {
     if (!status.configured) { onSetup(); toast('Open GitHub save in Settings to connect this browser.'); return }
     if (status.needsRecovery) { onSetup(); toast('Open GitHub save in Settings to recover the local edits.'); return }
     if (!status.online) { toast('Offline — changes will sync when you reconnect.'); return }
     try {
-      const result = await sendAllEditsToGithub()
+      const result = await sendAllEditsToGithub({ clearParkedIfWaiting: true })
       const current = getGithubSyncStatus()
-      if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed.')
-      else {
+      if (result.parkedCleared) {
+        notifyGithubSaveResult(toast, result)
         window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
-        toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
+        return
       }
-    } catch (error) { toast(error.message || 'Sync failed.') }
+      if (result.parkedWaiting) {
+        notifyGithubSaveResult(toast, result)
+        return
+      }
+      const shared = await pullAllSharedData({ force: true })
+      window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
+      if (!result.ok || current.phase === 'error') {
+        toast(result.error?.message || current.error || 'Sync failed. It will retry automatically.')
+      } else if (!shared.ok) {
+        toast(shared.errors[0]?.message || 'Some data could not sync. Try again.')
+      } else {
+        toast(result.flushed ? 'Saved to GitHub' : 'All data synced.')
+      }
+    } catch (error) { toast(error.message || 'Sync failed. It will retry automatically.') }
   }
   const visualState = !status.configured ? 'idle' : syncing ? 'syncing' : failed ? 'error' : waiting ? 'waiting' : saved ? 'saved' : 'idle'
   return (
@@ -415,6 +485,24 @@ function Topbar({ setOpen, workspaceActive, onSetupSync, toast }) {
 
 // Product categories offered in the Product Library add/edit kiosk or project form.
 const PRODUCT_CATEGORY_OPTIONS = ['Beds & Bunkbeds', 'Built in Cabinet', 'Displays & Mementos', 'Kiosks', 'Panels', 'Racks & Shelves', 'Reception Counters', 'Setup & Decoration', 'Tables & Kitchen Counters']
+const FORBIDDEN_PRODUCT_CATEGORIES = new Set(['Catalog PDF'])
+
+// Map a leftover import-source label (or empty value) onto a real taxonomy entry
+// so "Catalog PDF" cannot appear in the Category of products dropdown.
+const resolvedProductCategory = (category = '', name = '') => {
+  if (PRODUCT_CATEGORY_OPTIONS.includes(category)) return category
+  const inferred = catalogCategoryFor(name)
+  if (inferred) return inferred
+  if (!category || FORBIDDEN_PRODUCT_CATEGORIES.has(category)) return PRODUCT_CATEGORY_OPTIONS[0]
+  return category
+}
+
+const productCategorySelectOptions = (category = '') => {
+  if (category && !PRODUCT_CATEGORY_OPTIONS.includes(category) && !FORBIDDEN_PRODUCT_CATEGORIES.has(category)) {
+    return [category, ...PRODUCT_CATEGORY_OPTIONS]
+  }
+  return PRODUCT_CATEGORY_OPTIONS
+}
 
 function PageHeader({ eyebrow, title, description, actions }) {
   return (
@@ -497,7 +585,7 @@ function Dashboard({ content, plans, navigate, openContent, newContent, workspac
 
       <section className="panel upcoming-panel">
         <div className="panel-heading"><div><span className="eyebrow">UPCOMING</span><h3>Next planned content</h3></div><button className="text-button" onClick={() => navigate('planner')}>Manage planner <Icon name="arrow" size={15}/></button></div>
-        <div className="upcoming-row">{upcoming.length ? upcoming.map((plan) => <article key={plan.id}><time><b>{formatDisplayDateFromKey(plan.date).slice(0, 5)}</b><span>{formatDisplayDateFromKey(plan.date).slice(6)}</span></time><div><strong>{plan.title}</strong><small>{plan.type} · {plan.channel}</small></div><StatusPill>{plan.status}</StatusPill></article>) : <p className="settings-copy">No upcoming plans yet. Add one from Campaign Planner.</p>}</div>
+        <div className="upcoming-row">{upcoming.length ? upcoming.map((plan) => <article key={plan.id}><time><b>{formatDisplayDateFromKey(plan.date).slice(0, 5)}</b><span>{formatDisplayDateFromKey(plan.date).slice(6)}</span></time><div><strong>{plan.title}</strong><small>{plan.type} · {plan.channel}</small></div><StatusPill>{planItemTypeLabel(plan)}</StatusPill></article>) : <p className="settings-copy">No upcoming plans yet. Add one from Campaign Planner.</p>}</div>
       </section>
     </div>
   )
@@ -902,7 +990,7 @@ function ContentStudio({ content, deleteContent, generator, setGenerator, output
       {SHOW_STUDIO_TAB_BAR ? <div className="tab-bar"><button className={`bm-caption-tab ${tab === 'caption' ? 'active' : ''}`} onClick={() => setTab('caption')}><Icon name="sparkles"/>Caption generator</button>{SHOW_LEGACY_STUDIO_TABS ? <><button className={tab === 'generator' ? 'active' : ''} onClick={() => setTab('generator')}><Icon name="sparkles"/>Free Assist</button><button className={tab === 'library' ? 'active' : ''} onClick={() => setTab('library')}><Icon name="file"/>Content Library <em>{content.length}</em></button></> : null}</div> : null}
       {tab === 'caption' || !SHOW_LEGACY_STUDIO_TABS ? <BmCaptionStudio productOptions={productOptions} toast={toast} /> : tab === 'generator' ? <GeneratorForm form={generator} setForm={setGenerator} onGenerate={generate} output={output} onOutputChange={setOutput} saveDraft={saveDraft} workspaceActive={workspaceActive} toast={toast} productOptions={productOptions}/> : (
         <section className="panel content-library">
-          <div className="library-toolbar"><div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search content or product…"/></div><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option>{[...pipelineStages, 'Rejected'].map((stage) => <option key={stage}>{stage}</option>)}</select></div>
+          <div className="library-toolbar"><SearchField icon={<Icon name="search"/>} value={query} onChange={setQuery} placeholder="Search content or product…" aria-label="Search content or product"/><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All</option>{[...pipelineStages, 'Rejected'].map((stage) => <option key={stage}>{stage}</option>)}</select></div>
           <div className="content-table-wrap"><table className="content-table"><thead><tr><th>Content</th><th>Type</th><th>Rule check</th><th>Stage</th><th>Updated</th><th/></tr></thead><tbody>{visible.map((item) => <tr key={item.id}><td><span className="content-channel">f</span><div><strong>{item.title}</strong><small>{item.product}</small></div></td><td>{item.type}</td><td><StatusPill>{item.aiReview}</StatusPill></td><td><StatusPill>{item.stage}</StatusPill></td><td>{formatDisplayDateTime(item.updatedAt)}</td><td><div className="row-actions"><button onClick={() => openContent(item)} aria-label={`Edit ${item.title}`}><Icon name="edit"/></button><button onClick={() => deleteContent(item.id)} aria-label={`Delete ${item.title}`}><Icon name="trash"/></button></div></td></tr>)}</tbody></table></div>
           {!visible.length ? <div className="empty-list">No content matches this search.</div> : null}
         </section>
@@ -922,10 +1010,18 @@ const SHOW_PLANNER_TODAY_BUTTON = false
 const MONTH_CELL_LIMIT = 3
 const MONTH_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan }) {
+function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan, openPlanId, onOpenPlanHandled }) {
   const [monthAnchor, setMonthAnchor] = useState(() => startOfMonth(new Date()))
   const [expandedDay, setExpandedDay] = useState('')
+  const [requestedPlanId, setRequestedPlanId] = useState(null)
   const today = localDateKey()
+  useEffect(() => {
+    if (openPlanId == null || openPlanId === '') return
+    const plan = plans.find((item) => String(item.id) === String(openPlanId))
+    if (plan?.date) setMonthAnchor(startOfMonth(dateFromKey(plan.date)))
+    setRequestedPlanId(openPlanId)
+    onOpenPlanHandled?.()
+  }, [openPlanId, plans, onOpenPlanHandled])
   const monthDays = monthGridKeys(monthAnchor)
   const monthPrefix = localDateKey(monthAnchor).slice(0, 7)
   const plansByDate = plans.reduce((map, plan) => { (map[plan.date] = map[plan.date] || []).push(plan); return map }, {})
@@ -933,10 +1029,10 @@ function CampaignPlanner({ plans, openPlan, newPlan, deletePlan, savePlan }) {
   return (
     <div className="page planner-month-page">
       <PageHeader eyebrow={SHOW_PLANNER_HEADER_EYEBROW ? "Calendar Planner" : undefined} title="Calendar Planner" description="Calendar for marketing work: events, important posts and reminders." actions={<button className="button primary" onClick={() => newPlan(today)}><Icon name="plus"/>Add content</button>} />
-      <div className="planner-summary dynamic-planner-summary"><div><strong className="month-title-big">{formatMonthTitle(monthAnchor)}</strong></div><div className={`planner-nav${SHOW_PLANNER_TODAY_BUTTON ? '' : ' is-pair'}`}><button className="button secondary small" onClick={() => moveMonth(-1)}>← Previous</button>{SHOW_PLANNER_TODAY_BUTTON ? <button className="button secondary small" onClick={() => setMonthAnchor(startOfMonth(new Date()))}>Today</button> : null}<button className="button secondary small" onClick={() => moveMonth(1)}>Next →</button></div></div>
-      {!SHOW_CLASSIC_MONTH_GRID ? <PlannerMonthCalendar plans={plans} monthAnchor={monthAnchor} onSavePlan={savePlan} onDeletePlan={deletePlan} onMoreOptions={openPlan}/> : null}
-      {SHOW_CLASSIC_MONTH_GRID ? <section className="week-calendar month-calendar">{MONTH_WEEKDAYS.map((name) => <div className="month-weekday" key={`wd-${name}`}>{name}</div>)}{monthDays.map((date) => { const items = plansByDate[date] || []; const day = dateFromKey(date); const outside = !date.startsWith(monthPrefix); const expanded = expandedDay === date; const shown = expanded ? items : items.slice(0, MONTH_CELL_LIMIT); const extra = items.length - shown.length; return <div className={`calendar-day month-day ${date === today ? 'is-today' : ''} ${outside ? 'is-outside' : ''}`} key={date}><div className="calendar-day-head month-day-head"><strong>{day.getDate()}</strong></div><div className="calendar-items month-items">{shown.map((plan) => <button type="button" className={`calendar-item month-item ${stageClass(plan.status)}`} key={plan.id} onClick={() => openPlan(plan)} title={`${plan.title} · ${plan.type} · ${plan.status}`}><i className="month-dot" aria-hidden="true"/><strong data-user-content>{plan.title}</strong></button>)}{extra > 0 ? <button type="button" className="month-more" onClick={() => setExpandedDay(date)}>+{extra} more</button> : null}{expanded && items.length > MONTH_CELL_LIMIT ? <button type="button" className="month-more" onClick={() => setExpandedDay('')}>Show less</button> : null}</div></div>})}</section> : null}
-      <div className="planner-bottom-grid"><section className="panel campaign-section"><div className="panel-heading"><div><span className="eyebrow">SMART CAMPAIGN IDEAS</span><h3>Ready for planning</h3></div></div><div className="campaign-list">{campaignIdeas.map((idea,index) => <article key={idea.title}><span className="campaign-index">{String(index+1).padStart(2,'0')}</span><div><strong>{idea.title}</strong><p>{idea.objective}</p><small>{idea.pillar}</small></div><button className="button secondary small" onClick={() => newPlan(today, idea)}>Plan idea</button></article>)}</div></section><section className="panel plan-list-section"><div className="panel-heading"><div><span className="eyebrow">ALL PLANS</span><h3>{plans.length} total items</h3></div></div><div className="compact-plan-list">{[...plans].sort((a,b) => a.date.localeCompare(b.date)).map((plan) => <div key={plan.id}><button onClick={() => openPlan(plan)}><time>{formatDisplayDateFromKey(plan.date)}</time><span><strong>{plan.title}</strong><small>{plan.type}</small></span><StatusPill>{plan.status}</StatusPill></button><button className="delete-plan" onClick={() => deletePlan(plan.id)} aria-label={`Delete ${plan.title}`}><Icon name="trash" size={15}/></button></div>)}</div></section></div>
+      <div className="planner-summary dynamic-planner-summary"><div><PlannerMonthYearPicker monthAnchor={monthAnchor} onChange={setMonthAnchor} planYears={[...new Set(plans.map((plan) => Number(String(plan.date || '').slice(0, 4))).filter((year) => year >= 1990 && year <= 2100))]} /></div><div className={`planner-nav${SHOW_PLANNER_TODAY_BUTTON ? '' : ' is-pair'}`}><button className="button secondary small" onClick={() => moveMonth(-1)}>← Previous</button>{SHOW_PLANNER_TODAY_BUTTON ? <button className="button secondary small" onClick={() => setMonthAnchor(startOfMonth(new Date()))}>Today</button> : null}<button className="button secondary small" onClick={() => moveMonth(1)}>Next →</button></div></div>
+      {!SHOW_CLASSIC_MONTH_GRID ? <PlannerMonthCalendar plans={plans} monthAnchor={monthAnchor} onSavePlan={savePlan} onDeletePlan={deletePlan} onMoreOptions={openPlan} requestedPlanId={requestedPlanId} onRequestHandled={() => setRequestedPlanId(null)}/> : null}
+      {SHOW_CLASSIC_MONTH_GRID ? <section className="week-calendar month-calendar">{MONTH_WEEKDAYS.map((name) => <div className="month-weekday" key={`wd-${name}`}>{name}</div>)}{monthDays.map((date) => { const items = plansByDate[date] || []; const day = dateFromKey(date); const outside = !date.startsWith(monthPrefix); const expanded = expandedDay === date; const shown = expanded ? items : items.slice(0, MONTH_CELL_LIMIT); const extra = items.length - shown.length; return <div className={`calendar-day month-day ${date === today ? 'is-today' : ''} ${outside ? 'is-outside' : ''}`} key={date}><div className="calendar-day-head month-day-head"><strong>{day.getDate()}</strong></div><div className="calendar-items month-items">{shown.map((plan) => <button type="button" className={`calendar-item month-item ${stageClass(planItemTypeLabel(plan))}`} key={plan.id} onClick={() => openPlan(plan)} title={`${plan.title} · ${plan.type} · ${planItemTypeLabel(plan)}`}><i className="month-dot" aria-hidden="true"/><strong data-user-content>{plan.title}</strong></button>)}{extra > 0 ? <button type="button" className="month-more" onClick={() => setExpandedDay(date)}>+{extra} more</button> : null}{expanded && items.length > MONTH_CELL_LIMIT ? <button type="button" className="month-more" onClick={() => setExpandedDay('')}>Show less</button> : null}</div></div>})}</section> : null}
+      <div className="planner-bottom-grid"><section className="panel campaign-section"><div className="panel-heading"><div><span className="eyebrow">SMART CAMPAIGN IDEAS</span><h3>Ready for planning</h3></div></div><div className="campaign-list">{campaignIdeas.map((idea,index) => <article key={idea.title}><span className="campaign-index">{String(index+1).padStart(2,'0')}</span><div><strong>{idea.title}</strong><p>{idea.objective}</p><small>{idea.pillar}</small></div><button className="button secondary small" onClick={() => newPlan(today, idea)}>Plan idea</button></article>)}</div></section><section className="panel plan-list-section"><div className="panel-heading"><div><span className="eyebrow">ALL PLANS</span><h3>{plans.length} total items</h3></div></div><div className="compact-plan-list">{[...plans].sort((a,b) => a.date.localeCompare(b.date)).map((plan) => <div key={plan.id}><button onClick={() => openPlan(plan)}><time>{formatDisplayDateFromKey(plan.date)}</time><span><strong>{plan.title}</strong><small>{plan.type}</small></span><StatusPill>{planItemTypeLabel(plan)}</StatusPill></button><button className="delete-plan" onClick={() => deletePlan(plan.id)} aria-label={`Delete ${plan.title}`}><Icon name="trash" size={15}/></button></div>)}</div></section></div>
     </div>
   )
 }
@@ -946,67 +1042,6 @@ function KolContactLine({ item }) {
   const links = KOL_CONTACT_FIELDS.filter(([field]) => /^https?:\/\//i.test(item[field] || ''))
   if (!links.length && !item.phone) return null
   return <small className="mt-kol-contacts">{links.map(([field, label]) => <a key={field} href={item[field]} target="_blank" rel="noreferrer">{label}</a>)}{item.phone ? <a href={`tel:${item.phone.replace(/[^\d+]/g, '')}`}>{item.phone}</a> : null}</small>
-}
-
-// Uploads: accept originals up to 30 MB, then shrink in the browser so the stored
-// data URL stays under the 1.2 MB Apps Script / browser-storage cap. Apps Script is unchanged.
-const UPLOAD_ORIGINAL_MAX_BYTES = 30 * 1024 * 1024
-const STORED_IMAGE_MAX_BYTES = 1200000
-const KOL_IMAGE_MAX_SIDE = 1280
-const PRODUCT_IMAGE_MAX_SIDE = 1920
-const dataUrlBytes = (dataUrl) => Math.ceil(((dataUrl.split(',')[1] || '').length * 3) / 4)
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('This image could not be read.'))
-    reader.readAsDataURL(file)
-  })
-}
-async function shrinkImageToJpeg(file, maxSide) {
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('This image could not be read.')); img.src = objectUrl })
-    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-    const context = canvas.getContext('2d')
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    for (const quality of [0.82, 0.7, 0.55]) {
-      const dataUrl = canvas.toDataURL('image/jpeg', quality)
-      if (dataUrlBytes(dataUrl) <= STORED_IMAGE_MAX_BYTES) return dataUrl
-    }
-    throw new Error('Image is still larger than 1.2 MB after shrinking.')
-  } finally {
-    URL.revokeObjectURL(objectUrl)
-  }
-}
-async function shrinkKolImage(file) {
-  return shrinkImageToJpeg(file, KOL_IMAGE_MAX_SIDE)
-}
-// Keep a small original as-is so GIF animation and PNG transparency are preserved.
-// Larger photos are resized to JPEG so they still fit the 1.2 MB stored cap.
-async function prepareProductImage(file) {
-  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
-  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
-  if (file.size <= STORED_IMAGE_MAX_BYTES) return { dataUrl: await readFileAsDataUrl(file), name: file.name }
-  const dataUrl = await shrinkImageToJpeg(file, PRODUCT_IMAGE_MAX_SIDE)
-  const baseName = file.name.replace(/\.[^.]+$/, '') || 'image'
-  return { dataUrl, name: `${baseName}.jpg` }
-}
-
-async function prepareExtraImage(file, maxSide = PRODUCT_IMAGE_MAX_SIDE) {
-  if (!file.type.startsWith('image/')) throw new Error('Use a PNG, JPG, WEBP or GIF image.')
-  if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
-  const dataUrl = file.type === 'image/jpeg' && file.size <= STORED_IMAGE_MAX_BYTES
-    ? await readFileAsDataUrl(file)
-    : await shrinkImageToJpeg(file, maxSide)
-  const base = String(file.name || 'image').replace(/\.[^.]+$/, '') || 'image'
-  const blob = dataUrlToBlob(dataUrl)
-  return { dataUrl, blob, name: `${base}.jpg` }
 }
 
 // Browsers block opening data: URLs directly in a new tab, so open those as a blob.
@@ -1020,25 +1055,31 @@ function KolImageThumb({ url, alt, className }) {
   return <a className={className} href={url} target="_blank" rel="noreferrer" onClick={(event) => openKolImage(event, url)} title="Buka gambar"><img src={url} alt={alt}/></a>
 }
 
-function MarketingTools({ workspaceActive, toast }) {
+function MarketingTools({ workspaceActive, toast, openCampaignId, onOpenCampaignHandled }) {
   const [campaigns, setCampaigns] = useState(() => (workspaceActive ? [] : loadMarketingCampaigns()))
   const [localCount, setLocalCount] = useState(() => loadMarketingCampaigns().length)
   const [busy, setBusy] = useState(false)
   const filter = 'All'
   const [draft, setDraft] = useState(null)
   const [view, setView] = useState('campaigns')
+  const [addingKol, setAddingKol] = useState(false)
+  const [addingBunting, setAddingBunting] = useState(false)
+  const [directoryKols, setDirectoryKols] = useState(() => visibleDirectoryKols())
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
+  const imageLock = useRef(false)
+  const seenPhotoKeys = useRef(new Set())
   const pickImage = async (event) => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (!files.length) return
+    if (!files.length || imageLock.current) return
     const current = draft || {}
     const extras = normalizeExtraImageIds(current.extraImageIds)
     const hasPrimary = Boolean(current.imageDataUrl || current.imageUrl)
     const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length)
     if (room <= 0) { setImageError('You can add up to 6 images.'); return }
     const picked = files.slice(0, room)
+    imageLock.current = true
     setImageBusy(true)
     try {
       let imageDataUrl = current.imageDataUrl || ''
@@ -1046,24 +1087,35 @@ function MarketingTools({ workspaceActive, toast }) {
       let imageUrl = current.imageUrl || ''
       let removeImage = current.removeImage
       const nextExtras = [...extras]
+      const seenSrc = new Set([imageDataUrl, imageUrl].map(normalizePhotoSrc).filter(Boolean))
+      let skipped = 0
       for (const file of picked) {
         if (!file.type.startsWith('image/')) throw new Error('Pilih fail gambar (PNG, JPG, WEBP atau GIF).')
         if (file.size > UPLOAD_ORIGINAL_MAX_BYTES) throw new Error('Use an image file up to 30 MB.')
+        const key = looseFileSignature(file)
+        if (key && seenPhotoKeys.current.has(key)) { skipped += 1; continue }
         if (!imageDataUrl && !imageUrl) {
           const dataUrl = await shrinkKolImage(file)
-          const baseName = file.name.replace(/\.[^.]+$/, '') || 'kol'
+          if (seenSrc.has(normalizePhotoSrc(dataUrl))) { skipped += 1; continue }
           imageDataUrl = dataUrl
+          const baseName = file.name.replace(/\.[^.]+$/, '') || 'kol'
           imageName = `${baseName}.jpg`
           removeImage = false
+          seenSrc.add(normalizePhotoSrc(dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         } else {
           const prepared = await prepareExtraImage(file, KOL_IMAGE_MAX_SIDE)
+          if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
+          seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         }
       }
       setDraft((item) => (item ? { ...item, imageDataUrl, imageName, imageUrl, removeImage, extraImageIds: nextExtras } : item))
       setImageError(files.length > room ? 'You can add up to 6 images.' : '')
+      if (skipped) toast?.(skipped === 1 ? 'Photo already added.' : 'Those photos are already added.')
     } catch (error) { setImageError(error.message || 'This image could not be used.') }
-    finally { setImageBusy(false) }
+    finally { imageLock.current = false; setImageBusy(false) }
   }
   const removeKolAt = async (index) => {
     const current = draft
@@ -1086,14 +1138,57 @@ function MarketingTools({ workspaceActive, toast }) {
     if (removed) await deleteGalleryImage(removed.id)
     setDraft((item) => (item ? { ...item, extraImageIds: extras.filter((_, i) => i !== index - 1) } : item))
   }
+  const reorderKolPhotos = async (from, to, sources) => {
+    if (!draft || from === to || imageLock.current) return
+    imageLock.current = true
+    setImageBusy(true)
+    try {
+      const planned = planGalleryReorder(moveItem(sources, from, to), {
+        imageDataUrl: draft.imageDataUrl,
+        existingImageUrl: draft.imageUrl,
+        imageName: draft.imageName,
+        extraImageIds: draft.extraImageIds,
+      })
+      const next = await resolvePlannedReorder(planned)
+      setDraft((item) => item ? {
+        ...item,
+        imageDataUrl: next.imageDataUrl,
+        imageUrl: next.existingImageUrl,
+        imageName: next.imageName,
+        removeImage: false,
+        extraImageIds: next.extraImageIds,
+      } : item)
+    } catch (error) { setImageError(error.message || 'This image could not be moved.') }
+    finally { imageLock.current = false; setImageBusy(false) }
+  }
   const [notesMode, setNotesMode] = useState('text')
   const openDraft = (value) => {
     const extras = normalizeExtraImageIds(value.extraImageIds)
     setImageError('')
+    seenPhotoKeys.current = new Set()
     setNotesMode(value.tool === 'KOL' && (value.imageUrl || value.imageDataUrl || extras.length) ? 'image' : 'text')
     setDraft({ ...value, extraImageIds: extras })
   }
-  const startKolCampaign = (kol) => openDraft({ ...blankMarketingCampaign(), tool: 'KOL', name: `KOL: ${kol.name}`, tiktok: kol.tiktok || '', instagram: kol.instagram || '', facebook: kol.facebook || '', youtube: kol.youtube || '', phone: contactLinks(kol.businessContact).find((link) => link.type === 'whatsapp')?.label || '' })
+  useEffect(() => {
+    if (openCampaignId == null || openCampaignId === '') return
+    const campaign = campaigns.find((item) => String(item.id) === String(openCampaignId))
+    if (!campaign) return
+    setView('campaigns')
+    setAddingKol(false)
+    setAddingBunting(false)
+    openDraft(campaign)
+    onOpenCampaignHandled?.()
+  }, [openCampaignId, campaigns, onOpenCampaignHandled])
+  useEffect(() => {
+    const onSync = () => {
+      if (workspaceActive) return
+      const list = loadMarketingCampaigns()
+      setCampaigns(list)
+      setLocalCount(list.length)
+    }
+    window.addEventListener(CAMPAIGN_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(CAMPAIGN_SYNC_EVENT, onSync)
+  }, [workspaceActive])
   useEffect(() => {
     let cancelled = false
     setLocalCount(loadMarketingCampaigns().length)
@@ -1108,6 +1203,17 @@ function MarketingTools({ workspaceActive, toast }) {
     loadRemoteMarketingCampaigns().then((list) => { if (!cancelled) setCampaigns(list) }).catch((error) => toast?.(error.message || 'Could not load Marketing Tools from Google Sheet.')).finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
   }, [workspaceActive, toast])
+  useEffect(() => {
+    if (!workspaceActive && !USE_GITHUB_DATA) return undefined
+    let cancelled = false
+    ;(workspaceActive ? listGoogleKolSabah() : loadGitHubKols())
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || !rows.length) return
+        setDirectoryKols(visibleDirectoryKols(rows))
+      })
+      .catch(() => { /* keep bundled KOL directory */ })
+    return () => { cancelled = true }
+  }, [workspaceActive])
   const visible = filterMarketingCampaigns(campaigns, filter).filter((item) => item.status !== 'Hidden')
   const update = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }))
   const run = async (task, message) => {
@@ -1123,7 +1229,7 @@ function MarketingTools({ workspaceActive, toast }) {
         setCampaigns(saveMarketingCampaign(campaigns, draft))
         const savedDraft = draft
         setDraft(null)
-        if (USE_GITHUB_AUTOSAVE) {
+        if (USE_GITHUB_AUTOSAVE && isGithubAutosaveActive()) {
           toast?.('Saved on this device, waiting for GitHub')
           queueGithubKolPhotos(savedDraft).then((result) => notifyGithubSaveResult(toast, result))
         }
@@ -1138,64 +1244,77 @@ function MarketingTools({ workspaceActive, toast }) {
     run(() => deleteRemoteMarketingCampaign(campaigns, id), 'Campaign deleted from Google Sheet.')
   }
   const moveToSheet = () => run(async () => { const list = await moveLocalCampaignsToSheet(); setLocalCount(0); return list }, 'Local campaigns moved to Google Sheet.')
+  const pickedKolName = draft ? campaignKolName(draft, directoryKols) : ''
+  const pickCampaignKol = (event) => {
+    const name = event.target.value
+    const kol = directoryKols.find((item) => item.name === name)
+    setDraft((current) => ({ ...current, ...(kol ? campaignFieldsFromKol(kol) : { kolName: '', phone: current.phone }) }))
+  }
   return (
     <div className="page marketing-tools-page">
       <PageHeader title="Marketing Tools" description="Track Bunting, Billboard and KOL campaigns with cost and status." />
       {workspaceActive && localCount > 0 ? <p className="mt-storage-note">{localCount} campaign{localCount === 1 ? ' is' : 's are'} still saved only in this browser. <button className="button secondary small" disabled={busy} onClick={moveToSheet}>Move to Sheet</button></p> : null}
-      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => setView('campaigns')}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => setView('kol-sabah')}>KOL Sabah</button><button className="button primary small mt-add-campaign" onClick={() => openDraft(blankMarketingCampaign())}><Icon name="plus"/>Add campaign</button></div>
-      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} onStartCampaign={startKolCampaign}/> : (<>
+      <div className="tab-bar mt-view"><button className={view === 'campaigns' ? 'active' : ''} onClick={() => { setView('campaigns'); setAddingKol(false); setAddingBunting(false) }}>Campaigns</button><button className={view === 'kol-sabah' ? 'active' : ''} onClick={() => { setView('kol-sabah'); setDraft(null); setAddingBunting(false) }}>KOL Sabah</button><button className={view === 'bunting-billboard' ? 'active' : ''} onClick={() => { setView('bunting-billboard'); setDraft(null); setAddingKol(false) }}>Bunting & Billboard</button><button className="button primary small mt-add-campaign" onClick={() => view === 'kol-sabah' ? setAddingKol(true) : view === 'bunting-billboard' ? setAddingBunting(true) : openDraft(blankMarketingCampaign())}><Icon name="plus"/>{view === 'kol-sabah' ? 'Add KOL' : view === 'bunting-billboard' ? 'Add Bunting' : 'Add campaign'}</button></div>
+      {view === 'kol-sabah' ? <KolSabahDirectory workspaceActive={workspaceActive} adding={addingKol} onCloseAdd={() => setAddingKol(false)} toast={toast}/> : view === 'bunting-billboard' ? <BuntingBillboardDirectory campaigns={campaigns} onCampaignsChange={(list) => { setCampaigns(list); setLocalCount(list.length) }} workspaceActive={workspaceActive} adding={addingBunting} onCloseAdd={() => setAddingBunting(false)} toast={toast}/> : <>
       <section className="panel mt-list">
         
         {visible.length === 0 ? <div className="mt-empty"><strong>No campaigns yet.</strong><p>Click “Add campaign” to record your first {filter === 'All' ? 'Bunting, Billboard or KOL' : filter} campaign.</p></div> : (
           <div className="mt-poster-grid">
-            {visible.map((item) => <button type="button" key={item.id} className="mt-poster-card" onClick={() => openDraft(item)} aria-label={`Buka ${item.name}`}>{item.imageUrl || (item.extraImageIds || []).length ? <StoredImageGallery primarySrc={item.imageUrl} extraImageIds={item.extraImageIds} primaryName={item.imageName} alt={item.name} /> : <span className="mt-poster-empty">Tiada poster</span>}<strong data-user-content>{item.name}</strong></button>)}
+            {visible.map((item) => <article key={item.id} className="mt-poster-card"><button type="button" className="mt-poster-open" onClick={() => openDraft(item)} aria-label={`Buka ${item.name}`}>{item.imageUrl || (item.extraImageIds || []).length ? <StoredImageGallery primarySrc={item.imageUrl} extraImageIds={item.extraImageIds} primaryName={item.imageName} alt={item.name} /> : <span className="mt-poster-empty">Tiada poster</span>}</button><div className="mt-poster-title-row"><strong data-user-content>{item.name}</strong><CardEditButton label={`Edit ${item.name}`} onClick={() => openDraft(item)} /></div></article>)}
           </div>
         )}
       </section>
-      </>)}
+      </>}
       {draft ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
           <form className="modal plan-modal" onSubmit={save}>
             <div className="modal-head"><div>{SHOW_MT_FORM_EYEBROW ? <span className="eyebrow">MARKETING TOOLS</span> : null}<h2>{draft.id ? 'Edit campaign' : 'Add campaign'}</h2></div><button type="button" className="icon-button" onClick={() => setDraft(null)}><Icon name="close"/></button></div>
             <label>Campaign name<input required value={draft.name} onChange={update('name')} placeholder="e.g. Kota Kinabalu roadside billboard"/></label>
-            <div className="two-fields"><label>Tool<select value={draft.tool} onChange={update('tool')}>{MARKETING_TOOLS.map((tool) => <option key={tool}>{tool}</option>)}</select></label><label>Brand<input value={draft.brand} onChange={update('brand')}/></label></div>
+            <div className="two-fields"><label>Tool<select className="mt-select" data-dd-native aria-label="Tool" value={draft.tool} onChange={update('tool')}>{MARKETING_TOOLS.map((tool) => <option key={tool}>{tool}</option>)}</select></label><label>Brand<input value={draft.brand} onChange={update('brand')}/></label></div>
             {draft.tool === 'KOL' ? null : <label>Location / Platform<input value={draft.location} onChange={update('location')} placeholder="e.g. Jalan Tuaran / Instagram"/></label>}
-            <div className="two-fields"><label>Start date<input type="date" value={draft.startDate} onChange={update('startDate')}/></label><label>End date<input type="date" min={draft.startDate || undefined} value={draft.endDate} onChange={update('endDate')}/></label></div>
+            <div className="two-fields"><label>Start date<HubDatePicker value={draft.startDate} onChange={(next) => setDraft((current) => ({ ...current, startDate: next }))}/></label><label>End date<HubDatePicker min={draft.startDate || undefined} value={draft.endDate} onChange={(next) => setDraft((current) => ({ ...current, endDate: next }))}/></label></div>
             {draft.tool === 'KOL' ? (<>
-              <div className="two-fields"><label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label><label>Phone number (optional)<input type="tel" value={draft.phone || ''} onChange={update('phone')} placeholder="e.g. 012-345 6789"/></label></div>
-              <div className="two-fields">{KOL_CONTACT_FIELDS.slice(0, 2).map(([field, label]) => <label key={field}>{label} (optional)<input type="url" value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
-              <div className="two-fields">{KOL_CONTACT_FIELDS.slice(2).map(([field, label]) => <label key={field}>{label} (optional)<input type="url" value={draft[field] || ''} onChange={update(field)} placeholder="https://"/></label>)}</div>
+              <div className="two-fields"><label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label><label>KOL details<select className="mt-kol-picker mt-select" aria-label="Choose a KOL" value={pickedKolName} onChange={pickCampaignKol}><option value="">Choose a KOL</option>{directoryKols.map((kol) => <option key={kol.name} value={kol.name}>{kol.name}</option>)}{pickedKolName && !directoryKols.some((kol) => kol.name === pickedKolName) ? <option value={pickedKolName}>{pickedKolName}</option> : null}</select></label></div>
+              <label>Collab type<input value={draft.collab || ''} onChange={update('collab')} placeholder="product review / furniture process video / workshop visit / Event"/></label>
+              <div className="two-fields"><label>Place<input value={draft.place || ''} onChange={update('place')} placeholder="e.g. KKIP, Kota Kinabalu"/></label><label>Time<input value={draft.eventTime || ''} onChange={update('eventTime')} placeholder="e.g. 9:00 AM"/></label></div>
             </>) : (<>
-              {SHOW_MT_STATUS_FIELD || SHOW_MT_COST_NUMBER ? <div className="two-fields">{SHOW_MT_COST_NUMBER ? <label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label> : null}{SHOW_MT_STATUS_FIELD ? <label>Status<select value={draft.status} onChange={update('status')}>{MARKETING_TOOL_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label> : null}</div> : null}
+              {SHOW_MT_STATUS_FIELD || SHOW_MT_COST_NUMBER ? <div className="two-fields">{SHOW_MT_COST_NUMBER ? <label>Cost (RM)<input type="number" min="0" step="0.01" value={draft.cost} onChange={update('cost')}/></label> : null}{SHOW_MT_STATUS_FIELD ? <label>Status<select className="mt-select" aria-label="Status" value={draft.status} onChange={update('status')}>{MARKETING_TOOL_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label> : null}</div> : null}
               <label>Kos (RM)<input type="text" value={draft.costNote || ''} onChange={update('costNote')} placeholder="e.g. 500 / Barter: 1 Sukod Desk"/></label>
             </>)}
             {draft.tool === 'KOL' ? (
               <div className="mt-notes-field">
-                <div className="mt-notes-head">
-                  <label htmlFor="mt-notes-input">Notes</label>
-                  <div className="mt-notes-toggle" role="group" aria-label="Notes type">
-                    <button type="button" className={notesMode === 'text' ? 'active' : ''} aria-pressed={notesMode === 'text'} onClick={() => setNotesMode('text')}>Type notes</button>
-                    <button type="button" className={notesMode === 'image' ? 'active' : ''} aria-pressed={notesMode === 'image'} onClick={() => setNotesMode('image')}>Letak gambar</button>
-                  </div>
-                </div>
-                {notesMode === 'text' ? <textarea id="mt-notes-input" className="mt-notes-box" rows={3} value={draft.notes} onChange={update('notes')}/> : (
-                  <div className="mt-notes-box mt-notes-image">
-                    <ProductPhotoStrip
-                      primarySrc={draft.imageDataUrl || draft.imageUrl || ''}
-                      primaryName={draft.imageName || ''}
-                      extraImageIds={draft.extraImageIds}
-                      onAddFiles={pickImage}
-                      onRemoveAt={removeKolAt}
-                      onDownload={(item) => downloadProductPhoto(item.src, { name: draft.name || item.name || 'KOL' })}
-                      busy={imageBusy}
-                      error=""
-                      helper="You can add up to 6 images."
-                    />
-                  </div>
-                )}
+                <NotesChecklistField
+                  id="mt-notes-input"
+                  value={draft.notes}
+                  onChange={(notes) => setDraft((current) => ({ ...current, notes }))}
+                  rows={3}
+                  textareaClassName="mt-notes-box"
+                  extra={{
+                    label: 'Picture',
+                    active: notesMode === 'image',
+                    onSelect: () => setNotesMode('image'),
+                    onLeave: () => setNotesMode('text'),
+                    content: (
+                      <div className="mt-notes-box mt-notes-image">
+                        <ProductPhotoStrip
+                          primarySrc={draft.imageDataUrl || draft.imageUrl || ''}
+                          primaryName={draft.imageName || ''}
+                          extraImageIds={draft.extraImageIds}
+                          onAddFiles={pickImage}
+                          onRemoveAt={removeKolAt}
+                          onReorder={reorderKolPhotos}
+                          onDownload={(item) => downloadProductPhoto(item.src, { name: draft.name || item.name || 'KOL' })}
+                          busy={imageBusy}
+                          error=""
+                          helper="You can add up to 6 images."
+                        />
+                      </div>
+                    ),
+                  }}
+                />
                 {imageError ? <small className="mt-kol-image-error">{imageError}</small> : null}
               </div>
-            ) : <label>Notes<textarea rows={3} value={draft.notes} onChange={update('notes')}/></label>}
+            ) : <NotesChecklistField value={draft.notes} onChange={(notes) => setDraft((current) => ({ ...current, notes }))} rows={3} className="mt-notes-field"/>}
             <div className="modal-actions"><div>{draft.id ? <button type="button" className="button danger-subtle" onClick={() => remove(draft.id)}>Delete</button> : null}</div><div><button type="button" className="button secondary" onClick={() => setDraft(null)}>Cancel</button><button className="button primary" type="submit" disabled={busy || imageBusy}>{busy ? 'Saving…' : 'Save'}</button></div></div>
           </form>
         </div>
@@ -1331,22 +1450,60 @@ const SHOW_META_IMAGE_MATCHING = false
 // Hidden after the 20 Nov 2026 Product Library wipe. Set to true only after the Apps Script upsert fix is deployed.
 const SHOW_SYNC_NOTION_PRODUCTS = false
 
-function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteReference, onDeleteProduct, onExportEdits, deletedProductIds = [], hiddenProductNames = [], toast }) {
+function ExportEditsMenu({ onMarkdown, onPdf, onJson }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const onPointer = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    const onKey = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  const choose = (action) => {
+    setOpen(false)
+    action?.()
+  }
+  return (
+    <div className="export-edits-menu" ref={rootRef}>
+      <button className="button secondary small" type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Export edits</button>
+      {open ? (
+        <ul className="export-edits-panel" role="menu">
+          <li><button type="button" role="menuitem" onClick={() => choose(onMarkdown)}>Markdown (.md)</button></li>
+          <li><button type="button" role="menuitem" onClick={() => choose(onPdf)}>PDF (.pdf)</button></li>
+          <li><button type="button" role="menuitem" onClick={() => choose(onJson)}>JSON (.json)</button></li>
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActive, onSyncNotion, syncing, onSaveReference, onDeleteProduct, onExportEdits, deletedProductIds = [], hiddenProductNames = [], toast }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [showReferenceForm, setShowReferenceForm] = useState(false)
   const [reference, setReference] = useState({ id: '', name: '', category: PRODUCT_CATEGORY_OPTIONS[0], location: '', notes: '', material: '', dimensions: '', price: '', imageDataUrl: '', imageName: '', existingImageUrl: '', driveFileId: '', driveUrl: '', removeImage: false, extraImageIds: [], extraImageUrls: [], galleryChanged: false })
   const [imageError, setImageError] = useState('')
   const [imageBusy, setImageBusy] = useState(false)
+  const imageLock = useRef(false)
+  const seenPhotoKeys = useRef(new Set())
   const [savingReference, setSavingReference] = useState(false)
   const [imageSuggestions, setImageSuggestions] = useState([])
   const [loadingSuggestions, setLoadingSuggestions] = useState(false)
   const [confirmedImages, setConfirmedImages] = useState({})
   const [metaPosts, setMetaPosts] = useState([])
   const [selected, setSelected] = useState(null)
-  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(true)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  useEffect(() => { setDetailsOpen(false) }, [selected])
+  useEffect(() => { setDetailsOpen(true) }, [selected])
   useEffect(() => {
     if (!workspaceActive && !USE_GITHUB_DATA) {
       setMetaPosts([])
@@ -1372,11 +1529,22 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   }
   const categories = ['All', ...PRODUCT_CATEGORY_OPTIONS]
   const hiddenProductIds = useMemo(() => new Set(sanitizeIdList(deletedProductIds)), [deletedProductIds])
-  const hiddenNames = useMemo(() => new Set(hiddenProductNames.map(canonicalProductKey)), [hiddenProductNames])
+  // Raw hidden names only. Aliases are applied when checking a catalog card so
+  // that hiding "Tomodon" also hides "TOMODON Shawl/Sampin Organizer", but a
+  // hidden catalog stub must not hide the real library row it aliases to.
+  const hiddenNames = useMemo(() => new Set(hiddenProductNames.map(normalizeProductName)), [hiddenProductNames])
   const allProductsWithCatalog = useMemo(() => {
     const list = sanitizeRecordList(productData)
     const extra = catalogProductRecords.filter((catalog) => !list.some((product) => canonicalProductKey(product.name) === canonicalProductKey(catalog.name) || (product.id && String(product.id) === String(catalog.id)))).filter((catalog, index, rows) => rows.findIndex((entry) => canonicalProductKey(entry.name) === canonicalProductKey(catalog.name)) === index)
-    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenNames.has(canonicalProductKey(product.name)))
+    const hiddenByName = (name = '') => {
+      const raw = normalizeProductName(name)
+      const canon = canonicalProductKey(name)
+      // Hide exact names, and hide longer catalog aliases of a hidden short
+      // name (BESPOKE RACK also hides "BESPOKE RACK – Open Concept Modular Closet").
+      // A hidden long alias must not hide the short library row it aliases to.
+      return hiddenNames.has(raw) || (canon !== raw && hiddenNames.has(canon))
+    }
+    return [...list, ...extra].filter((product) => !hiddenProductIds.has(String(product.id)) && !hiddenByName(product.name))
   }, [productData, hiddenProductIds, hiddenNames])
   useEffect(() => {
     setSelected(current => {
@@ -1407,6 +1575,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const closeReferenceForm = () => {
     setReference(blankReference())
     setImageError('')
+    seenPhotoKeys.current = new Set()
     setShowReferenceForm(false)
     setConfirmDelete(false)
   }
@@ -1421,7 +1590,7 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     setReference({
       id: product.id || '',
       name: product.name || '',
-      category: product.category || PRODUCT_CATEGORY_OPTIONS[0],
+      category: resolvedProductCategory(product.category, product.name),
       location: product.location || '',
       notes: product.notes || '',
       material: product.material || '',
@@ -1441,8 +1610,9 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       baseProduct: product.isReference && !/^BR-\d+$/i.test(String(product.id)) ? null : product,
     })
     setImageError('')
+    seenPhotoKeys.current = new Set()
     setShowReferenceForm(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
   // Form "Edit" button: type the name of a product that already exists and press Edit to load it for editing.
   const loadExistingByName = () => {
@@ -1454,12 +1624,13 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
   const handleImage = async (event) => {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
-    if (!files.length) return
+    if (!files.length || imageLock.current) return
     const extras = normalizeExtraImageIds(reference.extraImageIds)
     const hasPrimary = Boolean(reference.imageDataUrl || reference.existingImageUrl)
     const room = MAX_GALLERY_IMAGES - ((hasPrimary ? 1 : 0) + extras.length + (reference.extraImageUrls || []).length)
     if (room <= 0) { setImageError('You can add up to 6 images.'); return }
     const picked = files.slice(0, room)
+    imageLock.current = true
     setImageBusy(true)
     setImageError('')
     try {
@@ -1468,22 +1639,34 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       let existingImageUrl = reference.existingImageUrl
       let removeImage = reference.removeImage
       const nextExtras = [...extras]
+      const seenSrc = new Set([imageDataUrl, existingImageUrl, ...(reference.extraImageUrls || [])].map(normalizePhotoSrc).filter(Boolean))
+      let skipped = 0
       for (const file of picked) {
+        const key = looseFileSignature(file)
+        if (key && seenPhotoKeys.current.has(key)) { skipped += 1; continue }
         if (!imageDataUrl && !existingImageUrl) {
-          const prepared = await prepareProductImage(file)
+          const prepared = await prepareExtraImage(file)
+          if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           imageDataUrl = prepared.dataUrl
           imageName = prepared.name
           removeImage = false
+          seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         } else {
           const prepared = await prepareExtraImage(file)
+          if (seenSrc.has(normalizePhotoSrc(prepared.dataUrl))) { skipped += 1; continue }
           nextExtras.push(await saveGalleryImage({ blob: prepared.blob, name: prepared.name, mimeType: prepared.blob.type }))
+          seenSrc.add(normalizePhotoSrc(prepared.dataUrl))
+          if (key) seenPhotoKeys.current.add(key)
         }
       }
       setReference((current) => ({ ...current, imageDataUrl, imageName, existingImageUrl, removeImage, extraImageIds: nextExtras, galleryChanged: true }))
       setImageError(files.length > room ? 'You can add up to 6 images.' : '')
+      if (skipped) toast?.(skipped === 1 ? 'Photo already added.' : 'Those photos are already added.')
     } catch (error) {
       setImageError(error.message || 'This image could not be used.')
     } finally {
+      imageLock.current = false
       setImageBusy(false)
     }
   }
@@ -1517,6 +1700,34 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     }
     setReference(current => ({ ...current, extraImageIds: extras.filter(entry => entry.id !== item?.id), galleryChanged: true }))
   }
+
+  const reorderProductPhotos = async (from, to, sources) => {
+    if (from === to || imageLock.current) return
+    imageLock.current = true
+    setImageBusy(true)
+    setImageError('')
+    try {
+      const planned = planGalleryReorder(moveItem(sources, from, to), {
+        imageDataUrl: reference.imageDataUrl,
+        existingImageUrl: reference.existingImageUrl,
+        imageName: reference.imageName,
+        extraImageIds: reference.extraImageIds,
+      })
+      const next = await resolvePlannedReorder(planned)
+      setReference((current) => ({
+        ...current,
+        imageDataUrl: next.imageDataUrl,
+        existingImageUrl: next.existingImageUrl,
+        imageName: next.imageName,
+        removeImage: false,
+        extraImageUrls: next.extraImageUrls,
+        extraImageIds: next.extraImageIds,
+        galleryChanged: true,
+      }))
+    } catch (error) { setImageError(error.message || 'This image could not be moved.') }
+    finally { imageLock.current = false; setImageBusy(false) }
+  }
+
 
   const saveReference = async (event) => {
     event.preventDefault()
@@ -1554,21 +1765,15 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       setSavingReference(false)
     }
   }
-  const removeReference = async (product) => {
-    if (!window.confirm(`Delete “${product.name}” and its saved reference image?`)) return false
-    try { await onDeleteReference(product); return true }
-    catch (error) { toast?.(error.message || 'Could not delete this product.'); return false }
-  }
-
   const selectedImage = selected ? (selected.imageDataUrl || confirmedImages[selected.id] || '') : ''
   const selectedIndex = selected ? Math.max(0, visible.findIndex((product) => (product.id || product.name) === (selected.id || selected.name))) : 0
   const modalVisualRef = useRef(null)
   const [modalPhotoSrc, setModalPhotoSrc] = useState('')
-  const [lightboxSrc, setLightboxSrc] = useState('')
+  const [lightbox, setLightbox] = useState(null)
   useEffect(() => {
     if (!selected) {
       setModalPhotoSrc('')
-      setLightboxSrc('')
+      setLightbox(null)
       return undefined
     }
     let observer
@@ -1593,25 +1798,30 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
     }
   }, [selected, selectedImage])
   useEffect(() => {
-    if (!lightboxSrc) return undefined
-    const onKey = (event) => { if (event.key === 'Escape') setLightboxSrc('') }
+    if (!lightbox) return undefined
+    const onKey = (event) => {
+      if (event.key === 'Escape') setLightbox(null)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lightboxSrc])
+  }, [lightbox])
 
   return (
     <div className="page product-library-page">
       <PageHeader eyebrow={SHOW_PRODUCT_LIBRARY_LABELS ? 'VERIFIED PRODUCT SOURCE' : undefined} title="Product Library" description="Use verified product details from BRUTTI sources. Notion sync can load the full product table through the secured backend." />
       <div className="product-library-top">
-        <div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products, category or price…"/></div>
+        <SearchField icon={<Icon name="search"/>} value={query} onChange={setQuery} placeholder="Search products, category or price…" aria-label="Search products, category or price"/>
         <select className="category-list" aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((value) => <option key={value} value={value}>{value}</option>)}</select>
         <span className="source-count">{productData.length} loaded</span>
-        <button className="button secondary small" type="button" onClick={onExportEdits}>Export edits</button>
+        <ExportEditsMenu
+          onMarkdown={() => toast(downloadProductLibraryMarkdown({ products: visible }).message)}
+          onPdf={() => toast(printProductLibraryPdf({ products: visible }).message)}
+          onJson={onExportEdits}
+        />
         {SHOW_SYNC_NOTION_PRODUCTS && workspaceActive && notionActive ? <button className="button secondary small" disabled={syncing} onClick={onSyncNotion}>{syncing ? 'Syncing…' : 'Sync Notion products'}</button> : null}
-        <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
+        <button className="button primary small" type="button" onClick={() => { setReference(blankReference()); setImageError(''); seenPhotoKeys.current = new Set(); setShowReferenceForm((open) => !open) }}><Icon name="plus"/>Add product</button>
       </div>
-      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={reference.category} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{(PRODUCT_CATEGORY_OPTIONS.includes(reference.category) || !reference.category ? PRODUCT_CATEGORY_OPTIONS : [reference.category, ...PRODUCT_CATEGORY_OPTIONS]).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><label className="form-label-center product-ref-notes">Notes<textarea rows="3" value={reference.notes} onChange={(event) => setReference((current) => ({ ...current, notes: event.target.value }))} placeholder="What was made, useful facts, story angle or details for future posts."/></label></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button><button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button>{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}
-      {confirmDelete ? (
+      {showReferenceForm ? <section className="panel" style={{ marginBottom: 20 }}>{SHOW_PRODUCT_LIBRARY_LABELS || reference.id ? <div className="panel-heading"><div>{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="eyebrow">FUTURE REFERENCE</span> : null}<h3>{reference.baseProduct ? 'Edit product' : reference.id ? 'Edit kiosk or project reference' : 'Save a past kiosk or project'}</h3></div></div> : null}<form onSubmit={saveReference}><div className="product-ref-fields"><div className="product-ref-identity"><label className="form-label-center">Product name<input required value={reference.name} onChange={(event) => setReference((current) => ({ ...current, name: event.target.value }))}/></label><label className="form-label-center">Category of products<select value={resolvedProductCategory(reference.category, reference.name)} onChange={(event) => setReference((current) => ({ ...current, category: event.target.value }))}>{productCategorySelectOptions(reference.category).map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>{SHOW_PRODUCT_EDIT_LOCATION ? <label className="form-label-center">Location<input value={reference.location} onChange={(event) => setReference((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Kota Kinabalu"/></label> : null}<div className="product-ref-details"><label className="form-label-center">Material & Finishing<input value={reference.material} onChange={(event) => setReference((current) => ({ ...current, material: event.target.value }))}/></label><label className="form-label-center">Dimensions<input value={reference.dimensions} onChange={(event) => setReference((current) => ({ ...current, dimensions: event.target.value }))}/></label><label className="form-label-center">Price<div className="price-input"><span className="price-input-prefix" data-lock-keep="true">Starts from RM</span><input value={priceAmountForInput(reference.price)} onChange={(event) => setReference((current) => ({ ...current, price: event.target.value }))} placeholder="1,500" autoComplete="off"/></div></label></div><div className="form-label-center product-ref-notes"><NotesChecklistField value={reference.notes} onChange={(notes) => setReference((current) => ({ ...current, notes }))} rows={3} placeholder="What was made, useful facts, story angle or details for future posts."/></div></div><div className="form-label-center"><label className="photo-field-heading">Image</label><ProductPhotoStrip primarySrc={reference.imageDataUrl || reference.existingImageUrl || ''} primaryName={reference.imageName || ''} extraImageIds={reference.extraImageIds} remoteImageUrls={reference.extraImageUrls || []} onAddFiles={handleImage} onRemoveAt={removeProductPhotoAt} onReorder={reorderProductPhotos} onDownload={(item, index) => downloadProductPhoto(item.src, { name: reference.name || item.name || 'Product' }, index)} busy={imageBusy} error={imageError} helper="You can add up to 6 images." accept="image/png,image/jpeg,image/webp,image/gif" /></div><div className="modal-actions product-ref-actions">{SHOW_PRODUCT_LIBRARY_LABELS ? <span className="settings-copy">{workspaceActive ? 'Saved to the shared Google Sheet and Drive.' : USE_GITHUB_DATA ? 'Disimpan dalam peranti ini sahaja (tidak dikongsi dengan team).' : 'Connect Google Workspace to save a shared team reference.'}</span> : null}<div className="product-ref-buttons"><button className="button primary" disabled={savingReference || imageBusy} type="submit">{savingReference ? 'Saving…' : 'Save'}</button><button className="button secondary" type="button" onClick={closeReferenceForm}>Cancel</button>{(reference.id || reference.baseProduct) ? <button className="button secondary" type="button" onClick={loadExistingByName}>Edit</button> : null}{(reference.id || reference.baseProduct?.id) ? <button className="button danger-subtle" type="button" onClick={() => setConfirmDelete(true)}>Delete</button> : null}</div></div></form></section> : null}      {confirmDelete ? (
         <div className="idea-overlay product-delete-overlay" role="dialog" aria-modal="true" aria-labelledby="product-delete-title" onClick={() => setConfirmDelete(false)}>
           <div className="modal plan-modal product-delete-dialog" onClick={(event) => event.stopPropagation()}>
             <h2 id="product-delete-title">Delete this product?</h2>
@@ -1625,20 +1835,27 @@ function ProductLibrary({ onUseProduct, productData, workspaceActive, notionActi
       {SHOW_META_IMAGE_MATCHING ? <section className="panel image-match-panel"><div className="panel-heading"><div><span className="eyebrow">META IMAGE MATCHING</span><h3>Cadangan gambar daripada post Brutti</h3><p className="settings-copy">Hanya padanan nama produk atau SKU yang jelas dipaparkan. Sahkan secara manual sebelum gambar baharu menggantikan sumber katalog atau Notion.</p></div><button className="button secondary small" disabled={!workspaceActive || loadingSuggestions} onClick={loadImageSuggestions}>{loadingSuggestions ? 'Menyemak…' : 'Cari padanan Meta'}</button></div>{strictSuggestions.length ? <div className="image-suggestion-list">{strictSuggestions.map((item) => { const candidate = item.candidates?.[0]; return <article key={item.productId}><div><strong>{item.productName}</strong><small>{candidate ? `${candidate.platform === 'instagram' ? 'Instagram' : 'Facebook'} · Nama atau SKU jelas` : 'Tiada cadangan yakin'}</small><span className="confidence-badge strong">Jelas</span></div>{candidate ? <><img src={candidate.imageUrl} alt="Meta post suggestion"/><button className="button primary small" onClick={() => confirmImage(item.productId, candidate.postId)}>Sahkan gambar</button></> : null}</article>})}</div> : <p className="settings-copy">{imageSuggestions.length ? 'Tiada padanan nama atau SKU yang jelas dalam post yang sudah disync.' : 'Tekan “Cari padanan Meta” untuk scan semua caption Meta yang sudah disync.'}</p>}</section> : null}
       <div className="product-browse">
       {SHOW_PRODUCT_PHOTO_NOTE ? <p className="settings-copy">Kad tanpa gambar akan paparkan foto daripada post Facebook atau Instagram yang sudah disync, hanya jika kapsyen menyebut nama produk atau SKU dengan jelas. Padanan yang tidak jelas kekal placeholder.</p> : null}
-        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={product.galleryCleared || (photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.localOnly ? <small className="settings-copy">Local draft — save to share</small> : null}{product.syncRecoveryNeeded ? <small className="settings-copy">Older edit needs review — open and save again</small> : null}<button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button></div></article></AppErrorBoundary> })}</div>
+        <div className="product-grid">{visible.map((product,index) => { const savedImage = product.imageDataUrl || confirmedImages[product.id] || ''; return <AppErrorBoundary key={product.id || product.name || index} fallback={<article className="product-card"><div className="product-card-body"><h3>{product.name || 'Product'}</h3><p className="settings-copy">This product card could not be shown. Your saved data is still in this browser.</p></div></article>}><article className="product-card" data-photo-override={product.galleryCleared || (photoOverrideFor(product) && !product.imageDataUrl && !product.sharedSnapshotRevision) ? '1' : undefined}><ProductLibraryVisual product={product} index={index} savedImage={savedImage} matches={metaPhotos}/><div className="product-card-body"><h3>{product.name}</h3>{product.syncRecoveryNeeded ? <small className="settings-copy">Older edit needs review — open and save again</small> : null}<div className="card-actions-row"><button type="button" className="button secondary small" onClick={() => setSelected(product)}>View details</button><CardEditButton label={`Edit ${product.name}`} onClick={() => editReference(product)} /></div></div></article></AppErrorBoundary> })}</div>
         {selected ? (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelected(null)}>
           <div className="modal plan-modal product-modal" role="dialog" aria-modal="true" aria-label={`${selected.name} details`} data-photo-override={selected.galleryCleared || photoOverrideFor(selected) ? '1' : undefined}>
-            <div className="modal-head"><div>{SHOW_PRODUCT_MODAL_EYEBROW ? <span className="eyebrow">PRODUCT LIBRARY</span> : null}<h2>{selected.name}</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={() => setSelected(null)}>✕</button></div>
-            <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc || SHOW_PRODUCT_EDIT_BUTTON ? <div className="product-photo-actions">{modalPhotoSrc ? <><button type="button" className="button secondary small" onClick={() => setLightboxSrc(modalPhotoSrc)}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}</div>
-            <div className="product-modal-body">{SHOW_PRODUCT_ID_BADGE || selected.category ? <div><span>{[SHOW_PRODUCT_ID_BADGE ? selected.id : '', selected.category].filter(Boolean).join(' · ')}</span></div> : null}{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}{(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}{selected.isReference ? <div className="row-actions" style={{ marginTop: 12 }}><button className="button secondary small" type="button" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit reference</button><button className="button danger-subtle small" type="button" onClick={async () => { if (await removeReference(selected)) setSelected(null) }}>Delete reference</button></div> : null}</div>
+            <div className="modal-head"><div>{SHOW_PRODUCT_MODAL_EYEBROW ? <span className="eyebrow">PRODUCT LIBRARY</span> : null}<h2>{selected.name}</h2>{SHOW_PRODUCT_ID_BADGE || selected.category ? <span className="product-modal-category">{[SHOW_PRODUCT_ID_BADGE ? selected.id : '', selected.category].filter(Boolean).join(' · ')}</span> : null}</div><button type="button" className="icon-button" aria-label="Close" onClick={() => setSelected(null)}>✕</button></div>
+            <div className="product-modal-visual" ref={modalVisualRef}><ProductLibraryVisual product={selected} index={selectedIndex} savedImage={selectedImage} matches={metaPhotos} fit="contain"/>{modalPhotoSrc || SHOW_PRODUCT_EDIT_BUTTON ? <div className="product-photo-actions">{modalPhotoSrc ? <><button type="button" className="button secondary small" onClick={() => { const gallery = modalVisualRef.current?.querySelector(".product-gallery"); let sources = []
+              try { sources = JSON.parse(gallery?.dataset.gallerySources || '[]') } catch { sources = [] }
+              if (!Array.isArray(sources) || !sources.length) sources = [modalPhotoSrc].filter(Boolean)
+              setLightbox({ sources, index: Number(gallery?.dataset.galleryIndex || 0) })
+            }}>View full picture</button><button type="button" className="button secondary small" onClick={() => downloadProductPhoto(modalPhotoSrc, selected, Number(modalVisualRef.current?.querySelector('.product-gallery')?.dataset.galleryIndex || 0))}>Download</button></> : null}{SHOW_PRODUCT_EDIT_BUTTON ? <button type="button" className="button secondary small" onClick={() => { const product = selected; setSelected(null); editReference(product) }}>Edit</button> : null}</div> : null}
+            {(selected.dimensions || selected.material || String(selected.price || '').trim()) ? <div className="product-details-block"><button type="button" className="product-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>Product details</button>{detailsOpen ? <div className="product-details-list">{selected.dimensions ? <div className="product-detail-row"><span>Dimensions</span><p>{selected.dimensions}</p></div> : null}{selected.material ? <div className="product-detail-row"><span>Material & Finishing</span><p>{selected.material}</p></div> : null}{String(selected.price || '').trim() ? <div className="product-detail-row"><span>Price</span><p>{selected.price}</p></div> : null}</div> : null}</div> : null}
+            </div>
+            <div className="product-modal-body">{SHOW_CREATE_PRODUCT_CONTENT ? <button className="text-button" type="button" onClick={() => { const product = selected; setSelected(null); onUseProduct(product) }}>Create product content <Icon name="arrow" size={15}/></button> : null}</div>
           </div>
         </div>
         ) : null}
-        {lightboxSrc ? (
-        <div className="product-lightbox" role="dialog" aria-modal="true" aria-label="Full picture" onMouseDown={(event) => event.target === event.currentTarget && setLightboxSrc('')}>
-          <button type="button" className="icon-button" aria-label="Close" onClick={() => setLightboxSrc('')}>✕</button>
-          <img src={lightboxSrc} alt={selected?.name || 'Product photo'} />
+        {lightbox?.sources?.length ? (
+        <div className="product-lightbox" role="dialog" aria-modal="true" aria-label="Full picture" onMouseDown={(event) => event.target === event.currentTarget && setLightbox(null)}>
+          <button type="button" className="icon-button product-lightbox-close" aria-label="Close" onClick={() => setLightbox(null)}>✕</button>
+          {selected?.name ? <p className="product-lightbox-title">{selected.name}</p> : null}
+          <ProductImageGallery sources={lightbox.sources.map((src, index) => ({ src, id: `lightbox-${index}` }))} initialIndex={lightbox.index} alt={selected?.name || 'Product photo'} fit="contain" className="product-lightbox-gallery" imgClassName="product-lightbox-photo" showArrows showDots plainImg/>
         </div>
         ) : null}
       {!visible.length ? <div className="empty-list">No products match this search.</div> : null}</div>
@@ -1656,7 +1873,7 @@ function AssetLibrary({ toast, workspaceActive, driveActive, onUseAsset }) {
     <div className="page">
       <PageHeader eyebrow="CREATIVE SOURCE FILES" title="Asset Library" description={SHOW_GOOGLE_WORKSPACE_PROMPTS ? "Choose an approved Drive visual and send it directly into Content Studio." : "Reference files for content. Upload stays in this browser."} actions={<button className="button secondary" onClick={() => toast(SHOW_GOOGLE_WORKSPACE_PROMPTS ? 'Upload new assets through the controlled Google Drive folder.' : 'Add a file from this device.')}><Icon name="plus"/>Add asset</button>} />
       <div className="asset-summary"><article><strong>{assets.length}</strong><span>{driveAssets.length ? 'Drive assets loaded' : 'Confirmed references'}</span></article>{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <article><strong>{driveAssets.length}</strong><span>Direct Drive files connected</span></article> : null}{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <article><strong>{driveActive ? 'Ready' : 'Pending'}</strong><span>Secure Drive connection</span></article> : null}</div>
-      <section className="panel asset-panel"><div className="library-toolbar"><div className="search-box"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search assets…"/></div>{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <span className={`status-chip ${driveActive ? 'connected' : 'pending'}`}><span/>{driveActive ? 'Drive connected' : 'Drive sync pending'}</span> : null}</div><div className="asset-grid">{visible.map((asset,index) => <article key={asset.id || asset.name}><div className={`asset-preview asset-${index%4}`}><Icon name="image" size={28}/><span>{String(index+1).padStart(2,'0')}</span></div><div><strong>{asset.name}</strong><p>{driveAssets.length ? asset.mimeType || 'Google Drive asset' : 'Reference record · product asset'}</p><div><StatusPill>{driveAssets.length ? 'Connected' : 'Verified name'}</StatusPill>{driveAssets.length ? <button className="asset-use-button" onClick={() => onUseAsset(asset)} aria-label={`Use ${asset.name} in content`}><Icon name="arrow"/></button> : (SHOW_GOOGLE_WORKSPACE_PROMPTS ? <button onClick={() => toast('Connect Google Drive to attach this visual.')}><Icon name="chevron"/></button> : null)}</div></div></article>)}</div></section>
+      <section className="panel asset-panel"><div className="library-toolbar"><SearchField icon={<Icon name="search"/>} value={query} onChange={setQuery} placeholder="Search assets…" aria-label="Search assets"/>{SHOW_GOOGLE_WORKSPACE_PROMPTS ? <span className={`status-chip ${driveActive ? 'connected' : 'pending'}`}><span/>{driveActive ? 'Drive connected' : 'Drive sync pending'}</span> : null}</div><div className="asset-grid">{visible.map((asset,index) => <article key={asset.id || asset.name}><div className={`asset-preview asset-${index%4}`}><Icon name="image" size={28}/><span>{String(index+1).padStart(2,'0')}</span></div><div><strong>{asset.name}</strong><p>{driveAssets.length ? asset.mimeType || 'Google Drive asset' : 'Reference record · product asset'}</p><div><StatusPill>{driveAssets.length ? 'Connected' : 'Verified name'}</StatusPill>{driveAssets.length ? <button className="asset-use-button" onClick={() => onUseAsset(asset)} aria-label={`Use ${asset.name} in content`}><Icon name="arrow"/></button> : (SHOW_GOOGLE_WORKSPACE_PROMPTS ? <button onClick={() => toast('Connect Google Drive to attach this visual.')}><Icon name="chevron"/></button> : null)}</div></div></article>)}</div></section>
     </div>
   )
 }
@@ -1720,7 +1937,7 @@ function Analytics({ content, plans, productData, integrations, workspaceActive,
   const sources = [['Follower export','Facebook','12,001 records','Imported snapshot'],['Reaction export','Facebook','728 records','Imported snapshot'],['Media archive','Facebook','7,062 files','Reference count'],['Product source','Notion / Google',`${productData.length} loaded`,productData.length >= 88 ? 'Full product set' : 'Partial sync'],['Facebook posts','Facebook',`${facebookCount} synced`,facebookCount ? 'Connected' : 'No post snapshot'],['Instagram posts','Instagram',`${instagramCount} synced`,instagramCount ? 'Connected' : 'No post snapshot'],['Meta Insights','Facebook / Instagram',metaInsights?.sourceUpdatedAt ? `Synced · ${metaInsights.syncedPostCount || 0} posts` : 'Awaiting sync',metaInsights?.sourceUpdatedAt ? 'Verified source' : 'Sync required']]
   const stages = ['Draft','AI Generated','Review','Approved','Scheduled','Published']
   const maxCount = Math.max(1, ...stages.map((stage) => content.filter((item) => item.stage === stage).length))
-  const scheduledPlans = plans.filter((plan) => plan.status === 'Scheduled').length
+  const scheduledPlans = plans.filter((plan) => String(plan.date || '') >= localDateKey()).length
   const published = content.filter((item) => item.stage === 'Published').length
   const withAssets = content.filter((item) => item.driveFileId).length
   return (
@@ -1762,7 +1979,7 @@ function Settings({ toast, resetWorkspace, workspaceActive, integrations, onRefr
   const settingsSections = [
     { id: 'display', title: 'Display', description: 'Brightness and light or dark mode', icon: 'monitor' },
     { id: 'access', title: 'Access', description: SHOW_GOOGLE_CONNECT ? 'Workspace key, connection and review rules' : 'Data source and review rules', icon: 'key' },
-    { id: 'github-save', title: 'GitHub save', description: 'Save product edits to GitHub', icon: 'file' },
+    { id: 'github-save', title: 'GitHub Access', description: 'Save product edits to GitHub', icon: 'file' },
     { id: 'notification', title: 'Notification', description: 'Action Center reminders', icon: 'bell' },
     { id: 'language', title: 'Language', description: 'Bahasa Melayu / English', icon: 'globe' },
   ]
@@ -1879,10 +2096,10 @@ function PlanEditor({ item, onClose, onSave, onDelete, productOptions }) {
   const update = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }))
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <form className="modal plan-modal" onSubmit={(event) => { event.preventDefault(); onSave({ ...draft, objective: buildPlanObjective(parts) }) }}>
+      <form className="modal plan-modal" onSubmit={(event) => { event.preventDefault(); const type = normalizePlanItemType(draft.status) || draft.status || DEFAULT_PLAN_ITEM_TYPE; onSave(withPlanItemType({ ...draft, objective: buildPlanObjective({ ...parts, kind: type }) }, type)) }}>
         <div className="modal-head"><div><span className="eyebrow">CAMPAIGN PLANNER</span><h2>{draft.id ? 'Edit content plan' : 'Add content plan'}</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close"/></button></div>
         <label>Plan title<input required value={draft.title} onChange={update('title')} placeholder="e.g. AHTAM XL product highlight"/></label>
-        <div className="two-fields"><label>Date<input required type="date" value={draft.date} onChange={update('date')}/></label><label>Status<select value={draft.status} onChange={update('status')}><option>Idea</option><option>Draft</option><option>Review</option><option>Approved</option><option>Scheduled</option><option>Published</option></select></label></div>
+        <div className="two-fields"><label>Date<HubDatePicker required value={draft.date} onChange={(next) => setDraft((current) => ({ ...current, date: next }))}/></label><label>Type<select aria-label="Type" value={normalizePlanItemType(draft.status) || draft.status || DEFAULT_PLAN_ITEM_TYPE} onChange={update('status')}>{planTypeSelectOptions(draft.status).map((type) => <option key={type}>{type}</option>)}</select></label></div>
         {SHOW_PLAN_TYPE_CHANNEL_PRODUCT ? <><div className="two-fields"><label>Content type<select value={draft.type} onChange={update('type')}><option>Brand Awareness</option><option>Product Highlight</option><option>Educational</option><option>Behind the Scenes</option><option>Customer Story</option></select></label><label>Channel<select value={draft.channel} onChange={update('channel')}><option>Facebook</option></select></label></div>
         <label>Product<select value={draft.product} onChange={update('product')}><option>General / No Product</option>{productOptions.map((product) => <option key={product.id || product.name} value={product.name}>{product.name}</option>)}</select></label></> : null}
         {!SHOW_PLAN_TYPE_CHANNEL_PRODUCT ? <><label>Notes<textarea rows="4" value={parts.note} onChange={(event) => setParts((current) => ({ ...current, note: event.target.value }))} data-user-content/></label><PlannerChecklist items={parts.items} onChange={(items) => setParts((current) => ({ ...current, items }))}/></> : null}
@@ -1893,6 +2110,24 @@ function PlanEditor({ item, onClose, onSave, onDelete, productOptions }) {
 }
 
 function App() {
+  // Warm secondary tools after the initial render so previously visited/PWA
+  // sessions can retain these chunks offline without delaying the Dashboard.
+  useEffect(() => {
+    if (navigator.onLine === false || navigator.connection?.saveData) return
+    const warm = () => {
+      void Promise.allSettled([
+        loadBmCaptionStudio(), loadKolSabahDirectory(),
+        loadBuntingBillboardDirectory(), loadFilesHub(),
+      ])
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(warm, 1800)
+    return () => window.clearTimeout(id)
+  }, [])
+
   const [page, setCurrentPage] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('page')
     return navigation.some((item) => item.id === requested) ? requested : 'dashboard'
@@ -1911,6 +2146,10 @@ function App() {
   const [plans, setPlans] = useStoredState('brutti-plans-v2', initialPlans)
   const [activeContent, setActiveContent] = useState(null)
   const [activePlan, setActivePlan] = useState(null)
+  const [openPlanId, setOpenPlanId] = useState(null)
+  const [openCampaignId, setOpenCampaignId] = useState(null)
+  const studioContentRef = useRef(content)
+  studioContentRef.current = content
   const [toastMessage, setToastMessage] = useState('')
   const toastTimer = useRef(null)
   const [generator, setGenerator] = useState({ title:'', platform:'Facebook', type:'Behind the Scenes', product:'General / No Product', language:'Bahasa Melayu', tone:'Brutti Sabahan Casual', length:'short', brief:'', includeHashtags:true, driveFileId:'', assetName:'', driveLink:'' })
@@ -1926,14 +2165,131 @@ function App() {
   const [integrations, setIntegrations] = useState({ appsScript:false, sheets:false, drive:false, notion:false, meta:false })
   // Checked before the first save so a device that already has notes is never overwritten.
   const [seedNeeded] = useState(() => (USE_GITHUB_DATA ? { plans: deviceListNeedsSeed('brutti-plans-v2', initialPlans), content: deviceListNeedsSeed('brutti-content-v2', initialContent) } : { plans: false, content: false }))
+  // Phone push: send the small reminder snapshot after planner saves/deletes and on app open.
+  useEffect(() => { schedulePlannerSync() }, [plans])
+  // Shared Calendar Planner: same tasks on every device (Worker KV, workspace key).
+  const plansRef = useRef(plans)
+  useEffect(() => { plansRef.current = plans; plannerSync(initialPlans).noteLocalChange(plans) }, [plans])
+  useEffect(() => plannerSync(initialPlans).start({ getPlans: () => plansRef.current, applyPlans: (update) => setPlans(update) }), [setPlans])
+  // Shared Content Studio: same content records on laptop and phone (Worker KV).
+  const sharedStudioContentRef = useRef(content)
+  useEffect(() => { sharedStudioContentRef.current = content; contentSync(initialContent).noteLocalChange(content) }, [content])
+  useEffect(() => contentSync(initialContent).start({
+    // Read the saved list so edits written straight to localStorage are picked up too.
+    getItems: () => {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem('brutti-content-v2') || 'null')
+        if (Array.isArray(stored)) return stored
+      } catch { /* fall back to the in-memory list */ }
+      return sharedStudioContentRef.current
+    },
+    applyItems: (payload) => setContent((current) => {
+      let base = current
+      try {
+        const stored = JSON.parse(window.localStorage.getItem('brutti-content-v2') || 'null')
+        if (Array.isArray(stored)) base = stored
+      } catch { /* use state */ }
+      const next = mergeSharedIntoLocal(base, payload)
+      return next.length === current.length && next.every((row, index) => row === current[index]) ? current : next
+    }),
+  }), [setContent])
+  // Shared Idea Vault: same saved ideas on laptop and phone (Worker KV).
+  useEffect(() => {
+    const sync = ideaSync()
+    const stop = sync.start({ getItems: () => readLocalIdeas(), applyItems: (payload) => applyIdeaShared(payload) })
+    const onLocal = (event) => { if (event.detail?.source !== 'sync') sync.noteLocalChange(readLocalIdeas()) }
+    window.addEventListener(IDEAS_CHANGED_EVENT, onLocal)
+    return () => { stop(); window.removeEventListener(IDEAS_CHANGED_EVENT, onLocal) }
+  }, [])
+  // Shared workspace notes (Content Direction, KOL approach picks, Asset Library metadata).
+  useEffect(() => {
+    const sync = workspaceNotesSync()
+    const stop = sync.start({ getItems: () => readLocalWorkspaceNotes(), applyItems: (payload) => applyWorkspaceNotesShared(payload) })
+    const onLocal = (event) => { if (event.detail?.source !== 'sync') sync.noteLocalChange(readLocalWorkspaceNotes()) }
+    window.addEventListener(WORKSPACE_NOTES_CHANGED_EVENT, onLocal)
+    return () => { stop(); window.removeEventListener(WORKSPACE_NOTES_CHANGED_EVENT, onLocal) }
+  }, [])
+  // Shared Files Hub: start on any page so laptop folders upload even if Files is not open.
+  useEffect(() => filesSync().start({
+    getItems: () => listHubMeta(),
+    applyShared: (payload) => applyHubShared(payload),
+    readBlob: hubFileDataUrl,
+  }), [])
+  useEffect(() => campaignSync().start({
+    getItems: () => loadMarketingCampaigns(),
+    applyShared: applyCampaignShared,
+    readPhotos: readCampaignPhotos,
+  }), [])
 
   const toast = useCallback((message) => {
     setToastMessage(message)
     window.clearTimeout(toastTimer.current)
     toastTimer.current = window.setTimeout(() => setToastMessage(''), 3200)
   }, [])
+  // Surface a planner share failure once (401/network). 404 retries quietly after a short wait.
+  useEffect(() => {
+    let last = ''
+    const onSync = () => {
+      const error = plannerSync(initialPlans).state().lastError || ''
+      if (error && error !== last) toast('Calendar planner belum dapat sync sekarang. Hub akan cuba lagi sendiri.')
+      last = error
+    }
+    window.addEventListener(PLANNER_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(PLANNER_SYNC_EVENT, onSync)
+  }, [toast])
+  useEffect(() => {
+    let last = ''
+    const onSync = () => {
+      const error = filesSync().state().lastError || ''
+      if (error && error !== last) toast('Files belum dapat sync sekarang. Hub akan cuba lagi sendiri.')
+      last = error
+    }
+    window.addEventListener(FILES_SYNC_EVENT, onSync)
+    return () => window.removeEventListener(FILES_SYNC_EVENT, onSync)
+  }, [toast])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+  useEffect(() => {
+    const onOpen = (event) => {
+      const target = event.detail || {}
+      if (target.page) {
+        setPage(target.page)
+        window.scrollTo({ top: 0 })
+      }
+      if (target.kind === 'plan' && target.id != null) {
+        setActiveContent(null)
+        setActivePlan(null)
+        setOpenPlanId(target.id)
+      } else if (target.kind === 'content' && target.id != null) {
+        const item = studioContentRef.current.find((entry) => String(entry.id) === String(target.id))
+        setActivePlan(null)
+        if (item) setActiveContent(item)
+      } else if (target.kind === 'campaign' && target.id != null) {
+        setActiveContent(null)
+        setActivePlan(null)
+        setOpenCampaignId(target.id)
+      }
+    }
+    window.addEventListener(OPEN_HUB_ITEM_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_HUB_ITEM_EVENT, onOpen)
+  }, [setPage])
+  // Phone notification tap: open the exact planner item once the planner has it (waits a few
+  // seconds for the shared planner to sync, then says so instead of failing silently).
+  const [notificationItem, setNotificationItem] = useState(null)
+  useEffect(() => startNotificationDeepLink((id) => setNotificationItem({ id, at: Date.now() })), [])
+  useEffect(() => {
+    if (!notificationItem) return undefined
+    if (plans.some((plan) => String(plan.id) === String(notificationItem.id))) {
+      openHubItem({ page: 'planner', kind: 'plan', id: notificationItem.id })
+      setNotificationItem(null)
+      return undefined
+    }
+    const timer = window.setTimeout(() => {
+      toast('Task dari notification tu ndak jumpa. Mungkin sudah dipadam, atau belum sempat sync.')
+      setNotificationItem(null)
+    }, Math.max(0, notificationItem.at + NOT_FOUND_WAIT_MS - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [notificationItem, plans, toast])
   useEffect(() => {
     if (productDraftError || deletedDraftError) toast(productDraftError || deletedDraftError)
   }, [productDraftError, deletedDraftError, toast])
@@ -1977,7 +2333,11 @@ function App() {
     const sync = () => { metadata(); pull() }
     const visibility = () => { if (document.visibilityState === 'visible') sync() }
     sync()
-    const timer = window.setInterval(sync, 20000)
+    // Poll more frequently while visible so a second device sees newly saved
+    // product photos sooner. Hidden tabs rely on the immediate visibility/focus pull.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') sync()
+    }, 8000)
     window.addEventListener('focus', sync)
     window.addEventListener('online', sync)
     window.addEventListener(PRODUCT_SYNC_EVENT, sync)
@@ -1998,7 +2358,9 @@ function App() {
   useEffect(() => {
     if (!USE_GITHUB_DATA) return undefined
     let cancelled = false
-    if (seedNeeded.plans) loadGitHubSeed('plans').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-plans-v2'); if (list.length) setPlans((current) => (deviceListNeedsSeedNow(current, initialPlans) ? list : current)) }).catch(() => {})
+    // When GitHub save is set up, the shared Worker planner is the source of truth.
+    // Do not seed from public planner.json — that can race with the first pull.
+    if (seedNeeded.plans && !isGithubAutosaveActive()) loadGitHubSeed('plans').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-plans-v2'); if (list.length) setPlans((current) => (deviceListNeedsSeedNow(current, initialPlans) ? list : current)) }).catch(() => {})
     if (seedNeeded.content) loadGitHubSeed('content').then((list) => { if (cancelled) return; markDeviceListSeeded('brutti-content-v2'); if (list.length) setContent((current) => (deviceListNeedsSeedNow(current, initialContent) ? list : current)) }).catch(() => {})
     return () => { cancelled = true }
   }, [seedNeeded, setPlans, setContent])
@@ -2122,6 +2484,56 @@ function App() {
     exportedAt: productSnapshot?.exportedAt,
   }), [workspaceActive, productSnapshot, productData, sharedProductReferences, customProducts, deletedProductIds, productSyncMetadata])
   const allProductData = productView.products
+
+  const localDraftMigration = useRef(null)
+  useEffect(() => {
+    if (!USE_GITHUB_AUTOSAVE || workspaceActive || !productSnapshot) return undefined
+    if (!isGithubAutosaveActive()) return undefined
+    let cancelled = false
+    const run = async () => {
+      if (localDraftMigration.current) {
+        try { await localDraftMigration.current } catch { /* previous pass already recorded failure */ }
+      }
+      if (cancelled) return
+      const work = (async () => {
+        const drafts = sanitizeRecordList(await updateProductDraft('brutti-product-references-v1', []))
+        if (cancelled) return
+        const draftIds = new Set(drafts.map((row) => String(row.id || '')).filter(Boolean))
+        const result = await migrateLocalOnlyProducts({
+          configured: isGithubAutosaveActive(),
+          products: productView.products.filter((product) => draftIds.has(String(product.id || ''))),
+          shared: productSnapshot.products,
+          pending: productSyncMetadata.pending,
+          receipts: productSyncMetadata.receipts,
+          storage: window.localStorage,
+          history: readMigrationHistory(window.localStorage),
+          canonicalName: canonicalProductKey,
+          loadShared: async () => {
+            const snapshot = await loadLiveProductSnapshot()
+            return snapshot?.products || []
+          },
+          rememberDraft: async (prepared) => {
+            await setCustomProducts((items) => {
+              const list = sanitizeRecordList(items)
+              return list.some((item) => item.id === prepared.id)
+                ? list.map((item) => item.id === prepared.id ? { ...item, syncDraftRevision: prepared.syncDraftRevision, syncProtected: prepared.syncProtected, syncBaseGallery: prepared.syncBaseGallery } : item)
+                : list
+            })
+          },
+          queueSave: async (product) => queueGithubProductSave(product, { flush: false, migration: true }),
+        })
+        if (cancelled || !result.queued) return
+        const outcome = await flushGithubSaveQueue()
+        window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
+        notifyGithubSaveResult(toast, outcome)
+      })()
+      localDraftMigration.current = work
+      try { await work } finally { if (localDraftMigration.current === work) localDraftMigration.current = null }
+    }
+    run()
+    return () => { cancelled = true }
+  }, [workspaceActive, productSnapshot, productView, productSyncMetadata, setCustomProducts, toast])
+
   const queueProductChange = async (queue, product) => {
     const result = await queue(product, { flush: false })
     if (!result.queued) throw result.error || new Error('Could not queue the change. Please retry.')
@@ -2168,10 +2580,14 @@ function App() {
         isEdited: true,
         syncDraftRevision: globalThis.crypto?.randomUUID?.() || String(Date.now()),
         syncProtected: true,
-        syncBaseGallery: base.syncBaseGallery && base.galleryChanged ? base.syncBaseGallery : { cover: base.imageUrl || '', extras: base.extraImageUrls || [] },
-        syncBaseDraftRevision: base.galleryChanged ? (base.syncDraftRevision || '') : '',
+        syncBaseGallery: base.syncBaseGallery && base.galleryChanged && !base.syncRecoveryNeeded ? base.syncBaseGallery : { cover: base.imageUrl || '', extras: base.extraImageUrls || [] },
+        syncBaseDraftRevision: base.galleryChanged && !base.syncRecoveryNeeded ? (base.syncDraftRevision || '') : '',
         galleryChanged: Boolean(reference.galleryChanged),
       }
+      // "Older edit needs review" is a display flag, never part of the saved draft.
+      delete edited.syncRecoveryNeeded
+      const staleParkedJobId = edited.syncRecoveryJobId
+      delete edited.syncRecoveryJobId
       if (reference.galleryChanged) {
         const cover = reference.imageDataUrl || reference.existingImageUrl || ''
         const remote = reference.extraImageUrls || []
@@ -2192,6 +2608,9 @@ function App() {
         return list.some((item) => item.id === edited.id) ? list.map((item) => item.id === edited.id ? edited : item) : [edited, ...list]
       })
       if (USE_GITHUB_AUTOSAVE) {
+        // Saving the flagged card replaces the old parked photo edit, even when nothing changed.
+        // The old edit is archived on this device; nothing is written to GitHub for it.
+        if (staleParkedJobId) await discardParkedGalleryJobs({ queueIds: [staleParkedJobId], reason: 'superseded-by-card-save' }).catch(() => {})
         await queueProductChange(queueGithubProductSave, edited)
       } else {
         toast('Saved successfully')
@@ -2248,29 +2667,10 @@ function App() {
       throw error
     }
   }
-  const deleteProductReference = async (reference) => {
-    try {
-      if (workspaceActive && reference.isRemoteReference) {
-        await deleteGoogleProductReference(reference.id)
-        setSharedProductReferences((items) => items.filter((item) => item.id !== reference.id))
-        toast('Shared kiosk / project reference deleted.')
-        return
-      }
-      await setCustomProducts((items) => sanitizeRecordList(items).filter((item) => item.id !== reference.id))
-      if (USE_GITHUB_AUTOSAVE) {
-        await queueProductChange(queueGithubProductDelete, reference)
-      } else {
-        toast('Local kiosk / project reference deleted.')
-      }
-    } catch (error) {
-      toast(error.message)
-      throw error
-    }
-  }
-  const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo({top:0,behavior:'smooth'}) }
-  const openNewPlan = (date = localDateKey(), idea) => setActivePlan({ id:null, title:idea?.title || '', date:date || localDateKey(), channel:'Facebook', type:idea?.pillar?.includes('Educational') ? 'Educational' : 'Brand Awareness', status:'Idea', product:'General / No Product' })
+  const newContent = () => { setPage('studio'); setOutput(''); window.scrollTo(0, 0) }
+  const openNewPlan = (date = localDateKey(), idea) => setActivePlan({ id:null, title:idea?.title || '', date:date || localDateKey(), channel:'Facebook', type:idea?.pillar?.includes('Educational') ? 'Educational' : 'Brand Awareness', status:DEFAULT_PLAN_ITEM_TYPE, noteKind:DEFAULT_PLAN_ITEM_TYPE, product:'General / No Product' })
   const savePlan = async (plan) => {
-    let next = plan.id ? plan : {...plan,id:workspaceActive ? crypto.randomUUID() : Date.now()}
+    let next = withPlanItemType(plan.id ? plan : {...plan,id:workspaceActive ? crypto.randomUUID() : Date.now()})
     try {
       if (workspaceActive) next = await saveGooglePlan(next)
       setPlans((items) => plan.id ? items.map((item) => item.id === plan.id ? next : item) : [...items, next])
@@ -2320,7 +2720,7 @@ function App() {
     toast(visualUrl ? `${product.name} dan visual Product Library sudah disambungkan.` : `${product.name} sudah dipilih untuk draft.`)
   }
   const useAsset = (asset) => { setGenerator((form) => ({...form, driveFileId:asset.id || '', assetName:asset.name || '', driveLink:asset.url || ''})); setPage('studio'); setOutput(''); window.scrollTo({top:0}); toast(`${asset.name} attached to the next content draft.`) }
-  const usePerformanceIdea = (idea) => { const sourceCaption = String(idea.post?.message || '').trim(); const sourceBrief = [`CONTENT DIRECTION: ${idea.direction}`, `OBJECTIVE: ${idea.objective}`, `SOURCE PERFORMANCE: ${idea.source}`, `FORMAT: ${idea.format}`, sourceCaption ? `SOURCE CAPTION (preserve verified facts, improve wording; do not invent details): ${sourceCaption}` : 'SOURCE CAPTION: No caption returned; use only the verified direction above.', 'VOICE LOCK: Brutti Soul — natural Sabah Malay, warm, human, lightly conversational, never generic or over-selling.']; setGenerator((form) => ({ ...form, title: idea.title, type: idea.format.includes('pendidikan') ? 'Educational' : 'Brand Awareness', tone: 'Brutti Sabahan Casual', brief: sourceBrief.join('\n') })); setPage('studio'); setOutput(''); window.scrollTo({ top:0, behavior:'smooth' }); toast('Idea + caption asal dimuatkan ke Content Studio untuk diolah ikut Brutti Soul.'); }
+  const usePerformanceIdea = (idea) => { const sourceCaption = String(idea.post?.message || '').trim(); const sourceBrief = [`CONTENT DIRECTION: ${idea.direction}`, `OBJECTIVE: ${idea.objective}`, `SOURCE PERFORMANCE: ${idea.source}`, `FORMAT: ${idea.format}`, sourceCaption ? `SOURCE CAPTION (preserve verified facts, improve wording; do not invent details): ${sourceCaption}` : 'SOURCE CAPTION: No caption returned; use only the verified direction above.', 'VOICE LOCK: Brutti Soul — natural Sabah Malay, warm, human, lightly conversational, never generic or over-selling.']; setGenerator((form) => ({ ...form, title: idea.title, type: idea.format.includes('pendidikan') ? 'Educational' : 'Brand Awareness', tone: 'Brutti Sabahan Casual', brief: sourceBrief.join('\n') })); setPage('studio'); setOutput(''); window.scrollTo(0, 0); toast('Idea + caption asal dimuatkan ke Content Studio untuk diolah ikut Brutti Soul.'); }
   const syncProducts = async () => { setSyncingProducts(true); try { const result = await syncNotionProducts(); setProductData(result.products?.length ? result.products : productData); toast(`${result.products?.length || 0} verified products synced from Notion.`) } catch (error) { toast(error.message) } finally { setSyncingProducts(false) } }
   const usePrompt = (item) => { setGenerator((form) => ({...form, title:item.title, type:item.type.includes('Facebook') ? 'Brand Awareness' : form.type, brief:item.description})); setPage('studio'); setOutput(''); window.scrollTo({top:0}); toast(`${item.title} prompt loaded into Content Studio.`) }
   const resetWorkspace = () => { setContent(initialContent); setPlans(initialPlans); setProductData(products); toast('Local demo data restored.') }
@@ -2328,10 +2728,11 @@ function App() {
   const pages = useMemo(() => ({
     dashboard: <Dashboard content={content} plans={plans} navigate={setPage} openContent={setActiveContent} newContent={newContent} newPlan={() => openNewPlan()} workspaceActive={workspaceActive} integrations={integrations} onUseIdea={usePerformanceIdea} toast={toast} />,
     studio: <ContentStudio content={content} deleteContent={deleteContent} generator={generator} setGenerator={setGenerator} output={output} setOutput={setOutput} generate={generate} saveDraft={saveGeneratedDraft} openContent={setActiveContent} workspaceActive={workspaceActive} toast={toast} productOptions={allProductData} />,
-    planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} />,
-    'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} />,
+    planner: <CampaignPlanner plans={plans} openPlan={setActivePlan} newPlan={openNewPlan} deletePlan={deletePlan} savePlan={savePlan} openPlanId={openPlanId} onOpenPlanHandled={() => setOpenPlanId(null)} />,
+    'marketing-tools': <MarketingTools workspaceActive={workspaceActive} toast={toast} openCampaignId={openCampaignId} onOpenCampaignHandled={() => setOpenCampaignId(null)} />,
     brand: <BrandLibrary />,
-    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteReference={deleteProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
+    products: <ProductLibrary onUseProduct={useProduct} productData={allProductData} workspaceActive={workspaceActive} notionActive={integrations.notion} onSyncNotion={syncProducts} syncing={syncingProducts} onSaveReference={saveProductReference} onDeleteProduct={deleteProductLocally} onExportEdits={exportLocalProductEdits} deletedProductIds={productView.hiddenIds} hiddenProductNames={productView.hiddenNames} toast={toast} />,
+    files: <FilesHub toast={toast} />,
     assets: <AssetLibrary toast={toast} workspaceActive={workspaceActive} driveActive={integrations.drive} onUseAsset={useAsset} />,
     'ai-tools': <AITools onUsePrompt={usePrompt} />,
     analytics: <Analytics content={content} plans={plans} productData={allProductData} integrations={integrations} workspaceActive={workspaceActive} onUseIdea={usePerformanceIdea} toast={toast} />,
@@ -2341,12 +2742,12 @@ function App() {
       return { products: recoveryEdits(sanitizeRecordList(drafts), metadata.pending, metadata.receipts), deletedIds: [] }
     }} />,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts, productView])
+  }), [page, content, plans, generator, output, workspaceActive, integrations, allProductData, syncingProducts, productView, openPlanId, openCampaignId])
 
   return (
     <div className="app-shell">
       {SHOW_NAV_DRAWER ? <Sidebar page={page} setPage={setPage} open={sidebarOpen} setOpen={setSidebarOpen} workspaceActive={workspaceActive} counts={{content:content.length,products:allProductData.length}}/> : null}
-      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main data-active-page={page}>{pages[page]}</main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
+      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main data-active-page={page}><AppErrorBoundary key={page}><Suspense fallback={<div className="panel" role="status" aria-live="polite">Loading page…</div>}>{pages[page]}</Suspense></AppErrorBoundary></main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
       <MobileBottomNavigation page={page} setPage={setPage}/>
       {activeContent ? <ContentEditor item={activeContent} onClose={() => setActiveContent(null)} onSave={saveContent} toast={toast} workspaceActive={workspaceActive}/> : null}
       {activePlan ? <PlanEditor item={activePlan} onClose={() => setActivePlan(null)} onSave={savePlan} onDelete={deletePlan} productOptions={allProductData}/> : null}

@@ -17,17 +17,18 @@ export default function ProductImageGallery({
   referrerPolicy,
   onImageError,
   plainImg = false,
+  initialIndex = 0,
 }) {
   const slides = Array.isArray(sources) ? sources.filter((item) => item?.src) : []
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(initialIndex)
   const startX = useRef(null)
   const safeIndex = slides.length ? Math.min(index, slides.length - 1) : 0
   const current = slides[safeIndex]
   const slideKey = slides.map((item) => item.src).join('|')
 
   useEffect(() => {
-    setIndex(0)
-  }, [slideKey])
+    setIndex(Math.max(0, Math.min(initialIndex, slides.length - 1)))
+  }, [slideKey, initialIndex, slides.length])
 
   const go = (next) => {
     if (slides.length < 2) return
@@ -48,20 +49,24 @@ export default function ProductImageGallery({
   const onPointerCancel = () => { startX.current = null }
 
   if (!current) return null
+  // The library renders ~190 cards at once: load photos only near the viewport and decode off the main thread.
+  // The big editor preview (plainImg) is always on screen, so it stays eager.
+  const lazyImg = plainImg ? {} : { loading: 'lazy', decoding: 'async' }
 
   return (
     <div
       className={`product-gallery ${className}`.trim()}
       data-gallery-index={safeIndex}
+      data-gallery-sources={JSON.stringify(slides.map((item) => item.src))}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onPointerLeave={onPointerCancel}
     >
       {plainImg || current.src.startsWith('blob:') || current.src.startsWith('data:') ? (
-        <img className={imgClassName} src={current.src} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} draggable="false" />
+        <img className={imgClassName} src={current.src} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} draggable="false" {...lazyImg} />
       ) : (
-        <PreferWebpImg className={imgClassName} src={current.src} product={product} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} referrerPolicy={referrerPolicy} onError={onImageError} draggable="false" />
+        <PreferWebpImg className={imgClassName} src={current.src} product={product} alt={alt} style={{ objectFit: fit, width: '100%', height: '100%' }} referrerPolicy={referrerPolicy} onError={onImageError} draggable="false" {...lazyImg} />
       )}
       {showArrows && slides.length > 1 ? (
         <>

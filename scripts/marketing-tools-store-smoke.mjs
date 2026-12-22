@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 const mem = new Map()
 globalThis.window = { localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) } }
 const s = await import('../src/lib/marketingToolsStore.js')
@@ -7,7 +8,11 @@ assert.ok(!s.MARKETING_TOOLS.some((t) => /whatsapp/i.test(t)), 'WhatsApp Blast m
 assert.deepEqual(s.loadMarketingCampaigns(), [], 'starts empty')
 let list = s.saveMarketingCampaign([], { name: 'A', tool: 'Billboard', cost: '1200', brand: '' })
 assert.equal(list[0].brand, 'Brutti')
-list = s.saveMarketingCampaign(list, { name: 'B', tool: 'KOL', cost: 300 })
+list = s.saveMarketingCampaign(list, { name: 'B', tool: 'KOL', cost: 300, collab: ' Event ', eventDate: ' Sabtu 13 Dis ', eventTime: ' 9:00 pagi ', place: ' KKIP ' })
+assert.equal(list[1].collab, 'Event')
+assert.equal(list[1].eventDate, 'Sabtu 13 Dis')
+assert.equal(list[1].eventTime, '9:00 pagi')
+assert.equal(list[1].place, 'KKIP')
 assert.equal(s.totalMarketingCost(s.filterMarketingCampaigns(list, 'All')), 1500)
 assert.equal(s.filterMarketingCampaigns(list, 'KOL').length, 1)
 list = s.saveMarketingCampaign(list, { ...list[0], cost: 1000 })
@@ -118,5 +123,28 @@ const extraLocal = s.backfillLocalCampaignImages([
 assert.equal(extraLocal.length, 2, 'local-only campaigns are not deleted')
 assert.equal(extraLocal[1].notes, 'stay')
 assert.equal(extraLocal[1].imageUrl, '', 'unmatched local campaigns are left unchanged')
+
+list = s.saveMarketingCampaign(list, { name: 'Pick KOL', tool: 'KOL', kolName: ' Anthea Peter ', phone: '014-955 1880' })
+assert.equal(s.loadMarketingCampaigns().find((item) => item.name === 'Pick KOL').kolName, 'Anthea Peter')
+
+const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+assert.ok(app.includes('KOL details'), 'Phone field must become a KOL details picker.')
+assert.ok(app.includes('className="mt-kol-picker mt-select"'), 'KOL picker must use the shared directory select.')
+assert.ok(app.includes('className="mt-select" data-dd-native aria-label="Tool"'), 'Add campaign Tool skips the mint pill.')
+assert.ok(!app.includes('size={6}'), 'KOL picker must be a single-value select so it matches the Product Library category dropdown.')
+assert.ok(app.includes('aria-label="Choose a KOL"'), 'KOL picker must keep the Choose a KOL label.')
+const templateModal = readFileSync(new URL('../src/KolApproachTemplateModal.jsx', import.meta.url), 'utf8')
+assert.ok(templateModal.includes('className="mt-select"') && templateModal.includes('aria-label="Campaign"'), 'Campaign in the KOL template must use the shared dropdown.')
+const dropdownCss = readFileSync(new URL('../src/dropdown-style.css', import.meta.url), 'utf8')
+assert.ok(dropdownCss.includes('.marketing-tools-page .modal.plan-modal .dd'), 'Every Marketing Tools modal select must get the shared dropdown width.')
+assert.ok(app.includes('<label>Place'), 'Tarikh must become Place / Tempat.')
+assert.ok(app.includes('<label>Collab type'), 'Collab type must be English source so hub language can switch it.')
+assert.ok(app.includes('<label>Time'), 'Time must be English source so hub language can switch it.')
+assert.ok(app.includes('placeholder="product review / furniture process video / workshop visit / Event"'), 'Collab placeholder must be English source.')
+assert.ok(app.includes('placeholder="e.g. 9:00 AM"'), 'Time placeholder must be English source.')
+assert.ok(app.includes('placeholder="e.g. KKIP, Kota Kinabalu"'), 'Place placeholder must be English source.')
+assert.ok(!app.includes('<label>Tarikh'), 'The old Tarikh field must go.')
+assert.ok(!app.includes('Phone number (optional)'), 'Typed phone field is replaced by the KOL picker.')
+assert.ok(!app.includes('placeholder="cth.'), 'Campaign placeholders must not be hardcoded Bahasa Melayu.')
 
 console.log('marketing tools store smoke: ok')

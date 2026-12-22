@@ -217,12 +217,16 @@ let metaInFlight = null
 let metaLastResult = null
 let metaLastAt = 0
 
-// Small device-local copy of what the Meta dashboard needs (no image URLs, short captions),
-// so the dashboard can show instantly while fresh data loads in the background.
+// Small device-local copy of what the Meta dashboard needs (short captions,
+// relative GitHub Pages thumb paths — not data URLs), so the dashboard can
+// show instantly while fresh data loads in the background.
 function trimMetaPost(post) {
+  // Keep the relative GitHub Pages thumb path and format so a cached / offline
+  // dashboard still shows photos and Reel vs Post, not a blank badge.
   return {
     sourceId: post?.sourceId, platform: post?.platform, createdTime: post?.createdTime,
     message: String(post?.message || '').slice(0, 220), permalink: post?.permalink, format: post?.format,
+    thumbnailUrl: String(post?.thumbnailUrl || post?.thumbnail_url || '').trim(),
     views: post?.views ?? null, reach: post?.reach ?? null, reactions: post?.reactions ?? null, comments: post?.comments ?? null,
     shares: post?.shares ?? null, saves: post?.saves ?? null, engagement: post?.engagement ?? null,
   }

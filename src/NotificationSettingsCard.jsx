@@ -5,11 +5,11 @@ import {
   readNotificationPrefs,
   saveNotificationPrefs,
 } from './lib/notificationPrefs'
+import { PUSH_STATUS_EVENT, disablePush, enablePush, pushStatus, schedulePlannerSync, sendTestPush } from './lib/pushReminders'
 
 const OPTIONS = [
   { key: 'review', label: 'Content waiting for review' },
   { key: 'plan', label: 'Today’s posting plan' },
-  { key: 'workspace', label: 'Google workspace not connected' },
   { key: 'calendar', label: 'Reminder Calendar Planner' },
   { key: 'showBell', label: 'Show notification bell icon' },
 ]
@@ -23,12 +23,20 @@ function BellGlyph() {
   )
 }
 
-function Moon() {
+function PhoneGlyph() {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M10.5 18.5h3" />
     </svg>
   )
+}
+
+const PUSH_COPY = {
+  unsupported: 'On iPhone, add the app to the Home Screen and open it from the icon (iOS 16.4 or newer).',
+  'needs-setup': 'Set up GitHub save below first, then turn this on.',
+  off: 'Get Calendar Planner reminders on your phone even when the app is closed.',
+  on: 'On. Each reminder arrives at its task time. Tasks with no time: 8:00 AM.',
 }
 
 function Toggle({ checked, onChange, label }) {
@@ -44,11 +52,44 @@ export default function NotificationSettingsCard() {
   // Collapsed on every page load (Michelle, 26 Nov 2026); the sub-list opens only from the chevron.
   const [expanded, setExpanded] = useState(false)
   const [permission, setPermission] = useState(notificationPermission)
+  const [push, setPush] = useState(pushStatus)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushError, setPushError] = useState('')
+  const [pushNote, setPushNote] = useState('')
+  const onPush = async (value) => {
+    setPushBusy(true)
+    setPushError('')
+    setPushNote('')
+    try {
+      if (value) {
+        let current = permission
+        if (current !== 'granted') { current = await requestNotificationPermission(); setPermission(current) }
+        if (current !== 'granted') throw new Error('Allow notifications first.')
+        if (prefs.systemOptOut) setPrefs(saveNotificationPrefs({ systemOptOut: false }))
+        await enablePush()
+      } else {
+        await disablePush()
+      }
+    } catch (error) {
+      setPushError(error.message || 'Could not turn on phone push.')
+    } finally {
+      setPush(pushStatus())
+      setPushBusy(false)
+    }
+  }
+  const onTestPush = async () => {
+    setPushBusy(true)
+    setPushError('')
+    try { const result = await sendTestPush(); setPushNote(result.sent ? 'Test sent.' : 'No phone is subscribed yet.') }
+    catch (error) { setPushError(error.message || 'Test failed.') }
+    finally { setPushBusy(false) }
+  }
   const systemChoice = prefs.systemOptOut || permission !== 'granted' ? 'deny' : 'allow'
   const onSystemChoice = async (event) => {
     const value = event.target.value
     if (value === 'deny') {
       setPrefs(saveNotificationPrefs({ systemOptOut: true }))
+      if (push === 'on') { await disablePush(); setPush(pushStatus()) }
       return
     }
     setPrefs(saveNotificationPrefs({ systemOptOut: false }))
@@ -56,6 +97,18 @@ export default function NotificationSettingsCard() {
       setPermission(await requestNotificationPermission())
     }
   }
+
+  useEffect(() => {
+    const sync = () => setPush(pushStatus())
+    window.addEventListener(PUSH_STATUS_EVENT, sync)
+    window.addEventListener('storage', sync)
+    window.addEventListener('brutti-github-sync-status', sync)
+    return () => {
+      window.removeEventListener(PUSH_STATUS_EVENT, sync)
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('brutti-github-sync-status', sync)
+    }
+  }, [])
 
   useEffect(() => {
     const sync = () => setPrefs(readNotificationPrefs())
@@ -67,7 +120,7 @@ export default function NotificationSettingsCard() {
     }
   }, [])
 
-  const update = (patch) => setPrefs(saveNotificationPrefs(patch))
+  const update = (patch) => { setPrefs(saveNotificationPrefs(patch)); schedulePlannerSync() }
 
   return (
     <div className="notif-settings">
@@ -114,18 +167,25 @@ export default function NotificationSettingsCard() {
           </span>
         </div>
       </section>
-      <section className="notif-card">
+      <section className="notif-card notif-push-card">
         <div className="notif-row notif-main">
-          <span className="settings-list-icon"><Moon /></span>
+          <span className="settings-list-icon"><PhoneGlyph /></span>
           <span className="settings-list-copy">
-            <strong>Do not disturb</strong>
-            <small>Hide the red count on the bell, reminders stay in the list</small>
+            <strong>Phone reminder</strong>
+            <small>{PUSH_COPY[push]}</small>
+            {pushError ? <small className="notif-push-error" role="alert">{pushError}</small> : null}
+            {pushNote ? <small className="notif-push-note" role="status">{pushNote}</small> : null}
           </span>
           <span className="notif-controls">
-            <span className="notif-state">{prefs.dnd ? 'On' : 'Off'}</span>
-            <Toggle checked={prefs.dnd} onChange={(value) => update({ dnd: value })} label="Do not disturb" />
+            {push === 'unsupported' || push === 'needs-setup' ? <span className="notif-state">{push === 'unsupported' ? 'Not supported' : 'Setup needed'}</span> : (
+              <>
+                <span className="notif-state">{pushBusy ? '…' : push === 'on' ? 'On' : 'Off'}</span>
+                <Toggle checked={push === 'on'} onChange={(value) => { if (!pushBusy) onPush(value) }} label="Phone reminder" />
+              </>
+            )}
           </span>
         </div>
+        {push === 'on' ? <div className="notif-push-actions"><button type="button" className="button secondary small" disabled={pushBusy} onClick={onTestPush}>Send test</button></div> : null}
       </section>
     </div>
   )

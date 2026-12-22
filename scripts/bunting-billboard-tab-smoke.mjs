@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+const app = read('App.jsx')
+const dir = read('BuntingBillboardDirectory.jsx')
+const css = read('core7-marketing-tools.css')
+const i18n = read('lib/uiTranslations.js')
+
+const tabs = app.slice(app.indexOf('tab-bar mt-view'), app.indexOf('mt-add-campaign'))
+assert.ok(tabs.indexOf('KOL Sabah') < tabs.indexOf('Bunting & Billboard'), 'Bunting & Billboard tab must sit to the right of KOL Sabah.')
+assert.match(app, /view === 'bunting-billboard' \? 'Add Bunting'/)
+assert.match(app, /<BuntingBillboardDirectory/)
+assert.match(app, /setAddingBunting\(true\)/)
+
+assert.match(dir, /className="panel kol-directory"/)
+assert.match(dir, /BUNTING & BILLBOARD DIRECTORY/)
+assert.match(dir, /<SearchField/)
+assert.match(dir, /className="kol-grid"/)
+assert.match(dir, /className="kol-card"/)
+assert.match(dir, /className="kol-photo"/)
+assert.match(dir, />Details</)
+assert.match(dir, /CardEditButton/)
+assert.match(dir, /kol-add-modal/)
+assert.match(dir, /kol-add-body/)
+assert.match(dir, /Add Bunting/)
+assert.match(dir, /Edit Bunting/)
+assert.match(dir, /<NotesChecklistField/)
+assert.match(dir, /label: 'Picture'/)
+assert.match(dir, /<ProductPhotoStrip/)
+assert.match(dir, /className="mt-select"/)
+assert.match(dir, /<option key=\{tool\}>\{tool\}/)
+assert.match(dir, /['"]Bunting['"]/)
+assert.match(dir, /['"]Billboard['"]/)
+assert.doesNotMatch(dir, /KolApproachTemplateModal/)
+assert.ok(!dir.includes('label="Niche"'))
+
+assert.match(css, /\.kol-directory \.kol-grid/)
+assert.match(i18n, /\['Bunting & Billboard'/)
+assert.match(i18n, /\['Add Bunting'/)
+assert.match(i18n, /\['BUNTING & BILLBOARD DIRECTORY'/)
+
+console.log('PASS: Bunting & Billboard tab matches the KOL Sabah directory and Add form.')
