@@ -37,6 +37,7 @@ for (const label of ['Tips', 'Custom / other', 'Project or customer feedback']) 
 for (const id of ['tips', 'custom', 'no-such-type', '', undefined]) assert(studioPostTypeById(id).id === 'highlight', `Studio must fall back to Product highlight for ${String(id)}`)
 assert(!EXTRA_PAIRS.some(([en]) => en === 'Project or customer feedback'), 'Old label translation is still there.')
 assert(EXTRA_PAIRS.some(([en, bm]) => en === 'Customer feedback' && bm === 'Maklum balas pelanggan'), 'Customer feedback needs a BM translation.')
+assert(EXTRA_PAIRS.some(([en, bm]) => en === 'One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV.' && bm.startsWith('Satu kapsyen')), 'The shared caption hint needs a BM translation.')
 
 assert(!studioInputState('highlight', { hasProduct: false, topic: 'abc' }).canGenerate, 'Product highlight with no product must not generate.')
 assert(studioInputState('highlight', { hasProduct: true }).canGenerate, 'Product highlight with a product must generate.')
@@ -55,7 +56,7 @@ assert(!studioInputState('behind', {}).canGenerate, 'Behind the scenes with noth
   assert(out.facebook.includes('Big thanks to our client for sharing your experience with Brutti!'), 'Customer thanks line missing.')
   assert(out.facebook.includes('Happy to know yang Mini Eunoia Kiosk ni menjadi their top choice for Compact and easy to move and Fits our weekend pop-up setup.'), `Customer topic/key points missing:\n${out.facebook}`)
   assert(out.facebook.includes('Your support means a lot to our team.') && out.facebook.includes('Kami akan terus belajar, improve and do better!'), 'Customer closing lines missing.')
-  assert(out.facebook === out.instagram && out.tiktok === '', 'Customer feedback uses the reusable Facebook & Instagram template only; TikTok stays blank.')
+  assert(out.facebook === out.instagram && out.facebook === out.tiktok, 'Customer feedback must use the same general caption for every platform.')
   assert(studioInputState('customer', { topic: 'Mini Eunoia Kiosk' }).canGenerate && studioInputState('customer').topicMode, 'Customer feedback needs Topic and hides Product.')
 }
 
@@ -78,9 +79,8 @@ for (const item of cases.filter((entry) => !['hiring', 'event', 'project, no pro
     const all = `${out.facebook}\n${out.instagram}\n${out.tiktok}`
     const fbLines = lines(out.facebook)
     const label = `${item.name} run ${run}:\n${out.facebook}\n--\n${out.tiktok}`
-    assert(out.facebook === out.instagram, `Facebook and Instagram must match. ${label}`)
+    assert(out.facebook === out.instagram && out.facebook === out.tiktok, `All platforms must share the general caption. ${label}`)
     assert(fbLines.length >= 3 && fbLines.length <= 4, `Body must be 3 or 4 lines, got ${fbLines.length}. ${label}`)
-    assert(lines(out.tiktok).length >= 1 && lines(out.tiktok).length <= 2, `TikTok must be 1 or 2 lines. ${label}`)
     assert(out.facebook.toLowerCase().includes(item.topic.toLowerCase()), `Topic missing from Facebook caption. ${label}`)
     assert(out.tiktok.toLowerCase().includes(item.topic.toLowerCase()), `Topic missing from TikTok caption. ${label}`)
     for (const fact of item.facts) assert(out.facebook.includes(fact), `Key point "${fact}" must be written as typed. ${label}`)
@@ -280,7 +280,7 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   for (const goal of ['highlight', 'promo']) {
     for (let run = 0; run < 10; run += 1) {
       const out = generateBmCaptions({ product: { name: 'Ahtam XL Shelving Rack', category: 'Rack', colour: 'White + Natural Wood' }, goal, store })
-      assert(!/warna|white \+ natural wood/i.test(`${bodyOf(out.facebook)}\n${out.tiktok}`), `Colour leaked into the caption body:\n${out.facebook}`)
+      assert(!/warna|white \+ natural wood/i.test(`${bodyOf(out.facebook)}\n${bodyOf(out.tiktok)}`), `Colour leaked into the caption body:\n${out.facebook}`)
     }
   }
 }
@@ -329,7 +329,7 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   const out = generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day', goal: 'event', note, remember: false })
   assert(out.facebook === openDay, `Event Open Day template mismatch:\n${out.facebook}`)
   assert(out.instagram === out.facebook, 'Event Instagram must match Facebook.')
-  assert(out.tiktok === 'Clearance Sales Brutti Open Day! ✨\n📅 Tarikh: Sabtu, 28 November 2026', `Event TikTok must be Topic and Tarikh:\n${out.tiktok}`)
+  assert(out.tiktok === openDay, `Event TikTok must share the complete event caption:\n${out.tiktok}`)
   assert(out.structureId === 'event-template' && out.postType === 'event', 'Event must report the event template.')
   // Same input written on one line, separated by ". " or "; ".
   for (const oneLine of [note.replace(/\n/g, '. '), note.replace(/\n/g, '; ')]) {

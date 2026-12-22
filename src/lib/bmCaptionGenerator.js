@@ -661,7 +661,7 @@ function enforceCaptionEmojiPolicy(captions = {}, goal = 'highlight') {
   ]))
 }
 
-function useGeneralCaption(output = {}) {
+function normalizeGeneralCaption(output = {}) {
   const caption = String(output.facebook || output.instagram || output.tiktok || '').trim()
   return { ...output, facebook: caption, instagram: caption, tiktok: caption }
 }
@@ -701,12 +701,12 @@ export function generateBmCaptions({ product = null, topic = '', goal = 'highlig
       rememberCaption(fingerprint(generated.facebook + '\n' + generated.tiktok), store)
       rememberLines(generated.templateLines || [], store)
     }
-    return useGeneralCaption({ ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts })
+    return normalizeGeneralCaption({ ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts })
   }
   if (USE_STYLE_BANK_TEMPLATES) {
-    return useGeneralCaption(enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal))
+    return normalizeGeneralCaption(enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal))
   }
-  return useGeneralCaption(enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal))
+  return normalizeGeneralCaption(enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal))
 }
 
 function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {

@@ -253,6 +253,7 @@ export const EXTRA_PAIRS = [
   ['Detail value', 'Nilai butiran'],
   ['+ Add item', '+ Tambah item'],
   ['Remove item', 'Buang item'],
+  ['One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV.', 'Satu kapsyen untuk Facebook, Instagram, TikTok dan platform lain. Butiran produk dipaparkan di bawah jika tersedia. Tiada hashtag atau POV.'],
   ['General caption', 'Kapsyen umum'],
   ['Copy General caption', 'Salin kapsyen umum'],
   ['Caption General caption', 'Kapsyen umum'],
