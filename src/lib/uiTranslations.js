@@ -8,6 +8,8 @@
 
 export const EXTRA_PAIRS = [
   // ── Hub-wide sync warning (22 Dec 2026) ──
+  ['All data synced.', 'Semua data telah diselaraskan.'],
+  ['Some data could not sync. Try again.', 'Sebahagian data tidak dapat diselaraskan. Cuba semula.'],
   ['Data is not shared with your other devices. The workspace key is not set on this device (Settings → Save edits to GitHub).', 'Data belum dikongsi ke device lain. Workspace key belum diisi di device ini (Settings → Save edits to GitHub).'],
   ['Data is not shared with your other devices. The workspace key on this device is not valid.', 'Data belum dikongsi ke device lain. Workspace key di device ini tidak sah.'],
   ['Some data could not sync with your other devices. Check your internet, then try again.', 'Sebahagian data belum dapat sync dengan device lain. Semak internet, lepas tu cuba semula.'],

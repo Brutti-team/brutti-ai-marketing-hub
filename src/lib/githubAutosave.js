@@ -89,7 +89,7 @@ function writeStorage(key, value) {
 export function readGithubSaveSettings() {
   return {
     url: readStorage(WORKER_URL_KEY).trim() || DEFAULT_GITHUB_WORKER_URL,
-    key: readStorage(WORKSPACE_KEY_KEY),
+    key: readStorage(WORKSPACE_KEY_KEY).trim(),
   }
 }
 

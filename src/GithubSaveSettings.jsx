@@ -8,6 +8,7 @@ import {
   subscribeGithubSaveQueue,
   writeGithubSaveSettings,
 } from './lib/githubAutosave.js'
+import { pullAllSharedData } from './lib/syncAll.js'
 
 export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
   const saved = readGithubSaveSettings()
@@ -31,9 +32,18 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       try {
         const payload = collectEditsRef.current ? await collectEditsRef.current() : { products: [], deletedIds: [] }
         const result = await sendAllEditsToGithub(payload)
-        if (!cancelled && (result.ok || result.parkedWaiting)) setVerified(true)
-      } catch {
-        // Stay on Save until the workspace key is confirmed.
+        if (cancelled) return
+        if (result.ok || result.parkedWaiting) {
+          setVerified(true)
+        } else {
+          setVerified(false)
+          if (result.error?.message) setFeedback({ message: result.error.message, error: true })
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setVerified(false)
+          if (error?.message) setFeedback({ message: error.message, error: true })
+        }
       }
     }
     verify()
@@ -83,8 +93,14 @@ export default function GithubSaveSettings({ toast, onCollectLocalEdits }) {
       }
       if (!result.ok) throw result.error || new Error('Saved on this device, waiting for GitHub')
       setVerified(true)
-      if (result.flushed) report('Saved to GitHub')
-      else report('Worker connected. No edits waiting.')
+      const shared = await pullAllSharedData({ force: true })
+      if (!shared.ok) {
+        report(shared.errors[0]?.message || 'Worker connected, but some shared data could not sync.', true)
+      } else if (result.flushed) {
+        report('Saved to GitHub')
+      } else {
+        report('Worker connected. No edits waiting.')
+      }
     } catch (error) {
       report(error?.message || 'Saved on this device, waiting for GitHub', true)
     } finally {

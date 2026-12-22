@@ -3,6 +3,7 @@ import { listGoogleKolSabah } from './lib/googleWorkspace'
 import { USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, loadGitHubKols } from './lib/dataSource.js'
 import { isGithubAutosaveActive, notifyGithubSaveResult, saveKolDirectoryToGithub } from './lib/githubAutosave.js'
 import { blankKol, markKolSavedLocally, markKolSynced, mergeKols, saveLocalKol, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
+import { KOL_REFRESH_EVENT } from './lib/syncAll.js'
 import { displayPhone, filterKols, isHiddenKol, normalizeKol, profileHref, profileLinks } from './lib/kolSabah'
 import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareExtraImage } from './lib/imageUpload.js'
 import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
@@ -154,12 +155,14 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
     const timer = workspaceActive ? 0 : window.setInterval(onVisible, 30 * 1000)
     window.addEventListener('focus', onVisible)
     window.addEventListener('pageshow', onVisible)
+    window.addEventListener(KOL_REFRESH_EVENT, load)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
       window.clearInterval(timer)
       window.removeEventListener('focus', onVisible)
       window.removeEventListener('pageshow', onVisible)
+      window.removeEventListener(KOL_REFRESH_EVENT, load)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [workspaceActive])

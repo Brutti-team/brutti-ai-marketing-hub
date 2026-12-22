@@ -3,6 +3,7 @@ import { callMarketingApi, hasWorkspaceKey } from './lib/googleWorkspace'
 import { SHOW_GOOGLE_WORKSPACE_PROMPTS } from './lib/dataSource.js'
 import { dataTransferHasFiles, fileSignature, filesFromClipboard, filesFromDataTransfer, isLeavingDropTarget, isTypingTarget, looseFileSignature, uniqueAcceptedFiles } from './lib/imagePickerFiles'
 import { attachSearchClear } from './lib/attachSearchClear.js'
+import { notifyWorkspaceNotesChanged } from './lib/workspaceNotesSync.js'
 
 const META_KEY = 'brutti-asset-library-metadata-v1'
 const HIDDEN_KEY = 'brutti-asset-library-hidden-v1'
@@ -21,6 +22,7 @@ function readJson(key, fallback) {
 
 function writeJson(key, value) {
   window.localStorage.setItem(key, JSON.stringify(value))
+  if (key === META_KEY || key === HIDDEN_KEY) notifyWorkspaceNotesChanged()
 }
 
 function assetKey(asset) {

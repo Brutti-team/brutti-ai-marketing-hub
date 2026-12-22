@@ -563,6 +563,7 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
   const price = readField(product.price)
   const split = splitMaterial(material)
   const materials = productSpecEnglish(readField(product.materials) || split.materials, 'materials')
+  // A colour alone is not finishing (Michelle, 21 Dec 2026); finishing comes from the Finishing field or the material text.
   const suppliedFinishing = readField(product.finishing || product.finish)
   const finishing = productSpecEnglish(suppliedFinishing || split.finishing, 'finishing')
   const completeness = productDetailsCompleteness({ dimensions, materials, finishing })

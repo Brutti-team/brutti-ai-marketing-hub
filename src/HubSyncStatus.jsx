@@ -5,7 +5,8 @@ import { campaignSync, CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
 import { filesSync, FILES_SYNC_EVENT } from './lib/filesSync.js'
 import { contentSync, ideaSync, CONTENT_SYNC_EVENT, IDEA_SYNC_EVENT } from './lib/recordListSync.js'
 import { isGithubAutosaveActive } from './lib/githubAutosave.js'
-import { pullAllSharedData } from './lib/syncAll.js'
+import { workspaceNotesSync, WORKSPACE_NOTES_SYNC_EVENT } from './lib/workspaceNotesSync.js'
+import { pullAllSharedData, SYNC_PULL_EVENT } from './lib/syncAll.js'
 import './hub-sync-status.css'
 
 // Hub-wide sync warning (22 Dec 2026): shown on every page ONLY when this device is not
@@ -33,7 +34,7 @@ const HUB_SYNC_TEXT = {
 }
 
 function modules() {
-  return [plannerSync(), campaignSync(), filesSync(), contentSync(), ideaSync()]
+  return [plannerSync(), campaignSync(), filesSync(), contentSync(), ideaSync(), workspaceNotesSync()]
 }
 
 function hubSyncProblem(configured = isGithubAutosaveActive()) {
@@ -56,7 +57,7 @@ export default function HubSyncStatus() {
   useEffect(() => {
     refresh()
     const onLanguage = (event) => setLanguage(event.detail?.language === 'en' ? 'en' : readLanguage())
-    const events = [PLANNER_SYNC_EVENT, CAMPAIGN_SYNC_EVENT, FILES_SYNC_EVENT, CONTENT_SYNC_EVENT, IDEA_SYNC_EVENT, 'online', 'offline', 'storage', 'focus']
+    const events = [PLANNER_SYNC_EVENT, CAMPAIGN_SYNC_EVENT, FILES_SYNC_EVENT, CONTENT_SYNC_EVENT, IDEA_SYNC_EVENT, WORKSPACE_NOTES_SYNC_EVENT, SYNC_PULL_EVENT, 'online', 'offline', 'storage', 'focus']
     events.forEach((name) => window.addEventListener(name, refresh))
     window.addEventListener(LANGUAGE_EVENT, onLanguage)
     const timer = window.setInterval(refresh, 5000)
@@ -72,7 +73,7 @@ export default function HubSyncStatus() {
   const t = HUB_SYNC_TEXT[language] || HUB_SYNC_TEXT.bm
   const retry = async () => {
     setBusy(true)
-    try { await pullAllSharedData() } catch { /* status shows the error */ }
+    try { await pullAllSharedData({ force: true }) } catch { /* status shows the error */ }
     setBusy(false)
     refresh()
   }

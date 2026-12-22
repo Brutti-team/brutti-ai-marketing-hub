@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { notifyWorkspaceNotesChanged } from './lib/workspaceNotesSync.js'
 
 const STORAGE_KEY = 'brutti-content-direction-v1'
 
@@ -31,6 +32,7 @@ function saveDirection(title, direction) {
   map[key] = value
   writeMap(map)
   window.__bruttiContentDirections = map
+  notifyWorkspaceNotesChanged()
 }
 
 function currentStudioValues() {
