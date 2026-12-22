@@ -160,7 +160,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   useEffect(() => {
     if (!product) return
     const savedDetails = productDetails(product)
-    setCategory(clean(product.category))
+    setCategory(product.sourceStatus === 'Verified name' ? '' : clean(product.category))
     setSize(savedDetails.dimensions)
     setMaterials(savedDetails.materials)
     setFinishing(savedDetails.finishing)
