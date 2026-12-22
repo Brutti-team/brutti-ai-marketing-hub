@@ -352,6 +352,20 @@ assertPlatforms(secondClick)
 assert(firstClick.facebook !== secondClick.facebook, `A second click of the same product must not repeat the last Facebook & Instagram caption.\nFirst:\n${firstClick.facebook}\nSecond:\n${secondClick.facebook}`)
 assert(firstClick.tiktok !== secondClick.tiktok, `A second click of the same product must not repeat the last TikTok caption.\nFirst:\n${firstClick.tiktok}\nSecond:\n${secondClick.tiktok}`)
 
+// The strict three-line route must consult recent history for both platforms,
+// including when Generate is clicked repeatedly without an explicit variation.
+for (const product of [pusma, { name: 'Bespoke Piece', category: 'Bespoke' }, { ...pusma, notes: 'sesuai untuk ruang tamu kecil, ada laci tersembunyi' }]) {
+  const store = memoryStore()
+  const outputs = Array.from({ length: 12 }, () => generateBmCaptions({ product, goal: 'highlight', store }))
+  for (let i = 1; i < outputs.length; i += 1) {
+    assertPlatforms(outputs[i])
+    assert(outputs[i].facebook !== outputs[i - 1].facebook, 'Repeated Generate must vary the Facebook & Instagram body.')
+    assert(outputs[i].tiktok !== outputs[i - 1].tiktok, 'Repeated Generate must vary the TikTok body.')
+  }
+}
+const colourOnly = generateBmCaptions({ product: { ...pusma, dimensions: '4 ft W', material: 'Plywood', colour: 'White' }, goal: 'highlight' })
+assert(!colourOnly.facebook.includes('Product Details:'), 'Colour alone must not substitute for explicit finishing.')
+
 assert(!/\b(fetch|openai|supabase|generativelanguage|api\.openai)\b/i.test(engine), 'The caption generator must stay local.')
 assert(engine.includes('HUMOUR') && engine.includes('Product Details:'), 'Phrase banks and the product details block should live in the generator.')
 assert(app.includes('BmCaptionStudio') && app.includes('Caption generator') && app.includes("useState('caption')"), 'Content Studio should open on the caption generator.')
@@ -359,3 +373,4 @@ assert(posts.includes('meta-post-list') && posts.includes('meta-post-drawer'), '
 assert(packageJson.includes('quality:bm-caption'), 'The check script must call the caption smoke test.')
 
 console.log('PASS: Bahasa Malaysia caption generator writes one Facebook & Instagram caption, a short TikTok caption, stays product-specific, and never writes a price.')
+

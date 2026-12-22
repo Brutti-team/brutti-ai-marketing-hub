@@ -851,11 +851,9 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const category = bruttiCategoryOf(readField(record.category), name)
   const language = [readField(record.captionLanguage), readField(record.language), readField(note)].join(' ')
   const simpleEnglish = /\bsimple\s+english\b/i.test(language)
-  const noteText = stripPriceAndLabels([readField(note), readField(record.notes), readField(record.description)].filter(Boolean).join('; '))
-  const safeNote = noteText.replace(/\b(?:size|dimensions|materials?|finishing|price|harga)\s*:[^,;.]+/gi, '').replace(/\bRM\s*\d[\d,]*(?:\.\d+)?/gi, '').replace(/\s+/g, ' ').replace(/^[,;:.\s]+|[,;:.\s]+$/g, '')
-  const featureParts = safeNote.split(/[.;\n]/).map((part) => part.trim()).filter(Boolean)
-  const feature = featureParts[0] || ''
-  const moreFeatures = featureParts.slice(1).join(' & ')
+  const noteText = [readField(note), readField(record.notes), readField(record.description)].filter(Boolean).join('; ').replace(/\bsimple\s+english\b/gi, '')
+  const featureParts = noteParts(noteText).filter((part) => !motif || !isMotifOnly(part))
+  const feature = featureParts.join(', ')
   const categoryLines = {
     'Beds & Bunkbeds': ['untuk ruang tidur yang lebih tersusun', 'Practical untuk rehat harian & ruang yang lebih teratur', 'Bilik rasa lebih kemas dan selesa untuk digunakan 🤍'],
     'Built in Cabinet': ['untuk manfaatkan ruang dinding', 'Storage tersusun & barang harian lebih mudah disimpan', 'Ruang nampak kemas tanpa celah yang tidak digunakan ✨'],
@@ -873,21 +871,26 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const materialText = (details.materials + ' ' + readField(record.materials)).toLowerCase()
   const materialBenefit = /solid\s+(?:pine|wood)|steel\s+hollow|solid\s+wood|kayu\s+padu/.test(materialText) ? 'Dibuat dengan material yang kukuh untuk kegunaan harian' : /plywood|block\s*board|papan\s+lapis|papan\s+blok/.test(materialText) ? 'Material yang practical untuk kegunaan harian' : ''
   const motifClose = islamic ? 'Tampil tenang dengan look yang clean 🤍' : traditional ? 'Ada sentuhan craftsmanship dan motif tradisional yang terserlah ✨' : angle[2]
-  const english = simpleEnglish ? { line1: name + (feature ? ' with ' + feature.charAt(0).toLowerCase() + feature.slice(1) : ' for ' + (category ? category.toLowerCase() : 'everyday use')) + ' ' + emoji, line2: [moreFeatures, 'Practical and easy to use'].filter(Boolean).join(' & '), line3: 'A clean, useful piece that fits naturally into your space.' } : null
-  const categoryHooks = CATEGORY_HOOKS[category] || []
+  const english = simpleEnglish ? { line1: name + (feature ? ' with ' + feature.charAt(0).toLowerCase() + feature.slice(1) : ' for ' + (category ? category.toLowerCase() : 'everyday use')) + ' ' + emoji, line2: rotateAt(['Practical and easy to use.', 'A useful piece for daily routines.', 'Simple functionality for everyday use.'], index), line3: rotateAt(['A clean look for your space.', 'Keep the focus on what matters.', 'Simple details make a difference.'], index) } : null
+  const categoryIntros = (CATEGORY_NAME_LINES[category] || []).map((format) => format(name, CATEGORY_NOUNS[category]).slice(name.length + 4))
   const categoryBenefits = CATEGORY_BENEFIT_LINES[category] || []
   const categoryCloses = CATEGORY_CLOSES[category] || []
-  const variedUse = categoryHooks.length ? categoryHooks[index % categoryHooks.length].replace(/[.!?]+$/, '').replace(/^./, (letter) => letter.toLowerCase()) : angle[0]
-  const line1 = english?.line1 || (name + ' ni ' + (feature ? feature.charAt(0).toLowerCase() + feature.slice(1) : variedUse) + ' ' + emoji)
-  const variedBenefit = categoryBenefits.length ? categoryBenefits[index % categoryBenefits.length] : angle[1]
-  const line2 = english?.line2 || [moreFeatures || variedBenefit, materialBenefit].filter(Boolean).join(' & ')
+  const variedUse = categoryIntros.length ? rotateAt([...categoryIntros, angle[0]], index) : rotateAt([angle[0], 'piece yang ngam dengan ruang kamu', 'pilihan untuk ruang yang perlukan fungsi tambahan'], index)
+  const motifIntro = islamic ? 'ada motif Islamik yang kemas' : traditional ? 'ada motif tradisional dengan sentuhan warisan tempatan' : ''
+  const intro = motifIntro || feature || variedUse
+  const line1 = english?.line1 || (name + ' ni ' + intro.charAt(0).toLowerCase() + intro.slice(1) + ' ' + emoji)
+  const benefitPool = [...categoryBenefits, angle[1]]
+  const variedBenefit = pickFreshLine(benefitPool, index, [line1]) || rotateAt(benefitPool, index)
+  const line2 = english?.line2 || [motifIntro && feature ? weaveNoteSentence(feature, { motif }) : variedBenefit, materialBenefit].filter(Boolean).map((part) => part.replace(/[.!?]+$/, '')).join(' & ')
   const closeBits = [scalePhrase].filter(Boolean)
-  const variedClose = categoryCloses.length ? categoryCloses[index % categoryCloses.length] : angle[2]
+  const closePool = [...categoryCloses, angle[2], 'Setiap ruang ada keperluan yang berbeza.', 'Detail kecil pun ada peranan dia.', 'Simple ja, ada fungsi.']
+  const variedClose = pickFreshLine(closePool, index, [line1, line2]) || rotateAt(closePool, index)
   const line3 = english?.line3 || (islamic || traditional ? motifClose : closeBits.length ? closeBits[0].charAt(0).toUpperCase() + closeBits[0].slice(1) + '; ' + variedClose : variedClose)
   const body = [line1, line2, line3].join('\n\n')
   const detailsBlock = details.completeness?.ready && details.dimensions && details.materials && details.finishing ? 'Product Details:\nSize: ' + details.dimensions + '\nMaterials: ' + details.materials + '\nFinishing: ' + details.finishing : ''
   const caption = detailsBlock ? body + '\n\n' + detailsBlock : body
-  const tiktok = [line2 + ' & senang mau guna', name].join('\n\n')
+  const tiktokClose = simpleEnglish ? ['Easy to use.', 'Made for everyday use.', 'Keep it practical.'][index % 3] : ['Senang mau guna.', 'Ngam untuk ruang kamu.', 'Simple ja, ngam untuk guna harian.'][index % 3]
+  const tiktok = [finish(line2) + ' ' + tiktokClose, name].join('\n\n')
   return { facebook: caption, instagram: caption, tiktok, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
 }
 
@@ -963,7 +966,21 @@ export function generateStyleBankCaptions({
   }
 
   if (!topicMode && selectedGoal === 'highlight') {
-    const strict = strictBruttiProductCaption({ name, record, note, variation: index })
+    // The strict three-line path must use recent history too. The old early return
+    // skipped the normal variation selector, so repeated Generate clicks were identical.
+    const history = (recent || readRecentCaptions(store)).map(fingerprint)
+    const variants = Array.from({ length: 6 }, (_, offset) => strictBruttiProductCaption({ name, record, note, variation: index + offset }))
+    const score = (candidate) => {
+      const fb = fingerprint(candidate.facebook)
+      const tt = fingerprint(candidate.tiktok)
+      return history.reduce((sum, mark, position) => {
+        const weight = position === 0 ? history.length ** 2 + 1 : history.length - position
+        return sum + (mark === fb || mark.startsWith(fb + ' ') ? weight : 0) + (mark.endsWith(' ' + tt) ? weight : 0)
+      }, 0)
+    }
+    const strict = Number.isFinite(seed) || !history.length
+      ? variants[0]
+      : variants.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best)
     const result = {
       facebook: strict.facebook,
       instagram: strict.instagram,
@@ -984,7 +1001,7 @@ export function generateStyleBankCaptions({
       mode: 'product',
     }
     if (remember) {
-      const mark = fingerprint(strict.facebook)
+      const mark = fingerprint(strict.facebook + '\n' + strict.tiktok)
       rememberCaption(mark, store)
       rememberLines(strict.templateLines, store)
     }

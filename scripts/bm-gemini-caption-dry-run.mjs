@@ -25,6 +25,7 @@ const ayyash = {
   colour: '',
 }
 const eunoiaSize = '3’ lebar x 1.5’ depth x 75cm height'
+const eunoiaSizeEnglish = '3’ W x 1.5’ D x 75cm H'
 const eunoia = {
   name: 'Eunoia Kiosk',
   category: 'Kiosk',
@@ -94,7 +95,7 @@ assert(/sealer\s*&\s*satin coating/i.test(ayyashRequest.userText), 'AYYASH finis
 assert(!ayyashRequest.userText.includes('RM87'), 'AYYASH price stays out of the prompt.')
 assert(eunoiaRequest.userText.includes('Eunoia Kiosk'), 'Eunoia prompt should use the full product name.')
 assert(eunoiaRequest.userText.includes('Kategori, jangan tulis ini selepas nama: Kiosk'), 'Eunoia prompt should mark Kiosk as the category.')
-assert(eunoiaRequest.userText.includes(eunoiaSize), 'Eunoia size should be passed as a design fact.')
+assert(eunoiaRequest.userText.includes(eunoiaSizeEnglish), 'Eunoia size should be passed as a design fact.')
 assert(!eunoiaRequest.userText.includes('RM487'), 'Eunoia price stays out of the prompt.')
 assert(kaanaganRequest.userText.includes('kaki besi, top kayu'), 'The design note should be a line-4 fact.')
 assert(kaanaganRequest.userText.includes('Open Concept'), 'A design word already in the name should be a line-4 fact.')
@@ -157,7 +158,7 @@ Ngam untuk jualan kamu.
 Piece ni custom, ikut ruang.
 75cm, itu saiz dia. 😍`
 const eunoiaCaption = finalizeGeminiCaptions(eunoiaModel, { product: eunoia, goal: 'highlight', variation: 0 })
-assert(eunoiaCaption.facebook.includes(`Product Details:\n• Size: ${eunoiaSize}\n• Price starts from RM487`), 'Eunoia details should keep the stored size and one price lead-in.')
+assert(eunoiaCaption.facebook.includes(`Product Details:\n• Size: ${eunoiaSizeEnglish}\n• Price starts from RM487`), 'Eunoia details should keep the stored size and one price lead-in.')
 assert(!eunoiaCaption.facebook.includes('• Materials:') && !/bermula/i.test(eunoiaCaption.facebook), 'Blank material and the bermula prefix stay out.')
 
 const kaanaganModel = `FACEBOOK:
