@@ -74,7 +74,7 @@ assert(fl.length >= 3 && fl.length <= 4 && !festive.facebook.includes('Product D
 const req = buildGeminiCaptionRequest({ product: { name: 'Bed Frame', category: 'Beds & Bunkbeds' }, goal: 'highlight' })
 assert(req.systemInstruction.startsWith(BRUTTI_CAPTION_MASTER_INSTRUCTION), 'Gemini system prompt starts with the full master instruction.')
 assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.startsWith('BRUTTI CAPTION GENERATOR: MASTER GUIDELINE') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Use this guide ONLY to write or change the PRODUCT HIGHLIGHT') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Max 2 emojis per caption.') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Actual Use (function, decoration or prop):'), 'The latest Product Highlight master guideline is loaded.')
-for (const marker of ['NEVER use:** `nak`, `tak`, `mahu`', 'Simple English override', '## 4. CATEGORY-SPECIFIC', '9. **Tables & Kitchen Counters**', '### Example 5', 'Islamic motif:', 'Traditional motif:', '## 6. INPUT TEMPLATE']) {
+for (const marker of ['NEVER use: bah, nak, tak, mahu', 'Simple English for the 3 lines only if the user asks.', '=== 4. CATEGORY ANGLES ===', '9. Tables & Kitchen Counters:', '4-tier Hanging Rack untuk dapur', 'ISLAMIC: calm, respectful', 'TRADITIONAL: craftsmanship', '=== 8. INPUT TEMPLATE ===']) {
   assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.includes(marker), `Master instruction keeps: ${marker}`)
 }
 console.log('caption-master-instruction-smoke: ok')
