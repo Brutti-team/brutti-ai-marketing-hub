@@ -209,7 +209,7 @@ const BANKS = {
       'Kami buat ikut cara client guna ruang tu.',
       'Terima kasih pada client yang sudah percaya kerja kami.',
       'Setiap projek lain, kami buat satu-satu.',
-      'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+      'Setiap projek ada keperluan yang berbeza.',
     ],
     closes: [
       'Ada idea untuk rumah kamurang? Cerita ja dengan team Brutti.',
