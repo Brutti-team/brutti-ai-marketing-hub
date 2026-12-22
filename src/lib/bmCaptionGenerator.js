@@ -651,7 +651,9 @@ function enforceApprovedCaptionEmojis(value = '') {
     .replace(/[ \t]{2,}/g, ' ')
 }
 
-function enforceCaptionEmojiPolicy(captions = {}) {
+function enforceCaptionEmojiPolicy(captions = {}, goal = 'highlight') {
+  // The six-emoji rule belongs only to Product Highlights; other post types keep their own emoji.
+  if (goal !== 'highlight') return captions
   return Object.fromEntries(Object.entries(captions).map(([key, value]) => [
     key,
     typeof value === 'string' ? enforceApprovedCaptionEmojis(value) : value,
@@ -660,9 +662,9 @@ function enforceCaptionEmojiPolicy(captions = {}) {
 
 export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
   if (USE_STYLE_BANK_TEMPLATES) {
-    return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }))
+    return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal)
   }
-  return enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }))
+  return enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal)
 }
 
 function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {
