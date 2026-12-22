@@ -646,7 +646,7 @@ const APPROVED_CAPTION_EMOJIS = new Set(['😍', '😉', '✨', '😆', '❤️'
 
 function enforceApprovedCaptionEmojis(value = '') {
   return String(value ?? '')
-    .replace(/\p{Extended_Pictographic}/gu, (emoji) => APPROVED_CAPTION_EMOJIS.has(emoji) ? emoji : '')
+    .replace(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu, (emoji) => APPROVED_CAPTION_EMOJIS.has(emoji) ? emoji : '')
     .replace(/[ \t]+([,.!?])/g, '$1')
     .replace(/[ \t]{2,}/g, ' ')
 }
