@@ -178,7 +178,7 @@ function festiveCaption({ name, note, index, english }) {
 }
 
 export function buildMasterProductCaption({ name, record = {}, note = '', variation = 0 }) {
-  const index = ((Number(variation) || 0) % 24 + 24) % 24
+  const index = ((Number(variation) || 0) % 6 + 6) % 6
   const details = productDetails(record, { includePrice: false })
   const languageText = [readField(record.captionLanguage), readField(record.language), readField(note)].join(' ')
   const english = /\bsimple\s+english\b/i.test(languageText)

@@ -667,18 +667,18 @@ export function generateBmCaptions({ product = null, topic = '', goal = 'highlig
   if (goal === 'highlight' && product && typeof product === 'object') {
     const index = ((Number(variation) || 0) % 24 + 24) % 24
     const name = captionDisplayName(readField(product.name || product.productName) || readField(topic))
-    const history = (recent || readRecentCaptions(store)).map((value) => String(value || '').replace(/\\s+/g, ' ').trim().toLowerCase())
+    const history = (recent || readRecentCaptions(store)).map((value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase())
     const variants = Array.from({ length: 24 }, (_, offset) => {
       const variant = (index + offset) % 24
       return { variant, caption: buildMasterProductCaption({ name, record: product, note, variation: variant }) }
     })
-    const fingerprint = (value) => String(value || '').replace(/\\s+/g, ' ').trim().toLowerCase()
+    const fingerprint = (value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase()
     const score = ({ caption }) => {
       const fb = fingerprint(caption.facebook)
       const tt = fingerprint(caption.tiktok)
       return history.reduce((total, previous, position) => {
         const weight = position === 0 ? history.length + 1 : 1
-        return total + (previous === fingerprint(fb + '\\n' + tt) ? weight * 10 : 0)
+        return total + (previous === fingerprint(fb + '\n' + tt) ? weight * 10 : 0)
           + (previous === fb ? weight * 5 : 0)
           + (previous.endsWith(' ' + tt) ? weight * 5 : 0)
       }, 0)
@@ -686,14 +686,14 @@ export function generateBmCaptions({ product = null, topic = '', goal = 'highlig
     const chosen = variants.find(({ caption }) => {
       const fb = fingerprint(caption.facebook)
       const tt = fingerprint(caption.tiktok)
-      return !history.some((previous) => previous === fingerprint(fb + '\\n' + tt) || previous === fb || previous.endsWith(' ' + tt))
+      return !history.some((previous) => previous === fingerprint(fb + '\n' + tt) || previous === fb || previous.endsWith(' ' + tt))
     }) || variants.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best)
     const generated = chosen.caption
     const details = productDetails(product, { includePrice: false })
     const usedFacts = [...details.used]
     if (readField(product.colour || product.color) && !usedFacts.includes('colour')) usedFacts.push('colour')
     if (remember !== false) {
-      rememberCaption(fingerprint(generated.facebook + '\\n' + generated.tiktok), store)
+      rememberCaption(fingerprint(generated.facebook + '\n' + generated.tiktok), store)
       rememberLines(generated.templateLines || [], store)
     }
     return { ...generated, variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts }
