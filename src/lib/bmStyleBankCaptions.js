@@ -216,7 +216,7 @@ const GOAL_MID = {
   customer: [
     'Terima kasih pada client yang sudah percaya kerja kami.',
     'Kami buat ikut cara client guna ruang tu.',
-    'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+    'Setiap ruang ada keperluan yang berbeza.',
   ],
   behind: [
     'Dari bengkel sampai siap, kerja tu kami buat pelan-pelan.',
@@ -279,7 +279,7 @@ const EXTRA_HOOKS = {
 
 // Soft closes only. A DM line is for Promotion posts, where the post is about getting the piece.
 const CLOSES = [
-  'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+  'Setiap ruang ada keperluan yang berbeza.',
   'Simple dari luar, practical bila digunakan.',
   'Jangan lupa, piece ni custom ikut kamu.',
   'Ada idea untuk ruang kamurang? Cerita ja dengan team Brutti.',
@@ -342,7 +342,7 @@ const NAME_LINES = {
 
 const TIKTOK_HOOKS = [
   'Nampak simple ja kan? ✨',
-  'Tenguk yang ni. 😍',
+  'Ada detail yang menarik. ✨',
   'Kemas jaaa kan? 😊',
   'Ngam betul dengan ruang ni.',
   'Sekejap ja, tinguk ni. 👀',
@@ -533,7 +533,7 @@ const BENEFIT_LINES = {
 const SOFT_CLOSES = {
   highlight: [
     'Ada idea untuk ruang kamurang? Cerita ja dengan team Brutti.',
-    'Custom ikut ruang, bukan paksa ruang ikut furniture.',
+    'Setiap ruang ada keperluan yang berbeza.',
     '',
   ],
   promo: [
