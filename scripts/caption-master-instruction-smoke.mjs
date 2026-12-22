@@ -74,6 +74,7 @@ assert(fl.length >= 3 && fl.length <= 4 && !festive.facebook.includes('Product D
 // Gemini prompt (off on the live site) carries the full master instruction.
 const req = buildGeminiCaptionRequest({ product: { name: 'Bed Frame', category: 'Beds & Bunkbeds' }, goal: 'highlight' })
 assert(req.systemInstruction.startsWith(BRUTTI_CAPTION_MASTER_INSTRUCTION), 'Gemini system prompt starts with the full master instruction.')
+assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('ONLY these six emojis: 😍 😉 ✨ 😆 ❤️ 🥰'), 'Master instruction restricts captions to the six approved emojis.')
 for (const marker of ['NEVER use:** `nak`, `tak`, `mahu`', 'Simple English override', '## 4. CATEGORY-SPECIFIC', '9. **Tables & Kitchen Counters**', '### Example 5', 'Islamic motif:', 'Traditional motif:', '## 6. INPUT TEMPLATE']) {
   assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.includes(marker), `Master instruction keeps: ${marker}`)
 }
