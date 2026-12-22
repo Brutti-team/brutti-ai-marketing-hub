@@ -30,6 +30,7 @@ import {
   FINISHING_VIBE_PHRASES,
   sizeScale,
   finishingVibeKey,
+  guideMotif,
 } from './bruttiProductCaptionGuide.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
@@ -968,6 +969,7 @@ export function generateStyleBankCaptions({
       usedFacts: [
         ...(readField(record.dimensions || record.dimension) ? ['dimensions'] : []),
         ...(readField(record.material || record.materials) ? ['material'] : []),
+        ...(readField(record.finishing || record.finish) ? ['finishing'] : []),
         ...(readField(record.colour || record.color) ? ['colour'] : []),
         ...(readField(note) || readField(record.notes) || readField(record.description) ? ['notes'] : []),
       ],
