@@ -854,13 +854,15 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const category = readField(record.category)
   const useByCategory = /kiosk|booth|stall|gerai/i.test(category + ' ' + name)
     ? 'untuk setup jualan'
-    : /rack|rak|storage|shelf|shelving/i.test(category + ' ' + name)
+    : /wardrobe|almari|closet/i.test(category + ' ' + name)
+      ? 'untuk susun pakaian'
+      : /rack|rak|storage|shelf|shelving/i.test(category + ' ' + name)
       ? 'untuk storage harian'
       : /panel|backdrop/i.test(category + ' ' + name)
         ? 'untuk ruang display'
         : /table|mija|meja/i.test(category + ' ' + name)
           ? 'untuk ruang makan atau kerja'
-          : ''
+          : 'untuk kegunaan harian'
   const feature = safeNote ? safeNote.split(/[.;\n]/)[0].trim() : ''
   const line1 = `${name}${feature ? ` dengan ${feature.charAt(0).toLowerCase() + feature.slice(1)}` : useByCategory ? ` ${useByCategory}` : ''} ${emoji}`
   const line2 = safeNote && safeNote !== feature
