@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run quality:soul-lock && vite build",
+    "build": "npm run quality:soul-lock && vite build && node scripts/js-bundle-budget.mjs",
     "preview": "vite preview",
     "quality": "node scripts/content-studio-quality-smoke.mjs",
     "quality:soul": "node scripts/content-studio-soul-policy-smoke.mjs",
@@ -61,5 +61,10 @@
     "globals": "^16.3.0",
     "playwright-core": "^1.57.0",
     "vite": "^7.1.2"
+  },
+  "overrides": {
+    "pptxgenjs": {
+      "image-size": "2.4.0"
+    }
   }
 }

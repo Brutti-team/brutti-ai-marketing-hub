@@ -6,6 +6,8 @@ const css = readFileSync(new URL('../src/meta-marketing-dashboard.css', import.m
 const settings = readFileSync(new URL('../src/GithubSaveSettings.jsx', import.meta.url), 'utf8')
 
 assert.match(dash, /PlannerMonthYearPicker/)
+assert.match(dash, /<small>\{postDate\(p\.time\)\}<\/small>/, 'Top Posting must show date and time without post format.')
+assert.match(dash, /icons\/\$\{instagram \? 'instagram' : 'facebook'\}-logo\.png/, 'Keep the current platform logo assets.')
 assert.match(dash, /TOP_SORT_METRICS/)
 assert.match(dash, /setSortKey\(metric\.key\)/)
 assert.match(dash, /useState\('views'\)/)

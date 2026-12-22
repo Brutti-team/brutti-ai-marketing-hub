@@ -733,7 +733,7 @@ export default function MetaMarketingDashboard({ snapshot, syncing, onRefresh })
             </div>
             {topPosts.map((p) => (
               <div className="mmd-post" key={p.id}>
-                <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)} · {p.type}</small></span></span>
+                <span className="mmd-post-main"><PostThumb post={p} /><span><strong>{postTitle(p)}</strong><small>{postDate(p.time)}</small></span></span>
                 <b data-label="Views">{fmt(p.views)}</b><b data-label="Reach">{fmt(p.reach)}</b><b data-label="Interaksi">{fmt(p.interactions)}</b>
                 {p.permalink ? <a className="mmd-view-post" href={p.permalink} target="_blank" rel="noreferrer">View post</a> : <span />}
               </div>

@@ -19,6 +19,7 @@ export const EXTRA_PAIRS = [
   ['Dashboard', 'Dashboard'],
   ['Content', 'Kandungan'],
   ['Mobile navigation', 'Navigasi mudah alih'],
+  ['Loading page…', 'Sedang memuatkan halaman…'],
   ['Open menu', 'Buka menu'],
   ['Close menu', 'Tutup menu'],
   ['Close navigation', 'Tutup navigasi'],

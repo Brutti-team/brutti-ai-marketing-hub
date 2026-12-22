@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   campaignIdeas,
   initialContent,
@@ -67,10 +67,6 @@ import { migrateLocalOnlyProducts, readMigrationHistory } from './lib/localDraft
 import { updateProductDraft } from './lib/githubSaveStorage.js'
 import { reconcileProducts, recoveryEdits } from './lib/sharedProductSync.js'
 import './notification-settings.css'
-import BmCaptionStudio from './BmCaptionStudio'
-import KolSabahDirectory from './KolSabahDirectory'
-import BuntingBillboardDirectory from './BuntingBillboardDirectory'
-import FilesHub from './FilesHub'
 import { contentSync, ideaSync, readLocalIdeas, applyIdeaShared, IDEAS_CHANGED_EVENT } from './lib/recordListSync.js'
 import { workspaceNotesSync, readLocalWorkspaceNotes, applyWorkspaceNotesShared, WORKSPACE_NOTES_CHANGED_EVENT } from './lib/workspaceNotesSync.js'
 import { pullAllSharedData } from './lib/syncAll.js'
@@ -83,6 +79,16 @@ import { OPEN_HUB_ITEM_EVENT, openHubItem } from './lib/hubReminders'
 import { NOT_FOUND_WAIT_MS, startNotificationDeepLink } from './lib/notificationDeepLink'
 import { KOL_CONTACT_FIELDS, MARKETING_TOOLS, MARKETING_TOOL_STATUSES, applyCampaignShared, blankMarketingCampaign, deleteMarketingCampaign, deleteRemoteMarketingCampaign, filterMarketingCampaigns, loadMarketingCampaigns, loadRemoteMarketingCampaigns, readCampaignPhotos, seedMarketingCampaignsFromGitHub, moveLocalCampaignsToSheet, saveMarketingCampaign, saveRemoteMarketingCampaign } from './lib/marketingToolsStore'
 import { campaignFieldsFromKol, campaignKolName, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
+
+// Keep the Dashboard available immediately; load secondary tools when opened.
+const loadBmCaptionStudio = () => import('./BmCaptionStudio.jsx')
+const loadKolSabahDirectory = () => import('./KolSabahDirectory.jsx')
+const loadBuntingBillboardDirectory = () => import('./BuntingBillboardDirectory.jsx')
+const loadFilesHub = () => import('./FilesHub.jsx')
+const BmCaptionStudio = lazy(loadBmCaptionStudio)
+const KolSabahDirectory = lazy(loadKolSabahDirectory)
+const BuntingBillboardDirectory = lazy(loadBuntingBillboardDirectory)
+const FilesHub = lazy(loadFilesHub)
 
 // Old static snapshot cards on the home page (e.g. 'Facebook followers 12,001').
 // Hidden for now (Michelle, 24 Nov 2026) because the Meta dashboard replaces them.
@@ -2104,6 +2110,24 @@ function PlanEditor({ item, onClose, onSave, onDelete, productOptions }) {
 }
 
 function App() {
+  // Warm secondary tools after the initial render so previously visited/PWA
+  // sessions can retain these chunks offline without delaying the Dashboard.
+  useEffect(() => {
+    if (navigator.onLine === false || navigator.connection?.saveData) return
+    const warm = () => {
+      void Promise.allSettled([
+        loadBmCaptionStudio(), loadKolSabahDirectory(),
+        loadBuntingBillboardDirectory(), loadFilesHub(),
+      ])
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(warm, 1800)
+    return () => window.clearTimeout(id)
+  }, [])
+
   const [page, setCurrentPage] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('page')
     return navigation.some((item) => item.id === requested) ? requested : 'dashboard'
@@ -2723,7 +2747,7 @@ function App() {
   return (
     <div className="app-shell">
       {SHOW_NAV_DRAWER ? <Sidebar page={page} setPage={setPage} open={sidebarOpen} setOpen={setSidebarOpen} workspaceActive={workspaceActive} counts={{content:content.length,products:allProductData.length}}/> : null}
-      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main data-active-page={page}>{pages[page]}</main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
+      <div className="app-main"><Topbar setOpen={setSidebarOpen} workspaceActive={workspaceActive} onSetupSync={() => setPage('settings')} toast={toast}/><main data-active-page={page}><AppErrorBoundary key={page}><Suspense fallback={<div className="panel" role="status" aria-live="polite">Loading page…</div>}>{pages[page]}</Suspense></AppErrorBoundary></main>{SHOW_APP_FOOTER ? <footer><span>BRUTTI AI Marketing Hub</span><span>{workspaceActive ? 'Google workspace · Free Assist · Human-approved publishing' : 'Free Assist local mode · Connect Google to save shared records'}</span></footer> : null}</div>
       <MobileBottomNavigation page={page} setPage={setPage}/>
       {activeContent ? <ContentEditor item={activeContent} onClose={() => setActiveContent(null)} onSave={saveContent} toast={toast} workspaceActive={workspaceActive}/> : null}
       {activePlan ? <PlanEditor item={activePlan} onClose={() => setActivePlan(null)} onSave={savePlan} onDelete={deletePlan} productOptions={allProductData}/> : null}
