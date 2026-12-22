@@ -866,8 +866,8 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const feature = safeNote ? safeNote.split(/[.;\n]/)[0].trim() : ''
   const line1 = `${name}${feature ? ` dengan ${feature.charAt(0).toLowerCase() + feature.slice(1)}` : useByCategory ? ` ${useByCategory}` : ''} ${emoji}`
   const line2 = safeNote && safeNote !== feature
-    ? `${safeNote.split(/[.;\n]/).slice(1).join(' & ').trim() || (useByCategory ? `Practical untuk ${useByCategory.replace(/^untuk /, '')}` : 'Simple & practical untuk kegunaan harian')}`
-    : (useByCategory ? `Practical untuk ${useByCategory.replace(/^untuk /, '')} & senang disesuaikan dengan ruang` : 'Simple & practical untuk kegunaan harian')
+    ? `${safeNote.split(/[.;\n]/).slice(1).join(' & ').trim() || (useByCategory ? `Practical untuk ${useByCategory.replace(/^untuk /, '')}` : 'Simple & practical untuk kegunaan harian')} & senang mau guna`
+    : (useByCategory ? `Practical untuk ${useByCategory.replace(/^untuk /, '')} & senang mau guna` : 'Simple & practical untuk kegunaan harian, senang mau guna')
   const line3 = islamic
     ? 'Tampil tenang dengan look yang clean 🤍'
     : traditional
