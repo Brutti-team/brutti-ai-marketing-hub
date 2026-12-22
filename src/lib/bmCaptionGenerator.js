@@ -696,7 +696,7 @@ export function generateBmCaptions({ product = null, topic = '', goal = 'highlig
       rememberCaption(fingerprint(generated.facebook + '\n' + generated.tiktok), store)
       rememberLines(generated.templateLines || [], store)
     }
-    return { ...generated, variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts }
+    return { ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts }
   }
   if (USE_STYLE_BANK_TEMPLATES) {
     return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal)
