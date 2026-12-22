@@ -11,7 +11,6 @@ const NO_PRODUCT = ''
 
 // Content Studio form chrome. Hidden for now (Michelle, 25 Nov 2026). Code kept.
 const SHOW_STUDIO_STEP_HEADER = false
-const SHOW_STUDIO_TIKTOK_CHECKBOX = false
 const SHOW_STUDIO_GEMINI_NOTE = false
 const SHOW_STUDIO_EMPTY_RESULT = false
 // Product field is the same mint pill dropdown as Type of post (Michelle, 16 Dec). Set false for the old type-a-name box.
@@ -27,9 +26,7 @@ const SHOW_STUDIO_DETAIL_CHECKBOX = false
 const SHOW_STUDIO_DETAIL_REMOVE = true
 // + Add item under Product details, next to Generate caption. Hidden (Michelle, 16 Dec 2026). Set true to show it again.
 const SHOW_STUDIO_DETAIL_ADD = false
-// Caption output (Michelle, 30 Nov 2026). Combined FB & IG, always show a short TikTok box.
-const SHOW_COMBINED_FB_IG_CAPTION = true
-const SHOW_TIKTOK_CAPTION = true
+// One general caption is used across all publishing platforms.
 // Hidden helper and Gemini-unavailable status. Set true to bring them back.
 const SHOW_CAPTION_HELPER_HINT = false
 const SHOW_CAPTION_TEMPLATE_STATUS = false
@@ -41,9 +38,9 @@ const defaultRowLabel = (label, language = uiLanguage()) => (language === 'bm' ?
 const canonicalRowLabel = (label) => Object.keys(DETAIL_ROW_LABELS_BM).find((key) => DETAIL_ROW_LABELS_BM[key] === label) || label
 // Empty-state text under "Ready to generate." follows the chosen post type.
 const EMPTY_COPY = {
-  product: 'Choose a product from the Product Library, then press Generate caption. Facebook and Instagram are generated together.',
-  optional: 'Choose a product, or write a topic and key points, then press Generate caption. Facebook and Instagram are generated together.',
-  topic: 'Write the topic and key points for this post (date, time, place, what to say), then press Generate caption. Facebook and Instagram are generated together.',
+  product: 'Choose a product from the Product Library, then press Generate caption. One caption will be ready for all platforms.',
+  optional: 'Choose a product, or write a topic and key points, then press Generate caption. One caption will be ready for all platforms.',
+  topic: 'Write the topic and key points for this post (date, time, place, what to say), then press Generate caption. One caption will be ready for all platforms.',
 }
 const EMPTY_FACT = "not filled, won't be included"
 
@@ -137,7 +134,6 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [note, setNote] = useState('')
   const [actualUse, setActualUse] = useState('')
   const [detailRows, setDetailRows] = useState(() => DEFAULT_DETAIL_ROWS.map((label) => ({ label: defaultRowLabel(label), value: '', done: false })))
-  const [showTikTok, setShowTikTok] = useState(false)
   const [variation, setVariation] = useState(0)
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -227,6 +223,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
       output = null
     }
     if (!output) output = { ...generateBmCaptions(input), source: 'template' }
+    const generalCaption = String(output.facebook || output.instagram || '').trim()
+    output = { ...output, facebook: generalCaption, instagram: generalCaption, tiktok: generalCaption }
     setVariation(output.variation)
     setResult(output)
     setBusy(false)
@@ -237,7 +235,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
     const value = event.target.value
     setResult((current) => {
       if (!current) return current
-      if (SHOW_COMBINED_FB_IG_CAPTION && field === 'facebook') return { ...current, facebook: value, instagram: value }
+      if (field === 'facebook') return { ...current, facebook: value, instagram: value, tiktok: value }
       return { ...current, [field]: value }
     })
   }
@@ -345,13 +343,6 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </div>
           ) : null}
 
-          {SHOW_STUDIO_TIKTOK_CHECKBOX ? (
-          <label className="checkbox-row bm-caption-check">
-            <input type="checkbox" checked={showTikTok} onChange={(event) => setShowTikTok(event.target.checked)} />
-            <span>Show a short TikTok caption (optional)</span>
-          </label>
-          ) : null}
-
           <div className={`bm-caption-actions ${SHOW_STUDIO_VARIATION_BUTTON ? '' : 'is-single'}`}>
             <button className="button primary" type="submit" disabled={busy || !canGenerateNow}>{busy ? 'Generating…' : 'Generate caption'}</button>
             {SHOW_STUDIO_VARIATION_BUTTON ? <button className="button secondary" type="button" disabled={busy || !canGenerate} onClick={() => run(result ? variation + 1 : 1)}>Generate another variation</button> : null}
@@ -369,17 +360,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           </div>
           {result ? (
             <>
-              {SHOW_COMBINED_FB_IG_CAPTION ? (
-                <CaptionCard platform="Facebook & Instagram" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="4 short lines (Reach playbook: 1–4, Studio keeps 4–5). Story or scene hook. Product details below when present. No hashtags, no POV." rows={8} />
-              ) : (
-                <>
-                  <CaptionCard platform="Facebook" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} />
-                  <CaptionCard platform="Instagram" text={result.instagram} onChange={updateDraft('instagram')} onCopy={() => copyText(result.instagram, toast)} hint="4 short lines (Reach playbook: 1–4, Studio keeps 4–5). Story or scene hook. Product details below when present. No hashtags, no POV." />
-                </>
-              )}
-              {SHOW_TIKTOK_CAPTION || showTikTok ? (
-                <CaptionCard platform="TikTok" text={result.tiktok} onChange={updateDraft('tiktok')} onCopy={() => copyText(result.tiktok, toast)} hint="4 to 5 caption lines. Product details below when present. No hashtags or analytics." rows={5} compact />
-              ) : null}
+              <CaptionCard platform="General caption" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
             </>
           ) : (
             <div className="bm-caption-empty">
