@@ -269,7 +269,7 @@ for (const variation of [0, 1, 2]) {
   }
 }
 const ayyashPost = generateBmCaptions({ product: ayyash, goal: 'highlight', variation: 0 })
-assert(ayyashPost.facebook.includes('Product Details:\n• Size: 5 ft H × 20 in W\n• Materials: Solid Upcycled Pine Wood\n• Finishing: Sealer & Satin Coating'), 'AYYASH details should split material and finishing, with no price.')
+assert(ayyashPost.facebook.includes('Product Details:\nSize: 5 ft H × 20 in W\nMaterials: Solid Upcycled Pine Wood\nFinishing: Sealer & Satin Coating'), 'AYYASH details should split material and finishing, with no price.')
 assert(!ayyashPost.facebook.includes('RM87') && !ayyashPost.tiktok.includes('RM87'), 'AYYASH price must stay out of the caption.')
 assert(!/(?:[-•]\s+)(?:Size|Materials|Finishing|Price starts from):\s*\n/i.test(ayyashPost.facebook), 'Blank detail lines must be omitted.')
 
