@@ -883,7 +883,7 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const body = [line1, line2, line3].join('\n\n')
   const detailsBlock = details.completeness?.ready && details.dimensions && details.materials && details.finishing ? 'Product Details:\nSize: ' + details.dimensions + '\nMaterials: ' + details.materials + '\nFinishing: ' + details.finishing : ''
   const caption = detailsBlock ? body + '\n\n' + detailsBlock : body
-  const tiktok = [line2, name].join('\n\n')
+  const tiktok = [line2 + ' & senang mau guna', name].join('\n\n')
   return { facebook: caption, instagram: caption, tiktok, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
 }
 
