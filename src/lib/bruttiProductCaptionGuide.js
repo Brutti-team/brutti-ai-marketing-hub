@@ -148,6 +148,11 @@ export function guideMotif(...texts) {
 export function productGuidePromptBlock({ category = '', name = '', size = '', materials = '', finishing = '', colour = '', note = '' } = {}) {
   const lines = ['Panduan caption produk Brutti (ikut panduan ini, tanpa langgar peraturan di atas):']
   lines.push('- Mula dari fungsi dan ruang sebenar yang diselesaikan oleh perabot, bukan ayat katalog atau hard selling. Suara BM santai + English ringkas dengan sentuhan Sabah ringan, mesra dan jujur.')
+  lines.push('- Fikir dahulu sebelum menulis: kenal pasti jenis produk, kegunaan utama, ruang/situasi yang relevan, dan fakta yang benar-benar tersedia. Jangan terus pilih hook generik.')
+  lines.push('- Struktur 3 baris: (1) hook yang berkait dengan situasi sebenar kategori produk, tanpa menganggap masalah yang belum disahkan; (2) nama produk + penerangan jelas tentang apa produk itu atau bagaimana ia membantu; (3) penutup lembut yang menambah sesuatu, bukan mengulang hook atau manfaat.')
+  lines.push('- Utamakan Note/Key Points yang Michelle beri. Susun semula supaya natural tanpa mengubah maksud. Pilih satu manfaat paling kuat; jangan himpunkan manfaat umum.')
+  lines.push('- Jangan paksa ayat untuk cukupkan 3 baris. Jika maklumat terlalu sedikit untuk caption yang tepat, minta Michelle tambah konteks daripada mereka fungsi, ciri atau cerita.')
+  lines.push('- Semak setiap ayat: bunyi natural bila dibaca kuat-kuat, jelas, tidak berulang, tidak hard sell, dan setiap dakwaan disokong oleh maklumat produk atau gambar.')
   const angle = categoryAngle(category, name)
   if (angle) lines.push(`- Angle kategori ${angle.category}: ${angle.angle}`)
   if (size) lines.push(`- ${SIZE_VIBE_HINT}`)
