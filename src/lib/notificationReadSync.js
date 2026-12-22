@@ -67,9 +67,9 @@ export function createNotificationReadSync({ storage, fetchImpl, settings, now =
     return sync()
   }
 
-  async function runOnce() {
+  async function runOnce({ force = false } = {}) {
     if (!configured()) return { skipped: 'not-configured' }
-    if (unsupportedAt && now() - unsupportedAt < READ_UNSUPPORTED_RETRY_MS) return { skipped: 'unsupported' }
+    if (!force && unsupportedAt && now() - unsupportedAt < READ_UNSUPPORTED_RETRY_MS) return { skipped: 'unsupported' }
     let remote
     try {
       remote = await request('GET')
@@ -94,11 +94,13 @@ export function createNotificationReadSync({ storage, fetchImpl, settings, now =
   }
 
   // One sync at a time; a request that arrives meanwhile runs once more afterwards.
-  function sync() {
+  let forceNext = false
+  function sync({ force = false } = {}) {
+    if (force) forceNext = true
     if (running) { again = true; return running }
     running = (async () => {
       let result
-      do { again = false; result = await runOnce() } while (again)
+      do { const f = forceNext; again = false; forceNext = false; result = await runOnce({ force: f }) } while (again)
       return result
     })().finally(() => { running = null })
     return running
@@ -120,7 +122,7 @@ function browserSync() {
   return instance
 }
 
-export const syncNotificationRead = () => browserSync().sync()
+export const syncNotificationRead = (options) => browserSync().sync(options)
 export const noteNotificationRead = (keys) => browserSync().noteRead(keys)
 
 export function startNotificationReadSync() {

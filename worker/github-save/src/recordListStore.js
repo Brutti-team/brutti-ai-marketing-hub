@@ -6,6 +6,7 @@ import { mergeRecordChanges, normalizeRecordDoc, publicRecordDoc } from '../../.
 
 export const SHARED_CONTENT_KEY = 'content:shared'
 export const SHARED_IDEAS_KEY = 'ideavault:shared'
+export const SHARED_WORKSPACE_NOTES_KEY = 'workspace-notes:shared'
 const MAX_DOC_BYTES = 8 * 1024 * 1024
 
 function fail(message, status) {

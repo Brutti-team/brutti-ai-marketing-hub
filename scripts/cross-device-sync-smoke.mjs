@@ -7,6 +7,8 @@ import worker from '../worker/github-save/src/index.js'
 import { mergeRecordChanges, mergeSharedIntoLocal, sanitizeRecord } from '../src/lib/recordListShared.js'
 import { createRecordListSync, PULL_INTERVAL_MS } from '../src/lib/recordListSync.js'
 import { createPlannerSync } from '../src/lib/plannerSync.js'
+import { readLocalWorkspaceNotes, applyWorkspaceNotesShared } from '../src/lib/workspaceNotesSync.js'
+import { calendarAlerts } from '../src/lib/calendarReminders.js'
 import { PULL_INTERVAL_MS as PLANNER_PULL } from '../src/lib/plannerSync.js'
 import { PULL_INTERVAL_MS as FILES_PULL } from '../src/lib/filesSync.js'
 import { PULL_INTERVAL_MS as CAMPAIGN_PULL } from '../src/lib/campaignSync.js'
@@ -38,7 +40,7 @@ const fetchImpl = async (url, init = {}) => {
   if (gate) await gate
   return worker.fetch(new Request(url, { method: init.method || 'GET', headers: { Origin: ORIGIN, ...(init.headers || {}) }, body: init.body }), env)
 }
-for (const path of ['/v1/data/content', '/v1/data/idea-vault']) {
+for (const path of ['/v1/data/content', '/v1/data/idea-vault', '/v1/data/workspace-notes']) {
   assert.equal((await worker.fetch(new Request(`https://w.example${path}`, { headers: { Origin: ORIGIN, 'X-Brutti-Workspace-Key': 'wrong' } }), env)).status, 401)
   assert.equal((await worker.fetch(new Request(`https://w.example${path}`, { headers: { Origin: 'https://evil.example', 'X-Brutti-Workspace-Key': 'test-key' } }), env)).status, 403)
   const empty = await (await worker.fetch(new Request(`https://w.example${path}`, { headers: { Origin: ORIGIN, 'X-Brutti-Workspace-Key': 'test-key' } }), env)).json()
@@ -46,7 +48,7 @@ for (const path of ['/v1/data/content', '/v1/data/idea-vault']) {
 }
 
 let clock = Date.parse('2026-12-22T01:00:00Z')
-function memoryStorage() { const map = new Map(); return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) } }
+function memoryStorage() { const map = new Map(); return { get length() { return map.size }, key: (i) => [...map.keys()][i] ?? null, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) } }
 
 function contentDevice(items, demo = []) {
   const dev = { items: [...items] }
@@ -117,13 +119,67 @@ assert.ok(kvData.has('content:shared') && kvData.has('ideavault:shared'), 'separ
 // Source checks: bell pull, pageshow, KOL refresh.
 const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const bell = read('src/NotificationCenterEnhancer.jsx')
-assert.match(bell, /if \(!open\) pullAllSharedData\(\)/, 'opening the bell pulls shared data')
+assert.match(bell, /if \(!open\) pullAllSharedData\(\{ force: true \}\)/, 'opening the bell force-pulls shared data')
 const all = read('src/lib/syncAll.js')
-for (const name of ['plannerSync', 'campaignSync', 'filesSync', 'contentSync', 'ideaSync', 'syncNotificationRead']) assert.ok(all.includes(name), `bell pull includes ${name}`)
+for (const name of ['plannerSync', 'campaignSync', 'filesSync', 'contentSync', 'ideaSync', 'workspaceNotesSync', 'syncNotificationRead']) assert.ok(all.includes(name), `bell pull includes ${name}`)
 for (const file of ['src/lib/plannerSync.js', 'src/lib/campaignSync.js', 'src/lib/filesSync.js', 'src/lib/recordListSync.js', 'src/lib/notificationReadSync.js']) assert.match(read(file), /pageshow/, `${file} pulls on pageshow`)
 const kol = read('src/KolSabahDirectory.jsx')
 assert.match(kol, /loadGitHubKols\(\{ fresh: true \}\)/)
 assert.match(kol, /pageshow/)
 assert.match(read('src/lib/dataSource.js'), /kol\.json\?refresh=/)
+
+
+// Workspace Notes (Content Direction, KOL approach, Asset Library metadata) sync laptop <-> phone
+{
+  const laptopStorage = memoryStorage()
+  laptopStorage.setItem('brutti-content-direction-v1', JSON.stringify({ '2026-12': 'Focus on holiday sofa promos' }))
+  laptopStorage.setItem('brutti-kol-approach-sender-v1', 'Michelle')
+  laptopStorage.setItem('brutti-kol-template-campaign-v1:patrick', 'camp-1')
+  laptopStorage.setItem('brutti-asset-library-metadata-v1', JSON.stringify({ 'a1': { tag: 'Showroom' } }))
+  const laptopNotes = createRecordListSync({ storage: laptopStorage, fetchImpl, settings: () => ({ url: 'https://w.example', key: 'test-key' }), path: '/v1/data/workspace-notes', stateKey: 'wn', eventName: 'e', now: () => clock })
+  laptopNotes.setHooks({ getItems: () => readLocalWorkspaceNotes(laptopStorage), applyItems: (payload) => applyWorkspaceNotesShared(payload, laptopStorage) })
+  await laptopNotes.sync()
+
+  const phoneStorage = memoryStorage()
+  const phoneNotes = createRecordListSync({ storage: phoneStorage, fetchImpl, settings: () => ({ url: 'https://w.example', key: 'test-key' }), path: '/v1/data/workspace-notes', stateKey: 'wn', eventName: 'e', now: () => clock })
+  phoneNotes.setHooks({ getItems: () => readLocalWorkspaceNotes(phoneStorage), applyItems: (payload) => applyWorkspaceNotesShared(payload, phoneStorage) })
+  await phoneNotes.sync()
+  assert.equal(JSON.parse(phoneStorage.getItem('brutti-content-direction-v1'))['2026-12'], 'Focus on holiday sofa promos', 'content direction syncs to phone')
+  assert.equal(phoneStorage.getItem('brutti-kol-approach-sender-v1'), 'Michelle', 'KOL sender syncs to phone')
+  assert.equal(phoneStorage.getItem('brutti-kol-template-campaign-v1:patrick'), 'camp-1', 'KOL campaign pick syncs to phone')
+  assert.equal(JSON.parse(phoneStorage.getItem('brutti-asset-library-metadata-v1')).a1.tag, 'Showroom', 'asset library metadata syncs to phone')
+  assert.ok(kvData.has('workspace-notes:shared'), 'workspace-notes KV doc exists')
+}
+
+// Force pull bypasses stale rev guard (e.g. if a phone local rev got ahead of server rev)
+{
+  const staleStorage = memoryStorage()
+  staleStorage.setItem('i', JSON.stringify({ rev: 99, joined: true, known: {}, pending: {}, recent: {} }))
+  const recovered = { items: [] }
+  const dev = createRecordListSync({ storage: staleStorage, fetchImpl, settings: () => ({ url: 'https://w.example', key: 'test-key' }), path: '/v1/data/idea-vault', stateKey: 'i', eventName: 'e', now: () => clock })
+  dev.setHooks({ getItems: () => recovered.items, applyItems: (payload) => { recovered.items = mergeSharedIntoLocal(recovered.items, payload) } })
+  await dev.sync()
+  assert.equal(recovered.items.length, 0, 'normal sync skips lower rev')
+  await dev.sync({ force: true })
+  assert.equal(recovered.items[0]?.title, 'Idea from laptop', 'force sync recovers items even when local rev > server rev')
+}
+
+// iOS-safe calendar reminder parsing for 22 Dec 2026 08:30 AM
+{
+  const prevWindow = globalThis.window
+  const ls = memoryStorage()
+  ls.setItem('brutti-plans-v2', JSON.stringify([{ id: 'hol-1', title: 'Scheduled contents during holidays', date: '2026-12-22', objective: '@08:30 ', status: 'Pending' }]))
+  globalThis.window = { localStorage: ls }
+  try {
+    const reminders = calendarAlerts(new Date(2026, 11, 22, 9, 30, 0))
+    assert.equal(reminders.length, 1, 'today 08:30 task produces a reminder')
+    assert.equal(reminders[0].title, 'Reminder: Scheduled contents during holidays')
+  } finally {
+    globalThis.window = prevWindow
+  }
+}
+
+// Top-right Sync button calls pullAllSharedData({ force: true })
+assert.match(read('src/App.jsx'), /const shared = await pullAllSharedData\(\{ force: true \}\)/, 'top-right Sync button force-pulls all shared stores')
 
 console.log('PASS: Content Studio + Idea Vault sync, first-sync save race, bell pull, 15 s polling, KOL refresh.')

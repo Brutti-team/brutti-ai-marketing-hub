@@ -72,6 +72,8 @@ import KolSabahDirectory from './KolSabahDirectory'
 import BuntingBillboardDirectory from './BuntingBillboardDirectory'
 import FilesHub from './FilesHub'
 import { contentSync, ideaSync, readLocalIdeas, applyIdeaShared, IDEAS_CHANGED_EVENT } from './lib/recordListSync.js'
+import { workspaceNotesSync, readLocalWorkspaceNotes, applyWorkspaceNotesShared, WORKSPACE_NOTES_CHANGED_EVENT } from './lib/workspaceNotesSync.js'
+import { pullAllSharedData } from './lib/syncAll.js'
 import { mergeSharedIntoLocal } from './lib/recordListShared.js'
 import HubSyncStatus from './HubSyncStatus.jsx'
 import { SearchField } from './SearchField.jsx'
@@ -446,10 +448,14 @@ function GithubSyncControl({ onSetup, toast }) {
         notifyGithubSaveResult(toast, result)
         return
       }
-      if (!result.ok || current.phase === 'error') toast(result.error?.message || current.error || 'Sync failed. It will retry automatically.')
-      else {
-        window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
-        toast(result.flushed ? 'Saved to GitHub' : 'GitHub connected. No edits waiting.')
+      const shared = await pullAllSharedData({ force: true })
+      window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_EVENT))
+      if (!result.ok || current.phase === 'error') {
+        toast(result.error?.message || current.error || 'Sync failed. It will retry automatically.')
+      } else if (!shared.ok) {
+        toast(shared.errors[0]?.message || 'Some data could not sync. Try again.')
+      } else {
+        toast(result.flushed ? 'Saved to GitHub' : 'All data synced.')
       }
     } catch (error) { toast(error.message || 'Sync failed. It will retry automatically.') }
   }
@@ -2170,6 +2176,14 @@ function App() {
     const onLocal = (event) => { if (event.detail?.source !== 'sync') sync.noteLocalChange(readLocalIdeas()) }
     window.addEventListener(IDEAS_CHANGED_EVENT, onLocal)
     return () => { stop(); window.removeEventListener(IDEAS_CHANGED_EVENT, onLocal) }
+  }, [])
+  // Shared workspace notes (Content Direction, KOL approach picks, Asset Library metadata).
+  useEffect(() => {
+    const sync = workspaceNotesSync()
+    const stop = sync.start({ getItems: () => readLocalWorkspaceNotes(), applyItems: (payload) => applyWorkspaceNotesShared(payload) })
+    const onLocal = (event) => { if (event.detail?.source !== 'sync') sync.noteLocalChange(readLocalWorkspaceNotes()) }
+    window.addEventListener(WORKSPACE_NOTES_CHANGED_EVENT, onLocal)
+    return () => { stop(); window.removeEventListener(WORKSPACE_NOTES_CHANGED_EVENT, onLocal) }
   }, [])
   // Shared Files Hub: start on any page so laptop folders upload even if Files is not open.
   useEffect(() => filesSync().start({

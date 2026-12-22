@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom'
 import { calendarAlerts, fireDueSystemNotifications } from './lib/calendarReminders'
 import { campaignAlerts, contentAlerts, openHubItem } from './lib/hubReminders'
 import { noteNotificationRead, READ_SYNC_EVENT, startNotificationReadSync } from './lib/notificationReadSync'
-import { pullAllSharedData } from './lib/syncAll'
+import { pullAllSharedData, SYNC_PULL_EVENT } from './lib/syncAll'
+import { PLANNER_SYNC_EVENT } from './lib/plannerSync'
+import { CAMPAIGN_SYNC_EVENT } from './lib/campaignSync'
+import { CONTENT_SYNC_EVENT } from './lib/recordListSync'
 import { ALERT_PREF_BY_ID, NOTIFICATION_PREFS_EVENT, readNotificationPrefs } from './lib/notificationPrefs'
 
 const READ_KEY = 'brutti-action-center-read-v1'
@@ -131,9 +134,12 @@ export default function NotificationCenterEnhancer() {
     }
 
     refresh()
+    const syncEvents = [PLANNER_SYNC_EVENT, CAMPAIGN_SYNC_EVENT, CONTENT_SYNC_EVENT, READ_SYNC_EVENT, SYNC_PULL_EVENT, 'storage']
+    syncEvents.forEach((name) => window.addEventListener(name, refresh))
     const timer = window.setInterval(refresh, 1200)
     return () => {
       cancelled = true
+      syncEvents.forEach((name) => window.removeEventListener(name, refresh))
       window.clearInterval(timer)
     }
   }, [readKeys, prefs])
@@ -212,7 +218,7 @@ export default function NotificationCenterEnhancer() {
             onClick={(event) => {
               event.stopPropagation()
               // Opening the bell pulls the latest shared data from the other device now.
-              if (!open) pullAllSharedData().catch(() => {})
+              if (!open) pullAllSharedData({ force: true }).catch(() => {})
               setOpen((value) => !value)
             }}
           >

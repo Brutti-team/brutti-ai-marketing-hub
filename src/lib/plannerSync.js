@@ -141,11 +141,11 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
     return data
   }
 
-  function applyDoc(doc) {
+  function applyDoc(doc, { force = false } = {}) {
     if (!doc || !Array.isArray(doc.items)) return { applied: false }
     const rev = Number(doc.rev) || 0
-    // A slower copy of the shared planner (KV can lag ~60 s between regions): keep what we have.
-    if (state.joined && doc.exists && rev < state.rev) return { applied: false, stale: true }
+    // A slower copy of the shared planner (KV can lag ~60 s between regions): keep what we have unless forced.
+    if (!force && state.joined && doc.exists && rev < state.rev) return { applied: false, stale: true }
     const server = new Map()
     for (const entry of doc.items) if (entry && entry.id != null) server.set(String(entry.id), entry)
     const t = now()
@@ -200,9 +200,9 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
     return { applied: true, rev }
   }
 
-  async function syncOnce() {
+  async function syncOnce({ force = false } = {}) {
     if (!configured()) return { skipped: 'not-configured' }
-    if (unsupported()) return { skipped: 'unsupported' }
+    if (!force && unsupported()) return { skipped: 'unsupported' }
     if (!online()) return { skipped: 'offline' }
     if (!state.joined) joinLocal()
     const changes = Object.values(state.pending).map(({ id, updatedAt, deleted, plan }) => (deleted ? { id, updatedAt, deleted: true } : { id, updatedAt, plan }))
@@ -225,15 +225,16 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
       return syncOnce()
     }
     noteLocalChange(hooks.getPlans() || [], { inferDeletes: false }) // saves made while the request was in flight
-    return { ...applyDoc(doc), sent: changes.length }
+    return { ...applyDoc(doc, { force }), sent: changes.length }
   }
 
-  function sync() {
-    if (running) { again = true; return running }
+  let forceAgain = false
+  function sync({ force = false } = {}) {
+    if (running) { again = true; if (force) forceAgain = true; return running }
     running = (async () => {
-      try { return await syncOnce() } finally {
+      try { return await syncOnce({ force }) } finally {
         running = null
-        if (again) { again = false; schedulePush(200) }
+        if (again) { const nextForce = forceAgain; again = false; forceAgain = false; schedulePush(nextForce ? 0 : 200) }
       }
     })()
     return running

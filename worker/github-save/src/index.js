@@ -6,7 +6,7 @@ import { handlePlannerSync, handlePushConfig, handlePushMute, handlePushSubscrib
 import { handlePlannerGet, handlePlannerMerge } from './plannerStore.js'
 import { handleFilesBlobGet, handleFilesBlobPut, handleFilesGet, handleFilesMerge } from './filesStore.js'
 import { handleCampaignsBlobGet, handleCampaignsBlobPut, handleCampaignsGet, handleCampaignsMerge } from './campaignsStore.js'
-import { handleRecordListGet, handleRecordListMerge, SHARED_CONTENT_KEY, SHARED_IDEAS_KEY } from './recordListStore.js'
+import { handleRecordListGet, handleRecordListMerge, SHARED_CONTENT_KEY, SHARED_IDEAS_KEY, SHARED_WORKSPACE_NOTES_KEY } from './recordListStore.js'
 
 const ALLOWED_ORIGIN = 'https://brutti-team.github.io'
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
@@ -623,10 +623,10 @@ export default {
         return json(await handlePlannerMerge(env, await request.json().catch(() => ({}))))
       }
       // Shared Content Studio records and Idea Vault ideas: GET reads, PUT/POST merges item by item.
-      if (path === '/v1/data/content' || path === '/v1/data/idea-vault') {
+      if (path === '/v1/data/content' || path === '/v1/data/idea-vault' || path === '/v1/data/workspace-notes') {
         if (!['GET', 'PUT', 'POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405)
         await authorize(request, env)
-        const docKey = path === '/v1/data/content' ? SHARED_CONTENT_KEY : SHARED_IDEAS_KEY
+        const docKey = path === '/v1/data/content' ? SHARED_CONTENT_KEY : path === '/v1/data/idea-vault' ? SHARED_IDEAS_KEY : SHARED_WORKSPACE_NOTES_KEY
         if (request.method === 'GET') return json(await handleRecordListGet(env, docKey))
         return json(await handleRecordListMerge(env, docKey, await request.json().catch(() => ({}))))
       }

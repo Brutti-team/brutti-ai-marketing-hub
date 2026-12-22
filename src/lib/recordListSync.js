@@ -126,10 +126,10 @@ export function createRecordListSync({
     return data
   }
 
-  function applyDoc(doc) {
+  function applyDoc(doc, { force = false } = {}) {
     if (!doc || !Array.isArray(doc.items)) return { applied: false }
     const rev = Number(doc.rev) || 0
-    if (state.joined && doc.exists && rev < state.rev) return { applied: false, stale: true }
+    if (!force && state.joined && doc.exists && rev < state.rev) return { applied: false, stale: true }
     const server = new Map()
     for (const entry of doc.items) if (entry && entry.id != null) server.set(String(entry.id), entry)
     const t = now()
@@ -160,9 +160,9 @@ export function createRecordListSync({
     return { applied: true, rev }
   }
 
-  async function syncOnce() {
+  async function syncOnce({ force = false } = {}) {
     if (!configured()) { announce(); return { skipped: 'not-configured' } }
-    if (unsupported()) return { skipped: 'unsupported' }
+    if (!force && unsupported()) return { skipped: 'unsupported' }
     if (!online()) return { skipped: 'offline' }
     if (!state.joined) joinLocal()
     else noteLocalChange(hooks.getItems() || [])
@@ -188,15 +188,16 @@ export function createRecordListSync({
     }
     // Records saved while this request was in flight: remember them before applying.
     noteLocalChange(hooks.getItems() || [], { inferDeletes: false }) // saves made while the request was in flight
-    return { ...applyDoc(doc), sent: pendingRows.length }
+    return { ...applyDoc(doc, { force }), sent: pendingRows.length }
   }
 
-  function sync() {
-    if (running) { again = true; return running }
+  let forceAgain = false
+  function sync({ force = false } = {}) {
+    if (running) { again = true; if (force) forceAgain = true; return running }
     running = (async () => {
-      try { return await syncOnce() } finally {
+      try { return await syncOnce({ force }) } finally {
         running = null
-        if (again) { again = false; schedulePush(200) }
+        if (again) { const nextForce = forceAgain; again = false; forceAgain = false; schedulePush(nextForce ? 0 : 200) }
       }
     })()
     return running

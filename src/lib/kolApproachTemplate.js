@@ -1,4 +1,5 @@
 import { isChecklistNotes, parseChecklist } from './notesChecklist.js'
+import { notifyWorkspaceNotesChanged } from './workspaceNotesSync.js'
 
 // BD-82: KOL approach message template (Michelle's wording). Copy only; nothing is sent.
 // The KOL's rate, phone number and internal notes never go into the message.
@@ -128,7 +129,7 @@ export function loadKolCampaignPick(kol) {
 
 export function saveKolCampaignPick(kol, campaignId) {
   try {
-    window.localStorage.setItem(pickKey(kol), String(campaignId ?? ''))
+    window.localStorage.setItem(pickKey(kol), String(campaignId ?? '')); notifyWorkspaceNotesChanged()
   } catch { /* storage unavailable */ }
 }
 
@@ -232,5 +233,6 @@ export function saveKolSenderName(value) {
   try {
     if (clean(value)) window.localStorage.setItem(KOL_SENDER_STORAGE_KEY, clean(value))
     else window.localStorage.removeItem(KOL_SENDER_STORAGE_KEY)
+    notifyWorkspaceNotesChanged()
   } catch { /* storage unavailable */ }
 }

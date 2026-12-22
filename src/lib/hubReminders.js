@@ -68,7 +68,7 @@ export function campaignAlerts(now = new Date()) {
       action: 'Marketing Tools',
       button: 'Open Campaign',
       target: { page: 'marketing-tools', kind: 'campaign', id: campaign.id },
-      order: new Date(`${stamp}T00:00:00`).getTime(),
+      order: (() => { const [y, m, d] = String(stamp).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1).getTime() })(),
     })
   })
   return alerts.sort((a, b) => a.order - b.order).slice(0, 8)
