@@ -963,7 +963,8 @@ export function generateStyleBankCaptions({
       structureId: 'strict-product-3-line',
       usedFacts: [
         ...(readField(record.dimensions || record.dimension) ? ['dimensions'] : []),
-        ...(readField(record.material) ? ['material'] : []),
+        ...(readField(record.material || record.materials) ? ['material'] : []),
+        ...(readField(record.colour || record.color) ? ['colour'] : []),
         ...(readField(note) || readField(record.notes) || readField(record.description) ? ['notes'] : []),
       ],
       styleVersion: bruttiCaptionStyle.meta?.version,
