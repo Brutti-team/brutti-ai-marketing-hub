@@ -21,8 +21,8 @@ function store(env) {
 }
 
 async function readDoc(kv, key) {
-  let raw = null
-  try { raw = await kv.get(key, 'json') } catch { raw = null }
+  // A failed read must be an error, not "empty" (see filesStore.js).
+  const raw = await kv.get(key, 'json')
   return raw ? normalizeRecordDoc(raw) : null
 }
 

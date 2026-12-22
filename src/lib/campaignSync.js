@@ -5,6 +5,8 @@
 import { readGithubSaveSettings } from './githubAutosave.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 import { campaignCanon, campaignIdKey, campaignPhotoIds, sanitizeCampaignItem } from './campaignShared.js'
+import { listStoredCampaignPhotoIds } from './marketingToolsStore.js'
+import { createSyncBackoff } from './syncBackoff.js'
 
 export const CAMPAIGN_SYNC_STATE_KEY = 'brutti-campaign-sync-v1'
 export const CAMPAIGN_SYNC_EVENT = 'brutti:campaign-sync'
@@ -17,7 +19,7 @@ function fingerprint(item) {
   return campaignCanon(item)
 }
 
-const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '', lastError: '' })
+const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '', lastError: '', blobs: {} })
 const RECHECK_MS = 15 * 60 * 1000
 
 export function createCampaignSync({
@@ -27,7 +29,9 @@ export function createCampaignSync({
   now = () => Date.now(),
   online = () => true,
   readPhotos = async () => [],
+  storedIds = null,
 }) {
+  const backoff = createSyncBackoff({ now })
   let state = load()
   let running = null
   let again = false
@@ -153,6 +157,7 @@ export function createCampaignSync({
     if (!doc || !Array.isArray(doc.items)) return { applied: false }
     const rev = Number(doc.rev) || 0
     if (!force && state.joined && doc.exists && rev < state.rev) return { applied: false, stale: true }
+    const unchanged = state.joined && doc.exists !== false && rev === state.rev
     const server = new Map()
     for (const entry of doc.items) if (entry && entry.id != null) server.set(String(entry.id), entry)
     const t = now()
@@ -174,6 +179,8 @@ export function createCampaignSync({
         delete state.pending[id]
       }
     }
+    const knownBefore = { ...(state.known || {}) }
+    const pendingBefore = JSON.stringify(state.pending)
     const known = {}
     for (const [id, entry] of server) if (!entry.deleted && entry.item) known[id] = fingerprint(entry.item)
     state.known = known
@@ -182,29 +189,53 @@ export function createCampaignSync({
     state.lastSyncAt = new Date(now()).toISOString()
     save()
     const pending = state.pending
+    const pendingChanged = JSON.stringify(pending) !== pendingBefore
     const blobs = {}
+    // Download a campaign photo only when this device does not have it, or the shared campaign
+    // changed since this device last saw it (22 Dec 2026).
+    const stored = await localStoredIds()
+    const blobState = { ...(state.blobs || {}) }
+    let blobFailure = null
     for (const [id, entry] of server) {
       if (entry.deleted || pending[id]) continue
+      const stamp = Number(entry.updatedAt) || 0
       for (const photoId of campaignPhotoIds(entry.item)) {
         if (blobs[photoId]) continue
+        const have = stored ? stored.has(photoId) : blobState[photoId] != null
+        if (have && blobState[photoId] === stamp) continue
+        if (have && blobState[photoId] == null && knownBefore[id] != null && knownBefore[id] === known[id]) {
+          blobState[photoId] = stamp
+          continue
+        }
         try {
           const blob = await request('GET', `/v1/data/campaigns/blob/${encodeURIComponent(photoId)}`)
-          if (blob?.buffer) blobs[photoId] = blob
-        } catch { /* a missing photo must never block campaign cards from syncing */ }
+          if (blob?.buffer) { blobs[photoId] = blob; blobState[photoId] = stamp }
+        } catch (error) { blobFailure = error /* retried on the next sync, with back-off */ }
       }
     }
-    await hooks.applyShared({
+    state.blobs = blobState
+    save()
+    // Nothing new on the shared copy and no new photo arrived: leave this device's campaigns as they are.
+    if (!(unchanged && !Object.keys(blobs).length && !pendingChanged)) await hooks.applyShared({
       server,
       pending,
       blobs,
       getItems: () => hooks.getItems() || [],
     })
     announce()
+    if (blobFailure) throw blobFailure
     return { applied: true, rev }
+  }
+
+  async function localStoredIds() {
+    const fn = hooks.storedIds || storedIds
+    if (typeof fn !== 'function') return null
+    try { const ids = await fn(); return ids ? new Set([...ids].map(String)) : null } catch { return null }
   }
 
   async function syncOnce({ force = false } = {}) {
     if (!configured()) return { skipped: 'not-configured' }
+    if (backoff.blocked(force)) return { skipped: 'backoff' }
     if (!force && unsupported()) return { skipped: 'unsupported' }
     if (!online()) return { skipped: 'offline' }
     if (!state.joined) await joinLocal()
@@ -236,7 +267,14 @@ export function createCampaignSync({
   function sync({ force = false } = {}) {
     if (running) { again = true; if (force) forceAgain = true; return running }
     running = (async () => {
-      try { return await syncOnce({ force }) } finally {
+      try {
+        const result = await syncOnce({ force })
+        backoff.ok()
+        return result
+      } catch (error) {
+        backoff.fail(error)
+        throw error
+      } finally {
         running = null
         if (again) { const nextForce = forceAgain; again = false; forceAgain = false; schedulePush(nextForce ? 0 : 200) }
       }
@@ -250,8 +288,8 @@ export function createCampaignSync({
     pushTimer = setTimeout(() => { sync().catch(() => {}) }, delay)
   }
 
-  function start({ getItems, applyShared, readPhotos: nextReadPhotos }) {
-    hooks = { getItems, applyShared, readPhotos: nextReadPhotos || hooks.readPhotos || readPhotos }
+  function start({ getItems, applyShared, readPhotos: nextReadPhotos, storedIds: nextStoredIds }) {
+    hooks = { getItems, applyShared, readPhotos: nextReadPhotos || hooks.readPhotos || readPhotos, storedIds: nextStoredIds || hooks.storedIds || storedIds }
     if (typeof window === 'undefined') return () => {}
     const run = () => { sync().catch(() => {}) }
     const onVisible = () => { if (document.visibilityState === 'visible') run() }
@@ -290,6 +328,7 @@ export function campaignSync() {
       fetchImpl: (...args) => window.fetch(...args),
       settings: () => (USE_GITHUB_AUTOSAVE ? readGithubSaveSettings() : {}),
       online: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+      storedIds: listStoredCampaignPhotoIds,
     })
   }
   return shared

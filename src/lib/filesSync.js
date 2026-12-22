@@ -4,7 +4,8 @@
 // in step with the shared copy in the Worker's private KV.
 import { readGithubSaveSettings } from './githubAutosave.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
-import { hubFileDataUrl } from './hubFilesStore.js'
+import { hubFileDataUrl, listHubStoredFileIds } from './hubFilesStore.js'
+import { createSyncBackoff } from './syncBackoff.js'
 import { fileIdKey, filesCanon, sanitizeFilesItem } from './filesShared.js'
 
 export const FILES_SYNC_STATE_KEY = 'brutti-files-sync-v1'
@@ -18,7 +19,7 @@ function fingerprint(item) {
   return filesCanon(item)
 }
 
-const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '', lastError: '' })
+const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '', lastError: '', blobs: {} })
 const RECHECK_MS = 15 * 60 * 1000
 
 export function createFilesSync({
@@ -28,7 +29,9 @@ export function createFilesSync({
   now = () => Date.now(),
   online = () => true,
   readBlob = async () => '',
+  storedIds = null,
 }) {
+  const backoff = createSyncBackoff({ now })
   let state = load()
   let running = null
   let again = false
@@ -156,6 +159,7 @@ export function createFilesSync({
     if (!doc || !Array.isArray(doc.items)) return { applied: false }
     const rev = Number(doc.rev) || 0
     if (!force && state.joined && doc.exists && rev < state.rev) return { applied: false, stale: true }
+    const unchanged = state.joined && doc.exists !== false && rev === state.rev
     const server = new Map()
     for (const entry of doc.items) if (entry && entry.id != null) server.set(String(entry.id), entry)
     const t = now()
@@ -177,6 +181,8 @@ export function createFilesSync({
         delete state.pending[id]
       }
     }
+    const knownBefore = { ...(state.known || {}) }
+    const pendingBefore = JSON.stringify(state.pending)
     const known = {}
     for (const [id, entry] of server) if (!entry.deleted && entry.item) known[id] = fingerprint(entry.item)
     state.known = known
@@ -185,26 +191,52 @@ export function createFilesSync({
     state.lastSyncAt = new Date(now()).toISOString()
     save()
     const pending = state.pending
+    const pendingChanged = JSON.stringify(pending) !== pendingBefore
     const blobs = {}
+    // Download a shared file only when this device does not have it, or the shared copy changed
+    // since this device last saw it (22 Dec 2026). Before, every file was downloaded again on
+    // every sync (every 15 s), which used up the free daily storage limit.
+    const stored = await localStoredIds()
+    const blobState = { ...(state.blobs || {}) }
+    let blobFailure = null
     for (const [id, entry] of server) {
       if (entry.deleted || entry.item?.kind !== 'file' || pending[id]) continue
+      const stamp = Number(entry.updatedAt) || 0
+      const have = stored ? stored.has(id) : blobState[id] != null
+      if (have && blobState[id] === stamp) continue
+      if (have && blobState[id] == null && knownBefore[id] != null && knownBefore[id] === known[id]) {
+        blobState[id] = stamp // already on this device from before; remember its version
+        continue
+      }
       try {
         const blob = await request('GET', `/v1/data/files/blob/${encodeURIComponent(id)}`)
-        if (blob?.buffer) blobs[id] = blob
-      } catch { /* a missing photo must never block folders/files from syncing */ }
+        if (blob?.buffer) { blobs[id] = blob; blobState[id] = stamp }
+      } catch (error) { blobFailure = error /* retried on the next sync, with back-off */ }
     }
-    await hooks.applyShared({
+    for (const id of Object.keys(blobState)) if (!server.has(id) || server.get(id)?.deleted) delete blobState[id]
+    state.blobs = blobState
+    save()
+    // Nothing new on the shared copy and no new file arrived: leave this device's Files as they are.
+    if (!(unchanged && !Object.keys(blobs).length && !pendingChanged)) await hooks.applyShared({
       server,
       pending,
       blobs,
       getItems: () => hooks.getItems() || [],
     })
     announce()
-    return { applied: true, rev }
+    if (blobFailure) throw blobFailure
+    return { applied: true, rev, unchanged }
+  }
+
+  async function localStoredIds() {
+    const fn = hooks.storedIds || storedIds
+    if (typeof fn !== 'function') return null
+    try { const ids = await fn(); return ids ? new Set([...ids].map(String)) : null } catch { return null }
   }
 
   async function syncOnce({ force = false } = {}) {
     if (!configured()) return { skipped: 'not-configured' }
+    if (backoff.blocked(force)) return { skipped: 'backoff' }
     if (!force && unsupported()) return { skipped: 'unsupported' }
     if (!online()) return { skipped: 'offline' }
     if (!state.joined) await joinLocal()
@@ -236,7 +268,14 @@ export function createFilesSync({
   function sync({ force = false } = {}) {
     if (running) { again = true; if (force) forceAgain = true; return running }
     running = (async () => {
-      try { return await syncOnce({ force }) } finally {
+      try {
+        const result = await syncOnce({ force })
+        backoff.ok()
+        return result
+      } catch (error) {
+        backoff.fail(error)
+        throw error
+      } finally {
         running = null
         if (again) { const nextForce = forceAgain; again = false; forceAgain = false; schedulePush(nextForce ? 0 : 200) }
       }
@@ -250,8 +289,8 @@ export function createFilesSync({
     pushTimer = setTimeout(() => { sync().catch(() => {}) }, delay)
   }
 
-  function start({ getItems, applyShared, readBlob: nextReadBlob }) {
-    hooks = { getItems, applyShared, readBlob: nextReadBlob || hooks.readBlob || readBlob }
+  function start({ getItems, applyShared, readBlob: nextReadBlob, storedIds: nextStoredIds }) {
+    hooks = { getItems, applyShared, readBlob: nextReadBlob || hooks.readBlob || readBlob, storedIds: nextStoredIds || hooks.storedIds || storedIds }
     if (typeof window === 'undefined') return () => {}
     const run = () => { sync().catch(() => {}) }
     const onVisible = () => { if (document.visibilityState === 'visible') run() }
@@ -291,6 +330,7 @@ export function filesSync() {
       settings: () => (USE_GITHUB_AUTOSAVE ? readGithubSaveSettings() : {}),
       online: () => typeof navigator === 'undefined' || navigator.onLine !== false,
       readBlob: hubFileDataUrl,
+      storedIds: listHubStoredFileIds,
     })
   }
   return shared

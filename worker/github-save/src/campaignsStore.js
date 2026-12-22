@@ -26,8 +26,9 @@ function store(env) {
 }
 
 export async function readSharedCampaigns(kv) {
-  let raw = null
-  try { raw = await kv.get(SHARED_CAMPAIGNS_KEY, 'json') } catch { raw = null }
+  // A failed read (e.g. KV daily limit) must be an error, not "empty": an empty answer
+  // makes every device re-upload all its data (write storm, 22 Dec 2026).
+  const raw = await kv.get(SHARED_CAMPAIGNS_KEY, 'json')
   return raw ? normalizeCampaignsDoc(raw) : null
 }
 
@@ -81,15 +82,17 @@ export async function handleCampaignsBlobGet(env, id) {
   const kv = store(env)
   const key = campaignBlobKey(id)
   if (!String(id || '').trim()) throw fail('Photo id is required.', 400)
-  const value = await kv.get(key, 'arrayBuffer')
-  if (!value) throw fail('Campaign photo is not on the shared copy yet.', 404)
+  // One KV read per photo (22 Dec 2026): getWithMetadata returns the bytes and the mime together.
+  let value = null
   let mime = 'image/webp'
   if (typeof kv.getWithMetadata === 'function') {
-    try {
-      const meta = await kv.getWithMetadata(key)
-      if (meta?.metadata?.mime) mime = String(meta.metadata.mime)
-    } catch { /* metadata is optional */ }
+    const got = await kv.getWithMetadata(key, 'arrayBuffer')
+    value = got?.value ?? null
+    if (got?.metadata?.mime) mime = String(got.metadata.mime)
+  } else {
+    value = await kv.get(key, 'arrayBuffer')
   }
+  if (!value) throw fail('Campaign photo is not on the shared copy yet.', 404)
   return { bytes: value, mime }
 }
 
