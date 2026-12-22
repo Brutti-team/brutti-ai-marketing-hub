@@ -16,7 +16,8 @@
 
 import { bruttiCaptionStyle, styleHookOpeners } from './bruttiCaptionStyle.js'
 import { productDetailsCompleteness, sanitizePlaybookCaption, stripColourCodes } from './bruttiFbCaptionPlaybook.js'
-import { generateStyleBankCaptions } from './bmStyleBankCaptions.js'
+import { generateStyleBankCaptions, readRecentCaptions, rememberCaption, rememberLines } from './bmStyleBankCaptions.js'
+import { buildMasterProductCaption } from './bmMasterProductCaption.js'
 
 // Style-bank templates (Michelle, 30 Nov 2026). Set false to use the older 3-variation phrase banks.
 export const USE_STYLE_BANK_TEMPLATES = true
@@ -554,7 +555,8 @@ function productSpecEnglish(value = '', kind = '') {
   } else if (kind === 'finishing') {
     text = text.replace(/\bputih\b/gi, 'White').replace(/\bhitam\b/gi, 'Black').replace(/\bcoklat\b/gi, 'Brown').replace(/\bsemula\b/gi, 'Natural')
   }
-  return stripColourCodes(text)
+  // Keep list commas (example: "Solid Upcycled Wood, Solid Pine Wood & Finger Joint").
+  return stripColourCodes(text.replace(/,/g, '@@COMMA@@')).replace(/@@COMMA@@/g, ',')
 }
 
 export function productDetails(product = {}, { includePrice = true } = {}) {
@@ -565,7 +567,10 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
   const materials = productSpecEnglish(readField(product.materials) || split.materials, 'materials')
   // A colour alone is not finishing (Michelle, 21 Dec 2026); finishing comes from the Finishing field or the material text.
   const suppliedFinishing = readField(product.finishing || product.finish)
-  const finishing = productSpecEnglish(suppliedFinishing || split.finishing, 'finishing')
+  // Master instruction (Michelle, 22 Dec 2026): Finishing is a short finish or colour name, so a stored colour
+  // fills Finishing when no finishing is given. This replaces the 21 Dec "colour alone is not finishing" rule.
+  const colourName = readField(product.colour || product.color)
+  const finishing = productSpecEnglish(suppliedFinishing || split.finishing || colourName, 'finishing')
   const completeness = productDetailsCompleteness({ dimensions, materials, finishing })
   const lines = []
   if (dimensions) lines.push(`• Size: ${dimensions}`)
@@ -638,11 +643,65 @@ function tiktokLines(kind, name, index) {
   ]
 }
 
+const APPROVED_CAPTION_EMOJIS = new Set(['😍', '😉', '✨', '😆', '❤️', '🥰'])
+
+function enforceApprovedCaptionEmojis(value = '') {
+  return String(value ?? '')
+    .replace(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu, (emoji) => APPROVED_CAPTION_EMOJIS.has(emoji) ? emoji : '')
+    .replace(/[ \t]+([,.!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+}
+
+function enforceCaptionEmojiPolicy(captions = {}, goal = 'highlight') {
+  // The six-emoji rule belongs only to Product Highlights; other post types keep their own emoji.
+  if (goal !== 'highlight') return captions
+  return Object.fromEntries(Object.entries(captions).map(([key, value]) => [
+    key,
+    typeof value === 'string' ? enforceApprovedCaptionEmojis(value) : value,
+  ]))
+}
+
 export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
-  if (USE_STYLE_BANK_TEMPLATES) {
-    return generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed })
+  // The 22 Dec master instruction remains the source for Product Highlight captions.
+  // Use recent history to choose a fresh master variation on every Generate click.
+  if (goal === 'highlight' && product && typeof product === 'object') {
+    const index = ((Number(variation) || 0) % 24 + 24) % 24
+    const name = captionDisplayName(readField(product.name || product.productName) || readField(topic))
+    const history = (recent || readRecentCaptions(store)).map((value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase())
+    const variants = Array.from({ length: 24 }, (_, offset) => {
+      const variant = (index + offset) % 24
+      return { variant, caption: buildMasterProductCaption({ name, record: product, note, variation: variant }) }
+    })
+    const fingerprint = (value) => String(value || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    const score = ({ caption }) => {
+      const fb = fingerprint(caption.facebook)
+      const tt = fingerprint(caption.tiktok)
+      return history.reduce((total, previous, position) => {
+        const weight = position === 0 ? history.length + 1 : 1
+        return total + (previous === fingerprint(fb + '\n' + tt) ? weight * 10 : 0)
+          + (previous === fb ? weight * 5 : 0)
+          + (previous.endsWith(' ' + tt) ? weight * 5 : 0)
+      }, 0)
+    }
+    const chosen = variants.find(({ caption }) => {
+      const fb = fingerprint(caption.facebook)
+      const tt = fingerprint(caption.tiktok)
+      return !history.some((previous) => previous === fingerprint(fb + '\n' + tt) || previous === fb || previous.endsWith(' ' + tt))
+    }) || variants.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best)
+    const generated = chosen.caption
+    const details = productDetails(product, { includePrice: false })
+    const usedFacts = [...details.used]
+    if (readField(product.colour || product.color) && !usedFacts.includes('colour')) usedFacts.push('colour')
+    if (remember !== false) {
+      rememberCaption(fingerprint(generated.facebook + '\n' + generated.tiktok), store)
+      rememberLines(generated.templateLines || [], store)
+    }
+    return { ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts }
   }
-  return generateLegacyBmCaptions({ product, topic, goal, note, variation })
+  if (USE_STYLE_BANK_TEMPLATES) {
+    return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal)
+  }
+  return enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal)
 }
 
 function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {

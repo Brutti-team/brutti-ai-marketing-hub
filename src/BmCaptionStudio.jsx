@@ -135,6 +135,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [topic, setTopic] = useState('')
   const [goal, setGoal] = useState('highlight')
   const [note, setNote] = useState('')
+  const [actualUse, setActualUse] = useState('')
   const [detailRows, setDetailRows] = useState(() => DEFAULT_DETAIL_ROWS.map((label) => ({ label: defaultRowLabel(label), value: '', done: false })))
   const [showTikTok, setShowTikTok] = useState(false)
   const [variation, setVariation] = useState(0)
@@ -155,6 +156,9 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const { topicMode, canGenerate } = state
   const productForType = state.productUsed ? product : null
   const customForType = state.productUsed ? customName : ''
+  const selectedProductName = productForType?.name || customForType
+  const requiresMoonPanelUse = goal === 'highlight' && /moon\s*panel/i.test(selectedProductName)
+  const canGenerateNow = canGenerate && (!requiresMoonPanelUse || Boolean(actualUse.trim()))
 
   // Switching the App language renames only the prefilled rows that were not edited.
   useEffect(() => {
@@ -191,7 +195,13 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
       toast(postType.product === 'required' ? 'Choose a product first.' : postType.product === 'hidden' ? 'Write a topic first.' : 'Choose a product or write a topic first.')
       return
     }
-    const productForCaption = productForType || customForType ? { ...(productForType || { name: customForType }), ...detailOverlay } : null
+    if (requiresMoonPanelUse && !actualUse.trim()) {
+      toast('Please specify whether the Moon Panel is for Decoration or Prop.')
+      return
+    }
+    const productForCaption = productForType || customForType
+      ? { ...(productForType || { name: customForType }), ...detailOverlay, ...(goal === 'highlight' ? { actualUse: actualUse.trim() } : {}) }
+      : null
     const input = {
       product: productForCaption,
       topic: topicMode ? topic : '',
@@ -297,6 +307,19 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
             </label>
           ) : null}
 
+          {!topicMode && goal === 'highlight' && (productForType || customForType) ? (
+            <label>
+              Actual Use (function, decoration or prop)
+              <input
+                type="text"
+                value={actualUse}
+                onChange={(event) => { setActualUse(event.target.value); clearResult() }}
+                placeholder="e.g. Decoration, Prop, or its daily function"
+                aria-label="Actual Use (function, decoration or prop)"
+              />
+            </label>
+          ) : null}
+
           <label>
             {topicMode ? 'Key points' : 'Note'}
             <textarea
@@ -330,7 +353,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           ) : null}
 
           <div className={`bm-caption-actions ${SHOW_STUDIO_VARIATION_BUTTON ? '' : 'is-single'}`}>
-            <button className="button primary" type="submit" disabled={busy || !canGenerate}>{busy ? 'Generating…' : 'Generate caption'}</button>
+            <button className="button primary" type="submit" disabled={busy || !canGenerateNow}>{busy ? 'Generating…' : 'Generate caption'}</button>
             {SHOW_STUDIO_VARIATION_BUTTON ? <button className="button secondary" type="button" disabled={busy || !canGenerate} onClick={() => run(result ? variation + 1 : 1)}>Generate another variation</button> : null}
           </div>
           {SHOW_STUDIO_PRODUCT_HINT && postType.product === 'required' && !productForType && !customForType ? <p className="bm-caption-disclaimer">Choose a product first.</p> : null}

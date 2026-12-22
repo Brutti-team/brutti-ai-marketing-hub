@@ -133,7 +133,10 @@ const HOOK_OPENERS = [...new Set([
   ...styleHookOpeners(),
 ])]
 
-const SYSTEM_INSTRUCTION = `You write Facebook, Instagram, and TikTok captions for Brutti, a Sabah custom furniture workshop. The voice source is Brutti Soul Master: a friend telling a real scene, not a salesperson and not a corporate brand.
+import { BRUTTI_CAPTION_MASTER_INSTRUCTION } from './bruttiCaptionMasterInstruction.js'
+
+// Michelle (22 Dec 2026): the master caption instruction comes first; where older rules below conflict, it wins.
+const SYSTEM_INSTRUCTION = `${BRUTTI_CAPTION_MASTER_INSTRUCTION}\n\n---\nEarlier Brutti caption rules (follow only where they do not conflict with the master instruction above):\n\n` + `You write Facebook, Instagram, and TikTok captions for Brutti, a Sabah custom furniture workshop. The voice source is Brutti Soul Master: a friend telling a real scene, not a salesperson and not a corporate brand.
 
 Voice
 - Sabahan Malay, short lines, one thought each. Light humour. One main point. First person "kami" when it fits.

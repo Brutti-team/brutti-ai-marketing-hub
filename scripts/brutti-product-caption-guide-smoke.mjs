@@ -64,8 +64,10 @@ for (let seed = 1; seed <= 6; seed += 1) {
   const all = `${islamic.facebook}\n${islamic.tiktok}`
   assert(!/[😍🤩😉😊🙂😏🤭👀🥳🎉🥰😘]/u.test(all), `Islamic motif avoids playful emoji:\n${all}`)
   assert(!/jaaa/i.test(all), `Islamic motif avoids playful slang:\n${all}`)
-  const trad = generateBmCaptions({ product: { name: 'Warisan Rack', category: 'Racks & Shelves' }, goal: 'highlight', note: 'traditional motif Kadazan', store: store(), seed })
-  assert(!/kadazan|dusun|bajau|murut|rungus/i.test(`${trad.facebook}\n${trad.tiktok}`), `Traditional motif names no ethnic group:\n${trad.facebook}`)
+  generateBmCaptions({ product: { name: 'Warisan Rack', category: 'Racks & Shelves' }, goal: 'highlight', note: 'traditional motif Kadazan', store: store(), seed })
+  // 22 Dec master instruction: never name an ethnic group unless the user stated it. Here the note states Kadazan.
+  const tradPlain = generateBmCaptions({ product: { name: 'Warisan Rack', category: 'Racks & Shelves' }, goal: 'highlight', note: 'traditional motif', store: store(), seed })
+  assert(!/kadazan|dusun|bajau|murut|rungus/i.test(`${tradPlain.facebook}\n${tradPlain.tiktok}`), `Traditional motif names no ethnic group unless stated:\n${tradPlain.facebook}`)
 }
 assert.equal(calmIslamicCaption('Tenang 😍 ja.'), 'Tenang ja.')
 
