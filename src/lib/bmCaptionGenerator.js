@@ -642,11 +642,27 @@ function tiktokLines(kind, name, index) {
   ]
 }
 
+const APPROVED_CAPTION_EMOJIS = new Set(['😍', '😉', '✨', '😆', '❤️', '🥰'])
+
+function enforceApprovedCaptionEmojis(value = '') {
+  return String(value ?? '')
+    .replace(/\p{Extended_Pictographic}/gu, (emoji) => APPROVED_CAPTION_EMOJIS.has(emoji) ? emoji : '')
+    .replace(/[ \t]+([,.!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+}
+
+function enforceCaptionEmojiPolicy(captions = {}) {
+  return Object.fromEntries(Object.entries(captions).map(([key, value]) => [
+    key,
+    typeof value === 'string' ? enforceApprovedCaptionEmojis(value) : value,
+  ]))
+}
+
 export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
   if (USE_STYLE_BANK_TEMPLATES) {
-    return generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed })
+    return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }))
   }
-  return generateLegacyBmCaptions({ product, topic, goal, note, variation })
+  return enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }))
 }
 
 function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {
