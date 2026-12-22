@@ -30,6 +30,7 @@ import {
   FINISHING_VIBE_PHRASES,
   sizeScale,
   finishingVibeKey,
+  guideMotif,
 } from './bruttiProductCaptionGuide.js'
 
 export const RECENT_CAPTIONS_KEY = 'brutti-caption-recent-v1'
@@ -839,6 +840,53 @@ function repeatScore(built, recentLines) {
   return (built.templateLines || []).reduce((sum, key) => sum + (recentLines.has(key) ? 1 : 0), 0)
 }
 
+function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
+  const details = productDetails(record, { includePrice: false })
+  const index = ((Number(variation) || 0) % 6 + 6) % 6
+  const sourceText = [readField(record.category), readField(record.description), readField(note), readField(record.notes), readField(record.specialMotif)].join(' ')
+  const motif = guideMotif(sourceText)
+  const islamic = motif === 'islamic'
+  const traditional = motif === 'traditional'
+  const emoji = islamic ? ['🤍', '✨'][index % 2] : ['✨', '🤎', '🤍'][index % 3]
+  const category = bruttiCategoryOf(readField(record.category), name)
+  const language = [readField(record.captionLanguage), readField(record.language), readField(note)].join(' ')
+  const simpleEnglish = /\bsimple\s+english\b/i.test(language)
+  const noteText = stripPriceAndLabels([readField(note), readField(record.notes), readField(record.description)].filter(Boolean).join('; '))
+  const safeNote = noteText.replace(/\b(?:size|dimensions|materials?|finishing|price|harga)\s*:[^,;.]+/gi, '').replace(/\bRM\s*\d[\d,]*(?:\.\d+)?/gi, '').replace(/\s+/g, ' ').replace(/^[,;:.\s]+|[,;:.\s]+$/g, '')
+  const featureParts = safeNote.split(/[.;\n]/).map((part) => part.trim()).filter(Boolean)
+  const feature = featureParts[0] || ''
+  const moreFeatures = featureParts.slice(1).join(' & ')
+  const categoryLines = {
+    'Beds & Bunkbeds': ['untuk ruang tidur yang lebih tersusun', 'Practical untuk rehat harian & ruang yang lebih teratur', 'Bilik rasa lebih kemas dan selesa untuk digunakan 🤍'],
+    'Built in Cabinet': ['untuk manfaatkan ruang dinding', 'Storage tersusun & barang harian lebih mudah disimpan', 'Ruang nampak kemas tanpa celah yang tidak digunakan ✨'],
+    'Displays & Mementos': ['untuk paparkan barang yang bermakna', 'Sesuai untuk display kenangan, hadiah atau hasil kerja', 'Ada personal touch yang buat ruang lebih bermakna 🤎'],
+    Kiosks: ['untuk setup jualan', 'Practical untuk workstation, customer-facing display & event', 'Setup nampak kemas dan senang digunakan ✨'],
+    Panels: ['untuk naikkan mood ruang', 'Ngam untuk backdrop atau dinding rumah dan kedai', 'Bagi ruang karakter tanpa perlu renovation besar 🤍'],
+    'Racks & Shelves': ['untuk susun barang harian', 'Storage mudah dicapai & display nampak lebih teratur', 'Ruang lantai pun boleh digunakan dengan lebih baik ✨'],
+    'Reception Counters': ['untuk ruang sambut pelanggan', 'Front nampak kemas & workspace belakang lebih practical', 'Bagi first impression bisnes yang lebih profesional 🤎'],
+    'Setup & Decoration': ['untuk lengkapkan suasana ruang', 'Setiap piece saling melengkapi dalam satu setup', 'Ruang atau event nampak lebih cohesive ✨'],
+    'Tables & Kitchen Counters': ['untuk makan, kerja atau persediaan harian', 'Practical untuk kegunaan harian & saiz yang tidak ganggu laluan', 'Ruang jadi lebih selesa untuk aktiviti seharian 🤍'],
+  }
+  const angle = categoryLines[category] || ['untuk kegunaan harian', 'Simple & practical untuk digunakan', 'Ngam untuk ruang yang perlukan fungsi tambahan ✨']
+  const scale = sizeScale(details.dimensions)
+  const scalePhrase = scale ? SIZE_SCALE_PHRASES[scale]?.[index % (SIZE_SCALE_PHRASES[scale]?.length || 1)] : ''
+  const finishKey = finishingVibeKey(details.finishing || readField(record.finishing) || readField(record.colour || record.color))
+  const finishPhrase = finishKey ? FINISHING_VIBE_PHRASES[finishKey]?.[0] : ''
+  const materialText = (details.materials + ' ' + readField(record.materials)).toLowerCase()
+  const materialBenefit = /solid\s+(?:pine|wood)|steel\s+hollow|solid\s+wood|kayu\s+padu/.test(materialText) ? 'Dibuat dengan material yang kukuh untuk kegunaan harian' : /plywood|block\s*board|papan\s+lapis|papan\s+blok/.test(materialText) ? 'Material yang practical untuk kegunaan harian' : ''
+  const motifClose = islamic ? 'Tampil tenang dengan look yang clean 🤍' : traditional ? 'Ada sentuhan craftsmanship dan motif tradisional yang terserlah ✨' : angle[2]
+  const english = simpleEnglish ? { line1: name + (feature ? ' with ' + feature.charAt(0).toLowerCase() + feature.slice(1) : ' for ' + (category ? category.toLowerCase() : 'everyday use')) + ' ' + emoji, line2: [moreFeatures, 'Practical and easy to use'].filter(Boolean).join(' & '), line3: 'A clean, useful piece that fits naturally into your space.' } : null
+  const line1 = english?.line1 || (name + ' ni ' + (feature ? feature.charAt(0).toLowerCase() + feature.slice(1) : angle[0]) + ' ' + emoji)
+  const line2 = english?.line2 || [moreFeatures || angle[1], materialBenefit].filter(Boolean).join(' & ')
+  const closeBits = [scalePhrase, finishPhrase].filter(Boolean)
+  const line3 = english?.line3 || (islamic || traditional ? motifClose : closeBits.length ? closeBits[0].charAt(0).toUpperCase() + closeBits[0].slice(1) + '; ' + angle[2] : motifClose)
+  const body = [line1, line2, line3].join('\n\n')
+  const detailsBlock = details.completeness?.ready && details.dimensions && details.materials && details.finishing ? 'Product Details:\nSize: ' + details.dimensions + '\nMaterials: ' + details.materials + '\nFinishing: ' + details.finishing : ''
+  const caption = detailsBlock ? body + '\n\n' + detailsBlock : body
+  const tiktok = [line2 + ' & senang mau guna', name].join('\n\n')
+  return { facebook: caption, instagram: caption, tiktok, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
+}
+
 export function generateStyleBankCaptions({
   product = null,
   topic = '',
@@ -908,6 +956,35 @@ export function generateStyleBankCaptions({
       usedFacts: [],
       styleVersion: bruttiCaptionStyle.meta?.version,
     }
+  }
+
+  if (!topicMode && selectedGoal === 'highlight') {
+    const strict = strictBruttiProductCaption({ name, record, note, variation: index })
+    const result = {
+      facebook: strict.facebook,
+      instagram: strict.instagram,
+      tiktok: strict.tiktok,
+      variation: index,
+      structureId: 'strict-product-3-line',
+      usedFacts: [
+        ...(readField(record.dimensions || record.dimension) ? ['dimensions'] : []),
+        ...(readField(record.material || record.materials) ? ['material'] : []),
+        ...(readField(record.finishing || record.finish) ? ['finishing'] : []),
+        ...(readField(record.colour || record.color) ? ['colour'] : []),
+        ...(readField(note) || readField(record.notes) || readField(record.description) ? ['notes'] : []),
+      ],
+      styleVersion: bruttiCaptionStyle.meta?.version,
+      playbookVersion: bruttiFbCaptionPlaybook.version,
+      playbookReady: Boolean(productDetails(record, { includePrice: false }).completeness?.ready),
+      postType: selectedGoal,
+      mode: 'product',
+    }
+    if (remember) {
+      const mark = fingerprint(strict.facebook)
+      rememberCaption(mark, store)
+      rememberLines(strict.templateLines, store)
+    }
+    return result
   }
 
   const avoided = new Set((recent || readRecentCaptions(store)).map(fingerprint))

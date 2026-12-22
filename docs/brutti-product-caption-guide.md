@@ -40,3 +40,40 @@
 7. **Reception Counters:** *First impression* bisnes yang profesional, kemas, dan serasi dengan identiti kedai/pejabat.
 8. **Setup & Decoration:** Suasana keseluruhan ruang atau event — bagaimana setiap piece saling melengkapi.
 9. **Tables & Kitchen Counters:** Kegunaan harian (makan, kerja, masak), ketahanan permukaan, dan saiz yang ngam tanpa semakkan laluan.
+
+## 5. Master System Instruction — format yang digunakan Caption Generator
+
+Arahan ini ialah peraturan aktif untuk Product Highlight dalam Content Studio, bukan sekadar contoh penulisan.
+
+### Body caption Facebook & Instagram
+- Tepat 3 ayat pendek; setiap ayat satu baris dan dipisahkan dengan satu baris kosong.
+- Ayat 1: nama produk + satu ciri utama atau kegunaan/ruang + 1 emoji.
+- Ayat 2: satu fungsi praktikal atau ciri yang disahkan; gunakan `&` jika sesuai.
+- Ayat 3: vibe, manfaat atau ruang yang sesuai + 1 emoji.
+- Sasaran 20–40 perkataan untuk body, maksimum 2 emoji, tanpa hashtag.
+- Default: BM santai dengan sentuhan Sabah dan English ringkas. Jika diminta **Simple English**, body ditulis dalam simple English.
+- Jangan reka ciri, ukuran, material, cerita, testimoni atau makna motif. Jangan masukkan harga kecuali diminta untuk post itu. Tiada hard-sell CTA, nama client/staf/artisan atau frasa “Designed & crafted by Brutti”.
+
+### Product Details
+Paparkan hanya jika ketiga-tiga maklumat Size, Materials dan Finishing lengkap. Format:
+
+```
+Product Details:
+Size: [dimensions in English]
+Materials: [materials in English]
+Finishing: [finish/colour name in English, without colour codes]
+```
+
+- Nilai spesifikasi mesti dalam English. Terjemah istilah BM yang diketahui; jangan teka istilah yang tidak jelas.
+- Auto-split maklumat gabungan Materials & Finishing.
+- Jangan masukkan harga, kod warna, N/A atau TBC. Jika satu daripada tiga maklumat tidak lengkap, sembunyikan keseluruhan Product Details.
+- Gunakan saiz, material dan finishing hanya untuk memberi konteks vibe/skala; jangan ulang spesifikasi dalam body.
+
+### Kategori produk
+Generator menggunakan angle khusus untuk Beds & Bunkbeds, Built in Cabinet, Displays & Mementos, Kiosks, Panels, Racks & Shelves, Reception Counters, Setup & Decoration, serta Tables & Kitchen Counters.
+
+### Motif dan greeting
+- Islamic motif: nada tenang dan sopan, tanpa mereka maksud simbol atau kaligrafi.
+- Traditional motif: fokus craftsmanship/warisan tempatan; jangan andaikan kumpulan etnik.
+- Festive/greeting: 3–4 ayat pendek, 1–2 emoji, tanpa Product Details.
+
