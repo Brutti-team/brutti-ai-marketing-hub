@@ -126,9 +126,24 @@ export async function loadGitHubProducts() {
   return data.products.filter((product) => !product.hidden && product.status !== 'Hidden')
 }
 
-export async function loadGitHubKols() {
-  const data = await fetchDataJson('kol.json')
-  return data?.kols || []
+export async function loadGitHubKols({ fresh = false } = {}) {
+  if (!fresh) {
+    const data = await fetchDataJson('kol.json')
+    return data?.kols || []
+  }
+  // Fresh read for the KOL directory refresh: skips the per-page cache and adds a
+  // cache-busting query, same as the product snapshot.
+  const stamp = Date.now()
+  const read = async (url) => {
+    const response = await fetch(url, { cache: 'no-store' })
+    if (!response.ok) throw new Error(`KOL refresh failed (${response.status}).`)
+    return (await response.json())?.kols || []
+  }
+  try {
+    return await read(`https://raw.githubusercontent.com/Brutti-team/brutti-hub-data/main/kol.json?refresh=${stamp}`)
+  } catch {
+    return read(`${GITHUB_DATA_BASE}kol.json?refresh=${stamp}`)
+  }
 }
 
 export async function loadGitHubMarketingTools() {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { listGoogleKolSabah } from './lib/googleWorkspace'
 import { USE_GITHUB_AUTOSAVE, USE_GITHUB_DATA, loadGitHubKols } from './lib/dataSource.js'
 import { isGithubAutosaveActive, notifyGithubSaveResult, saveKolDirectoryToGithub } from './lib/githubAutosave.js'
-import { blankKol, mergeKols, saveLocalKol, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
+import { blankKol, markKolSavedLocally, markKolSynced, mergeKols, saveLocalKol, visibleDirectoryKols } from './lib/kolDirectoryStore.js'
 import { displayPhone, filterKols, isHiddenKol, normalizeKol, profileHref, profileLinks } from './lib/kolSabah'
 import { KOL_IMAGE_MAX_SIDE, UPLOAD_ORIGINAL_MAX_BYTES, prepareExtraImage } from './lib/imageUpload.js'
 import { looseFileSignature, normalizePhotoSrc } from './lib/imagePickerFiles'
@@ -135,13 +135,33 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
   useEffect(() => {
     if (!workspaceActive && !USE_GITHUB_DATA) return undefined
     let cancelled = false
-    ;(workspaceActive ? listGoogleKolSabah() : loadGitHubKols())
-      .then((rows) => {
-        if (cancelled || !Array.isArray(rows) || !rows.length) return
-        setKols(visibleDirectoryKols(rows))
-      })
-      .catch(() => { /* Apps Script action not deployed yet: keep bundled sample data. */ })
-    return () => { cancelled = true }
+    let busy = false
+    // Refresh kol.json on open, focus, pageshow, when the tab is shown again, and every
+    // 30 s while visible, so a KOL added on the other device appears without a reload.
+    const load = () => {
+      if (busy || cancelled) return
+      busy = true
+      ;(workspaceActive ? listGoogleKolSabah() : loadGitHubKols({ fresh: true }))
+        .then((rows) => {
+          if (cancelled || !Array.isArray(rows) || !rows.length) return
+          setKols(visibleDirectoryKols(rows))
+        })
+        .catch(() => { /* Apps Script action not deployed yet: keep bundled sample data. */ })
+        .finally(() => { busy = false })
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+    load()
+    const timer = workspaceActive ? 0 : window.setInterval(onVisible, 30 * 1000)
+    window.addEventListener('focus', onVisible)
+    window.addEventListener('pageshow', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onVisible)
+      window.removeEventListener('pageshow', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [workspaceActive])
   const closeDraft = () => { setDraft(null); setEditing(false); setNotesMode('text'); onCloseAdd?.() }
   const update = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }))
@@ -203,6 +223,7 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
         notes: String(draft.notes || '').trim(),
       })
       const local = saveLocalKol(record, kols)
+      markKolSavedLocally(record.name)
       setKols(mergeKols(kols, local).filter((kol) => kol.name && !isHiddenKol(kol)))
       const nextKey = notesPhotoKey(record)
       if (originalName.current && notesPhotoKey({ name: originalName.current }) !== nextKey) {
@@ -212,7 +233,9 @@ export default function KolSabahDirectory({ workspaceActive, adding = false, onC
       closeDraft()
       if (USE_GITHUB_AUTOSAVE && isGithubAutosaveActive()) {
         toast?.('Saved on this device, waiting for GitHub')
-        notifyGithubSaveResult(toast, await saveKolDirectoryToGithub(record))
+        const saved = await saveKolDirectoryToGithub(record)
+        if (saved?.ok) markKolSynced(record.name)
+        notifyGithubSaveResult(toast, saved)
       } else {
         toast?.('KOL saved on this device.')
       }

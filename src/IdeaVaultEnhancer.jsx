@@ -24,6 +24,8 @@ function loadIdeas() {
 
 function saveIdeas(items) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 250)))
+  // Tell the shared Idea Vault sync this device changed its ideas.
+  try { window.dispatchEvent(new CustomEvent('brutti:idea-vault-changed', { detail: { source: 'local' } })) } catch { /* no window */ }
 }
 
 function findNavButton(label) {
@@ -313,6 +315,14 @@ function mountVault(page) {
   savedFolderContent.append(toolbar, list)
   body.append(form, savedFolder)
   panel.append(head, body)
+
+  // Shared Idea Vault: show ideas pulled from the other device straight away.
+  window.addEventListener('brutti:idea-vault-changed', (event) => {
+    if (event.detail?.source !== 'sync') return
+    if (!panel.isConnected) return
+    ideas = loadIdeas()
+    render()
+  })
   arrangePlannerLayout(page, panel)
   render()
 }

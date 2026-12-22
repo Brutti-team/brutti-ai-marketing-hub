@@ -9,7 +9,7 @@ import { campaignCanon, campaignIdKey, campaignPhotoIds, sanitizeCampaignItem } 
 export const CAMPAIGN_SYNC_STATE_KEY = 'brutti-campaign-sync-v1'
 export const CAMPAIGN_SYNC_EVENT = 'brutti:campaign-sync'
 export const PUSH_DELAY_MS = 1500
-export const PULL_INTERVAL_MS = 60 * 1000
+export const PULL_INTERVAL_MS = 15 * 1000
 export const UNSUPPORTED_RETRY_MS = 60 * 1000
 export const MASS_DELETE_LIMIT = 8
 
@@ -56,8 +56,10 @@ export function createCampaignSync({
   const unsupported = () => Boolean(state.unsupportedAt) && now() - state.unsupportedAt < UNSUPPORTED_RETRY_MS
   const nextTime = (previous, t) => Math.max(t, (Number(previous?.updatedAt) || 0) + 1)
 
-  function noteLocalChange(items) {
-    if (!state.joined) return { tracked: false }
+  function noteLocalChange(items, { inferDeletes = true } = {}) {
+    // Before the first sync finishes, still remember new/edited items so a save made while
+    // the first request is in flight is not dropped. Deletes are only inferred after joining.
+    const deletesAllowed = state.joined && inferDeletes
     const list = Array.isArray(items) ? items : []
     const t = now()
     const seen = new Set()
@@ -75,19 +77,22 @@ export function createCampaignSync({
       state.pending[id] = { id, updatedAt: nextTime(pend, t), item, print }
       changed += 1
     }
-    const tracked = new Set([...Object.keys(state.known), ...Object.keys(state.pending).filter((id) => !state.pending[id].deleted)])
-    const gone = [...tracked].filter((id) => !seen.has(id))
-    const blocked = gone.length >= MASS_DELETE_LIMIT
-    if (!blocked) {
-      for (const id of gone) {
-        state.pending[id] = { id, updatedAt: nextTime(state.pending[id], t), deleted: true }
-        changed += 1
+    let blocked = false
+    if (deletesAllowed) {
+      const tracked = new Set([...Object.keys(state.known), ...Object.keys(state.pending).filter((id) => !state.pending[id].deleted)])
+      const gone = [...tracked].filter((id) => !seen.has(id))
+      blocked = gone.length >= MASS_DELETE_LIMIT
+      if (!blocked) {
+        for (const id of gone) {
+          state.pending[id] = { id, updatedAt: nextTime(state.pending[id], t), deleted: true }
+          changed += 1
+        }
       }
     }
     if (changed || blocked) save()
     if (changed) schedulePush()
     if (blocked) schedulePush(0)
-    return { tracked: true, changed, blocked, gone: gone.length }
+    return { tracked: true, changed, blocked }
   }
 
   async function joinLocal() {
@@ -221,6 +226,7 @@ export function createCampaignSync({
       await joinLocal()
       return syncOnce()
     }
+    noteLocalChange((await hooks.getItems()) || [], { inferDeletes: false }) // saves made while the request was in flight
     return { ...await applyDoc(doc), sent: pendingRows.length }
   }
 
@@ -248,12 +254,14 @@ export function createCampaignSync({
     const onVisible = () => { if (document.visibilityState === 'visible') run() }
     window.addEventListener('focus', run)
     window.addEventListener('online', run)
+    window.addEventListener('pageshow', run)
     document.addEventListener('visibilitychange', onVisible)
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') run() }, PULL_INTERVAL_MS)
     run()
     return () => {
       window.removeEventListener('focus', run)
       window.removeEventListener('online', run)
+      window.removeEventListener('pageshow', run)
       document.removeEventListener('visibilitychange', onVisible)
       window.clearInterval(timer)
       clearTimeout(pushTimer)

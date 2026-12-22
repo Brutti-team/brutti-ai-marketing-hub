@@ -10,7 +10,7 @@ import { cleanReadMap, mergeReadMaps } from './notificationReadShared.js'
 export const READ_KEY = 'brutti-action-center-read-v1'
 export const READ_AT_KEY = 'brutti-action-center-read-at-v1'
 export const READ_SYNC_EVENT = 'brutti:notification-read-sync'
-export const READ_PULL_INTERVAL_MS = 60 * 1000
+export const READ_PULL_INTERVAL_MS = 15 * 1000
 export const READ_UNSUPPORTED_RETRY_MS = 60 * 1000
 
 export function createNotificationReadSync({ storage, fetchImpl, settings, now = () => Date.now(), notify = () => {} }) {
@@ -126,13 +126,15 @@ export const noteNotificationRead = (keys) => browserSync().noteRead(keys)
 export function startNotificationReadSync() {
   const run = () => { syncNotificationRead().catch(() => {}) }
   run()
-  const timer = window.setInterval(run, READ_PULL_INTERVAL_MS)
+  const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') run() }, READ_PULL_INTERVAL_MS)
+  window.addEventListener('pageshow', run)
   const onVisible = () => { if (document.visibilityState !== 'hidden') run() }
   window.addEventListener('focus', run)
   document.addEventListener('visibilitychange', onVisible)
   return () => {
     window.clearInterval(timer)
     window.removeEventListener('focus', run)
+    window.removeEventListener('pageshow', run)
     document.removeEventListener('visibilitychange', onVisible)
   }
 }

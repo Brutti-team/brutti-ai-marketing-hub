@@ -71,6 +71,9 @@ import BmCaptionStudio from './BmCaptionStudio'
 import KolSabahDirectory from './KolSabahDirectory'
 import BuntingBillboardDirectory from './BuntingBillboardDirectory'
 import FilesHub from './FilesHub'
+import { contentSync, ideaSync, readLocalIdeas, applyIdeaShared, IDEAS_CHANGED_EVENT } from './lib/recordListSync.js'
+import { mergeSharedIntoLocal } from './lib/recordListShared.js'
+import HubSyncStatus from './HubSyncStatus.jsx'
 import { SearchField } from './SearchField.jsx'
 import { CardEditButton } from './CardEditButton.jsx'
 import { BRIGHTNESS_MAX, BRIGHTNESS_MIN, readBrightness, saveBrightness } from './lib/appBrightness'
@@ -2115,8 +2118,8 @@ function App() {
   const [activePlan, setActivePlan] = useState(null)
   const [openPlanId, setOpenPlanId] = useState(null)
   const [openCampaignId, setOpenCampaignId] = useState(null)
-  const contentRef = useRef(content)
-  contentRef.current = content
+  const studioContentRef = useRef(content)
+  studioContentRef.current = content
   const [toastMessage, setToastMessage] = useState('')
   const toastTimer = useRef(null)
   const [generator, setGenerator] = useState({ title:'', platform:'Facebook', type:'Behind the Scenes', product:'General / No Product', language:'Bahasa Melayu', tone:'Brutti Sabahan Casual', length:'short', brief:'', includeHashtags:true, driveFileId:'', assetName:'', driveLink:'' })
@@ -2138,6 +2141,36 @@ function App() {
   const plansRef = useRef(plans)
   useEffect(() => { plansRef.current = plans; plannerSync(initialPlans).noteLocalChange(plans) }, [plans])
   useEffect(() => plannerSync(initialPlans).start({ getPlans: () => plansRef.current, applyPlans: (update) => setPlans(update) }), [setPlans])
+  // Shared Content Studio: same content records on laptop and phone (Worker KV).
+  const sharedStudioContentRef = useRef(content)
+  useEffect(() => { sharedStudioContentRef.current = content; contentSync(initialContent).noteLocalChange(content) }, [content])
+  useEffect(() => contentSync(initialContent).start({
+    // Read the saved list so edits written straight to localStorage are picked up too.
+    getItems: () => {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem('brutti-content-v2') || 'null')
+        if (Array.isArray(stored)) return stored
+      } catch { /* fall back to the in-memory list */ }
+      return sharedStudioContentRef.current
+    },
+    applyItems: (payload) => setContent((current) => {
+      let base = current
+      try {
+        const stored = JSON.parse(window.localStorage.getItem('brutti-content-v2') || 'null')
+        if (Array.isArray(stored)) base = stored
+      } catch { /* use state */ }
+      const next = mergeSharedIntoLocal(base, payload)
+      return next.length === current.length && next.every((row, index) => row === current[index]) ? current : next
+    }),
+  }), [setContent])
+  // Shared Idea Vault: same saved ideas on laptop and phone (Worker KV).
+  useEffect(() => {
+    const sync = ideaSync()
+    const stop = sync.start({ getItems: () => readLocalIdeas(), applyItems: (payload) => applyIdeaShared(payload) })
+    const onLocal = (event) => { if (event.detail?.source !== 'sync') sync.noteLocalChange(readLocalIdeas()) }
+    window.addEventListener(IDEAS_CHANGED_EVENT, onLocal)
+    return () => { stop(); window.removeEventListener(IDEAS_CHANGED_EVENT, onLocal) }
+  }, [])
   // Shared Files Hub: start on any page so laptop folders upload even if Files is not open.
   useEffect(() => filesSync().start({
     getItems: () => listHubMeta(),
@@ -2190,7 +2223,7 @@ function App() {
         setActivePlan(null)
         setOpenPlanId(target.id)
       } else if (target.kind === 'content' && target.id != null) {
-        const item = contentRef.current.find((entry) => String(entry.id) === String(target.id))
+        const item = studioContentRef.current.find((entry) => String(entry.id) === String(target.id))
         setActivePlan(null)
         if (item) setActiveContent(item)
       } else if (target.kind === 'campaign' && target.id != null) {
