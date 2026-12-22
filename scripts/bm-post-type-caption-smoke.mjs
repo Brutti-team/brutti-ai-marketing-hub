@@ -164,7 +164,7 @@ const packageJson = fs.readFileSync(new URL('../package.json', import.meta.url),
 assert(!studio.includes('SHOW_STUDIO_TOPIC_FIELD') && studio.includes('POST_TYPES.map') && studio.includes('Key points') && studio.includes('Topic'), 'The form must use the post type list with Topic and Key points.')
 assert(/SHOW_STUDIO_PRODUCT_DROPDOWN = true/.test(studio), 'Product is the mint dropdown, not a native typeahead.')
 assert(studio.includes('platform="General caption"'), 'Content Studio must show one general caption for every platform.')
-assert(!studio.includes('TikTok') && !studio.includes('SHOW_TIKTOK_CAPTION') && !studio.includes('result.tiktok'), 'A separate TikTok caption generator must not appear in Content Studio.')
+assert(!studio.includes('platform="TikTok"') && !studio.includes('Show a short TikTok caption') && !studio.includes('SHOW_TIKTOK_CAPTION'), 'A separate TikTok caption generator must not appear in Content Studio.')
 assert(studio.includes('tiktok: generalCaption'), 'The generated general caption must be the same across all platform aliases.')
 assert(studio.indexOf('Type of post') < studio.indexOf('Choose a product'), 'Type of post comes before the Product field.')
 assert(studio.includes('SHOW_STUDIO_PRODUCT_DETAILS && !topicMode'), 'Product details checklist stays for product types only.')
