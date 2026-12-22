@@ -144,16 +144,11 @@ function assertNoBannedVoice(text, key) {
 }
 
 function assertPlatforms(output, goal = '') {
-  assert(output.facebook === output.instagram, 'Facebook and Instagram must share one caption.')
-  assert(!/\b(analitik|analytics|views|reach|tontonan)\b/i.test(output.tiktok), 'TikTok caption must not include analytics.')
-  const facebookLines = bodyLines(output.facebook)
-  const tiktokLines = bodyLines(output.tiktok)
-  const maxFacebookLines = goal === 'customer' ? 5 : 4
-  assert(facebookLines.length >= 3 && facebookLines.length <= maxFacebookLines, `Facebook & Instagram body must be 3 to ${maxFacebookLines} non-empty lines, got ${facebookLines.length}:\n${output.facebook}`)
-  assert(tiktokLines.length >= 1 && tiktokLines.length <= 2, `TikTok body must be 1 or 2 short lines, got ${tiktokLines.length}:\n${output.tiktok}`)
-  for (const key of ['facebook', 'instagram', 'tiktok']) {
-    assertNoBannedVoice(output[key], key)
-  }
+  assert(output.facebook === output.instagram && output.facebook === output.tiktok, 'Facebook, Instagram and TikTok must use the same general caption.')
+  const captionLines = bodyLines(output.facebook)
+  const maxCaptionLines = goal === 'customer' ? 5 : 4
+  assert(captionLines.length >= 3 && captionLines.length <= maxCaptionLines, `General caption body must be 3 to ${maxCaptionLines} non-empty lines, got ${captionLines.length}:\n${output.facebook}`)
+  assertNoBannedVoice(output.facebook, 'general caption')
 }
 
 const kaanagan = {
@@ -227,7 +222,7 @@ assert(!/Natural/i.test(filledBody), 'Colour used as Finishing still stays out o
 assert(!filled.facebook.includes('Price starts from') && !filled.facebook.includes('RM890'), 'Price must never appear in the generated caption.')
 assert(!filled.facebook.includes('• Finishing:'), 'A material with no finishing part must omit Finishing.')
 assert(filled.instagram === filled.facebook, 'The Instagram field stays in sync with the combined caption.')
-assert(!filled.tiktok.includes('Product Details:'), 'The short TikTok caption should not carry the Product Details block.')
+assert(filled.tiktok === filled.facebook && filled.instagram === filled.facebook, 'Product Details must be part of the same general caption on every platform.')
 assert(!filled.usedFacts.includes('price') && filled.usedFacts.includes('material') && filled.usedFacts.includes('dimensions') && filled.usedFacts.includes('colour'), 'Price is unused; other filled spec fields should be recorded.')
 
 const cleared = generateBmCaptions({ product: { ...priced, price: '   ', material: '-', dimensions: 'N/A', colour: 'tiada' }, goal: 'highlight', variation: 0 })
@@ -354,7 +349,7 @@ const secondClick = generateBmCaptions({ product: pusma, goal: 'highlight', stor
 assertPlatforms(firstClick)
 assertPlatforms(secondClick)
 assert(firstClick.facebook !== secondClick.facebook, `A second click of the same product must not repeat the last Facebook & Instagram caption.\nFirst:\n${firstClick.facebook}\nSecond:\n${secondClick.facebook}`)
-assert(firstClick.tiktok !== secondClick.tiktok, `A second click of the same product must not repeat the last TikTok caption.\nFirst:\n${firstClick.tiktok}\nSecond:\n${secondClick.tiktok}`)
+assert(firstClick.tiktok === firstClick.facebook && secondClick.tiktok === secondClick.facebook, 'Every platform alias must stay on the same general caption.')
 
 // The strict three-line route must consult recent history for both platforms,
 // including when Generate is clicked repeatedly without an explicit variation.
@@ -364,7 +359,7 @@ for (const product of [pusma, { name: 'Bespoke Piece', category: 'Bespoke' }, { 
   for (let i = 1; i < outputs.length; i += 1) {
     assertPlatforms(outputs[i])
     assert(outputs[i].facebook !== outputs[i - 1].facebook, 'Repeated Generate must vary the Facebook & Instagram body.')
-    assert(outputs[i].tiktok !== outputs[i - 1].tiktok, 'Repeated Generate must vary the TikTok body.')
+    assert(outputs[i].tiktok === outputs[i].facebook, 'Repeated Generate must keep one shared caption across platforms.')
   }
 }
 const colourOnly = generateBmCaptions({ product: { ...pusma, dimensions: '4 ft W', material: 'Plywood', colour: 'White' }, goal: 'highlight' })
@@ -377,5 +372,5 @@ assert(app.includes('BmCaptionStudio') && app.includes('Caption generator') && a
 assert(posts.includes('meta-post-list') && posts.includes('meta-post-drawer'), 'The locked Post List and its side panel must stay in place.')
 assert(packageJson.includes('quality:bm-caption'), 'The check script must call the caption smoke test.')
 
-console.log('PASS: Bahasa Malaysia caption generator writes one Facebook & Instagram caption, a short TikTok caption, stays product-specific, and never writes a price.')
+console.log('PASS: Bahasa Malaysia caption generator writes one general caption for all platforms, stays product-specific, and never writes a price.')
 
