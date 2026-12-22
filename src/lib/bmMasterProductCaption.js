@@ -136,14 +136,17 @@ const FINISH_HINT = [
   [/walnut|black\s*matte/i, ['classic', 'kemas']],
 ]
 
-const EMOJI_A = ['✨', '😍', '👀', '😉', '🤎']
-const EMOJI_B = ['😍', '✨', '😉', '👀']
-const SOFT = ['✨', '🤍']
+// Product Highlight may use only Michelle's six approved emojis.
+const EMOJI_A = ['😍', '😉', '✨', '😆', '❤️', '🥰']
+const EMOJI_B = ['✨', '😍', '😉', '😆', '❤️', '🥰']
+// Islamic captions keep a calmer sparkle emoji inside the approved set.
+const SOFT = ['✨']
 
 const FEATURE_START = /^(?:ada|dengan|boleh|siap|dilengkapi|sesuai|kaki|top|design|dilengkapi|comes|with|has|foldable|boleh)\b/i
 
 function notePieces(note) {
   return clean(note.replace(/\bsimple\s+english\b/gi, ''))
+    .replace(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu, '')
     .split(/\n+|;\s*/)
     .map((part) => part.replace(/[.!]+$/, '').trim())
     .filter(Boolean)
@@ -170,16 +173,26 @@ function festiveCaption({ name, note, index, english }) {
   const close = english ? 'Warm wishes from all of us at Brutti' : 'Salam mesra dari kami di Brutti'
   const lines = [`${first} ✨`, ...middle.map((line, i) => (i === middle.length - 1 && middle.length === 1 ? line : line))]
   if (lines.length < 3) lines.push(close)
-  if (index % 2 === 1 && lines.length >= 3) lines[lines.length - 1] = `${lines[lines.length - 1].replace(/[.!]+$/, '')} 🤍`
+  if (index % 2 === 1 && lines.length >= 3) lines[lines.length - 1] = lines[lines.length - 1].replace(/[.!]+$/, '') + ' ❤️'
   return lines.slice(0, 4).map(fixWords).join('\n\n')
 }
 
 export function buildMasterProductCaption({ name, record = {}, note = '', variation = 0 }) {
   const index = ((Number(variation) || 0) % 6 + 6) % 6
   const details = productDetails(record, { includePrice: false })
-  const noteRaw = [readField(note), readField(record.notes)].filter(Boolean).join('; ')
-  const languageText = [readField(record.captionLanguage), readField(record.language), noteRaw].join(' ')
+  const languageText = [readField(record.captionLanguage), readField(record.language), readField(note)].join(' ')
   const english = /\bsimple\s+english\b/i.test(languageText)
+  const actualUse = readField(record.actualUse || record.actual_use)
+  const actualUseText = actualUse
+    ? /^(?:decoration)$/i.test(actualUse)
+      ? (english ? 'for wall decoration or a focal point' : 'untuk hiasan dinding atau focal point')
+      : /^(?:prop)$/i.test(actualUse)
+        ? (english ? 'for an event or photo backdrop' : 'untuk backdrop event atau sesi foto')
+        : /^(?:untuk|for)\b/i.test(actualUse)
+          ? actualUse
+          : (english ? 'for ' : 'untuk ') + actualUse
+    : ''
+  const noteRaw = [actualUseText, readField(note), readField(record.notes)].filter(Boolean).join('; ')
   const motifText = [name, readField(record.category), readField(record.description), noteRaw, readField(record.specialMotif)].join(' ')
   const motif = /\bnone\b/i.test(readField(record.specialMotif)) && !guideMotif(name, noteRaw) ? '' : guideMotif(motifText)
   const islamic = motif === 'islamic'
