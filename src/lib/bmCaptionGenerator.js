@@ -661,6 +661,11 @@ function enforceCaptionEmojiPolicy(captions = {}, goal = 'highlight') {
   ]))
 }
 
+function normalizeGeneralCaption(output = {}) {
+  const caption = String(output.facebook || output.instagram || output.tiktok || '').trim()
+  return { ...output, facebook: caption, instagram: caption, tiktok: caption }
+}
+
 export function generateBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0, recent, store, remember, seed } = {}) {
   // The 22 Dec master instruction remains the source for Product Highlight captions.
   // Use recent history to choose a fresh master variation on every Generate click.
@@ -696,12 +701,12 @@ export function generateBmCaptions({ product = null, topic = '', goal = 'highlig
       rememberCaption(fingerprint(generated.facebook + '\n' + generated.tiktok), store)
       rememberLines(generated.templateLines || [], store)
     }
-    return { ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts }
+    return normalizeGeneralCaption({ ...generated, mode: 'product', variation: chosen.variant, structureId: `master-product-highlight-${chosen.variant}`, usedFacts })
   }
   if (USE_STYLE_BANK_TEMPLATES) {
-    return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal)
+    return normalizeGeneralCaption(enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal))
   }
-  return enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal)
+  return normalizeGeneralCaption(enforceCaptionEmojiPolicy(generateLegacyBmCaptions({ product, topic, goal, note, variation }), goal))
 }
 
 function generateLegacyBmCaptions({ product = null, topic = '', goal = 'highlight', note = '', variation = 0 } = {}) {
