@@ -30,12 +30,6 @@ const SHOW_STUDIO_DETAIL_ADD = false
 // Hidden helper and Gemini-unavailable status. Set true to bring them back.
 const SHOW_CAPTION_HELPER_HINT = false
 const SHOW_CAPTION_TEMPLATE_STATUS = false
-const DEFAULT_DETAIL_ROWS = ['Dimensions', 'Materials & Finishing', 'Price']
-// The prefilled row names follow the App language setting. The text sent to the caption generator always uses the English names.
-const DETAIL_ROW_LABELS_BM = { Dimensions: 'Dimensi', 'Materials & Finishing': 'Bahan & Kemasan', Price: 'Harga' }
-const uiLanguage = () => { try { return window.localStorage.getItem('brutti-ui-language-v1') === 'en' ? 'en' : 'bm' } catch { return 'bm' } }
-const defaultRowLabel = (label, language = uiLanguage()) => (language === 'bm' ? DETAIL_ROW_LABELS_BM[label] || label : label)
-const canonicalRowLabel = (label) => Object.keys(DETAIL_ROW_LABELS_BM).find((key) => DETAIL_ROW_LABELS_BM[key] === label) || label
 // Empty-state text under "Ready to generate." follows the chosen post type.
 const EMPTY_COPY = {
   product: 'Choose a product from the Product Library, then press Generate caption. One caption will be ready for all platforms.',
@@ -132,8 +126,15 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [topic, setTopic] = useState('')
   const [goal, setGoal] = useState('highlight')
   const [note, setNote] = useState('')
+  const [keyFeatures, setKeyFeatures] = useState('')
   const [actualUse, setActualUse] = useState('')
-  const [detailRows, setDetailRows] = useState(() => DEFAULT_DETAIL_ROWS.map((label) => ({ label: defaultRowLabel(label), value: '', done: false })))
+  const [category, setCategory] = useState('')
+  const [size, setSize] = useState('')
+  const [materials, setMaterials] = useState('')
+  const [finishing, setFinishing] = useState('')
+  const [specialMotif, setSpecialMotif] = useState('')
+  const [motifName, setMotifName] = useState('')
+  const [captionLanguage, setCaptionLanguage] = useState('default')
   const [variation, setVariation] = useState(0)
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -156,33 +157,19 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const requiresMoonPanelUse = goal === 'highlight' && /moon\s*panel/i.test(selectedProductName)
   const canGenerateNow = canGenerate && (!requiresMoonPanelUse || Boolean(actualUse.trim()))
 
-  // Switching the App language renames only the prefilled rows that were not edited.
   useEffect(() => {
-    const onLanguageChange = (event) => {
-      const language = event.detail?.language === 'en' ? 'en' : 'bm'
-      setDetailRows((rows) => rows.map((row) => {
-        const base = canonicalRowLabel(row.label)
-        return DEFAULT_DETAIL_ROWS.includes(base) ? { ...row, label: defaultRowLabel(base, language) } : row
-      }))
-    }
-    window.addEventListener('brutti:languagechange', onLanguageChange)
-    return () => window.removeEventListener('brutti:languagechange', onLanguageChange)
-  }, [])
+    if (!product) return
+    const savedDetails = productDetails(product)
+    setCategory(product.sourceStatus === 'Verified name' ? '' : clean(product.category))
+    setSize(savedDetails.dimensions)
+    setMaterials(savedDetails.materials)
+    setFinishing(savedDetails.finishing)
+    setActualUse(clean(product.actualUse))
+    setSpecialMotif(clean(product.specialMotif))
+    setMotifName(clean(product.motifName))
+  }, [productId, product])
 
   const clearResult = () => setResult(null)
-  const setRow = (index, patch) => { setDetailRows((rows) => rows.map((row, at) => (at === index ? { ...row, ...patch } : row))); clearResult() }
-  // Checked rows with a value are added to the note sent to the generator: "Product details: Dimensions: ..., Price: ...".
-  // Filled checklist values become product fields (never price in the caption).
-  // They are not pasted into the Note, so size and material stay in Product Details only.
-  const detailOverlay = {}
-  if (SHOW_STUDIO_PRODUCT_DETAILS && !topicMode) {
-    for (const row of detailRows) {
-      if (!row.done || !clean(row.value)) continue
-      const key = canonicalRowLabel(clean(row.label))
-      if (key === 'Dimensions') detailOverlay.dimensions = clean(row.value)
-      if (key === 'Materials & Finishing') detailOverlay.material = clean(row.value)
-    }
-  }
   const noteForCaption = note
 
   const run = async (nextVariation) => {
@@ -196,13 +183,16 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
       return
     }
     const productForCaption = productForType || customForType
-      ? { ...(productForType || { name: customForType }), ...detailOverlay, ...(goal === 'highlight' ? { actualUse: actualUse.trim() } : {}) }
+      ? { ...(productForType || { name: customForType }), category: clean(category), dimensions: clean(size), materials: clean(materials), finishing: clean(finishing), keyFeatures: clean(keyFeatures), actualUse: clean(actualUse), specialMotif: clean(specialMotif), motifName: clean(motifName), captionLanguage }
       : null
     const input = {
       product: productForCaption,
       topic: topicMode ? topic : '',
       goal: postType.id,
       note: noteForCaption,
+      keyFeatures: clean(keyFeatures),
+      extraNote: topicMode ? '' : clean(note),
+      captionLanguage,
       variation: nextVariation,
     }
     setBusy(true)
@@ -266,7 +256,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
           {state.productShown ? (SHOW_STUDIO_PRODUCT_DROPDOWN ? (
           <label>
             {postType.product === 'optional' ? 'Product (optional)' : 'Product'}
-            <select aria-label="Product" value={productId} onChange={(event) => { setProductId(event.target.value); clearResult() }}>
+            <select aria-label="Product" value={productId} onChange={(event) => { setProductId(event.target.value); setCategory(''); setSize(''); setMaterials(''); setFinishing(''); setKeyFeatures(''); setActualUse(''); setSpecialMotif(''); setMotifName(''); clearResult() }}>
               <option value={NO_PRODUCT}>Choose a product</option>
               {productOptions.filter((item) => item?.name).map((item) => (
                 <option key={optionValue(item)} value={optionValue(item)}>{item.name}</option>
@@ -305,42 +295,29 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
             </label>
           ) : null}
 
-          {!topicMode && goal === 'highlight' && (productForType || customForType) ? (
-            <label>
-              Actual Use (function, decoration or prop)
-              <input
-                type="text"
-                value={actualUse}
-                onChange={(event) => { setActualUse(event.target.value); clearResult() }}
-                placeholder="e.g. Decoration, Prop, or its daily function"
-                aria-label="Actual Use (function, decoration or prop)"
-              />
-            </label>
+          {!topicMode && (productForType || customForType) ? (
+            <>
+              <label>Category<input type="text" value={category} onChange={(event) => { setCategory(event.target.value); clearResult() }} placeholder="e.g. Kiosks, Panels, Racks & Shelves" /></label>
+              <label>Key Features (optional)<textarea rows="3" value={keyFeatures} onChange={(event) => { setKeyFeatures(event.target.value); clearResult() }} placeholder="List only confirmed features" /></label>
+              <label>Actual Use (function, decoration or prop)<input type="text" value={actualUse} onChange={(event) => { setActualUse(event.target.value); clearResult() }} placeholder="e.g. Decoration, Prop, or its daily function" /></label>
+              <div className="bm-details">
+                <span className="bm-details-title">Product details</span>
+                <label>Size<input type="text" value={size} onChange={(event) => { setSize(event.target.value); clearResult() }} placeholder="Fill in size" /></label>
+                <label>Materials<input type="text" value={materials} onChange={(event) => { setMaterials(event.target.value); clearResult() }} placeholder="Fill in materials" /></label>
+                <label>Finishing<input type="text" value={finishing} onChange={(event) => { setFinishing(event.target.value); clearResult() }} placeholder="Fill in finishing / colour" /></label>
+              </div>
+              <label>Special Motif<select value={specialMotif} onChange={(event) => { setSpecialMotif(event.target.value); clearResult() }}><option value="">Choose if applicable</option><option value="Islamic">Islamic</option><option value="Traditional">Traditional</option><option value="None">None</option></select></label>
+              <label>Motif Name (optional)<input type="text" value={motifName} onChange={(event) => { setMotifName(event.target.value); clearResult() }} placeholder="Enter the confirmed motif name" /></label>
+              <label>Caption Language<select value={captionLanguage} onChange={(event) => { setCaptionLanguage(event.target.value); clearResult() }}><option value="default">Default</option><option value="simple-english">Simple English</option></select></label>
+              <label>Extra Note (optional)<textarea rows="3" value={note} onChange={(event) => { setNote(event.target.value); clearResult() }} placeholder="Any additional confirmed context" /></label>
+            </>
           ) : null}
 
-          <label>
-            {topicMode ? 'Key points' : 'Note'}
-            <textarea
-              rows="4"
-              value={note}
-              onChange={(event) => { setNote(event.target.value); clearResult() }}
-              placeholder={topicMode ? (postType.pointsPlaceholder || 'Facts to include, one per line') : 'example: steel legs, wood top, open concept'}
-            />
-          </label>
-
-          {SHOW_STUDIO_PRODUCT_DETAILS && !topicMode ? (
-          <div className={`bm-details${SHOW_STUDIO_DETAIL_REMOVE ? '' : ' no-remove'}`}>
-            <span className="bm-details-title">Product details</span>
-            {detailRows.map((row, index) => (
-              <div className={`bm-details-row ${row.done ? 'is-done' : ''}`} key={index}>
-                {SHOW_STUDIO_DETAIL_CHECKBOX ? <input type="checkbox" checked={row.done} onChange={(event) => setRow(index, { done: event.target.checked })} aria-label="Include" /> : null}
-                <input type="text" className="bm-details-label" value={row.label} onChange={(event) => setRow(index, { label: event.target.value })} aria-label="Detail name" />
-                <input type="text" className="bm-details-value" value={row.value} placeholder="Fill in" onChange={(event) => setRow(index, { value: event.target.value, done: event.target.value.trim() ? true : row.done })} aria-label="Detail value" />
-                {SHOW_STUDIO_DETAIL_REMOVE ? <button type="button" className="bm-details-remove" aria-label="Remove item" title="Remove item" onClick={() => { setDetailRows((rows) => rows.filter((_, at) => at !== index)); clearResult() }}>×</button> : null}
-              </div>
-            ))}
-            {SHOW_STUDIO_DETAIL_ADD ? <button type="button" className="button secondary small bm-details-add" onClick={() => { setDetailRows((rows) => [...rows, { label: '', value: '', done: false }]); clearResult() }}>+ Add item</button> : null}
-          </div>
+          {topicMode ? (
+            <label>
+              Key points
+              <textarea rows="4" value={note} onChange={(event) => { setNote(event.target.value); clearResult() }} placeholder={postType.pointsPlaceholder || 'Facts to include, one per line'} />
+            </label>
           ) : null}
 
           <div className={`bm-caption-actions ${SHOW_STUDIO_VARIATION_BUTTON ? '' : 'is-single'}`}>
