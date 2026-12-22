@@ -666,7 +666,11 @@ export function generateBmCaptions({ product = null, topic = '', goal = 'highlig
   if (goal === 'highlight' && product && typeof product === 'object') {
     const index = ((Number(variation) || 0) % 6 + 6) % 6
     const name = captionDisplayName(readField(product.name || product.productName) || readField(topic))
-    return { ...buildMasterProductCaption({ name, record: product, note, variation: index }), variation: index, structureId: `master-product-highlight-${index}`, usedFacts: [] }
+    const generated = buildMasterProductCaption({ name, record: product, note, variation: index })
+    const details = productDetails(product, { includePrice: false })
+    const usedFacts = [...details.used]
+    if (readField(product.colour || product.color) && !usedFacts.includes('colour')) usedFacts.push('colour')
+    return { ...generated, variation: index, structureId: `master-product-highlight-${index}`, usedFacts }
   }
   if (USE_STYLE_BANK_TEMPLATES) {
     return enforceCaptionEmojiPolicy(generateStyleBankCaptions({ product, topic, goal, note, variation, recent, store, remember, seed }), goal)
