@@ -159,10 +159,11 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
 
   useEffect(() => {
     if (!product) return
+    const savedDetails = productDetails(product)
     setCategory(clean(product.category))
-    setSize(clean(product.dimensions || product.dimension))
-    setMaterials(clean(product.materials || product.material))
-    setFinishing(clean(product.finishing || product.finish || product.colour || product.color))
+    setSize(savedDetails.dimensions)
+    setMaterials(savedDetails.materials)
+    setFinishing(savedDetails.finishing)
     setActualUse(clean(product.actualUse))
     setSpecialMotif(clean(product.specialMotif))
     setMotifName(clean(product.motifName))
