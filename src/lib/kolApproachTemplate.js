@@ -148,6 +148,14 @@ export function campaignTemplateFill(campaign = {}) {
   }
 }
 
+// A repeated shared-sync event with the same values must not create new form state.
+export function applyCampaignTemplateFill(current, campaign) {
+  const fill = campaignTemplateFill(campaign)
+  return Object.keys(fill).every((key) => current[key] === fill[key])
+    ? current
+    : { ...current, ...fill }
+}
+
 /**
  * Initial selection: remembered pick if that campaign is still listed; else the linked KOL campaign
  * (by name or social link, newest first); else "Tiada / default".

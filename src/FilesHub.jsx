@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { filesFromDataTransfer, isLeavingDropTarget, uniqueAcceptedFiles } from './lib/imagePickerFiles.js'
 import { shrinkImageToWebp } from './lib/imageUpload.js'
 import { CardEditButton } from './CardEditButton.jsx'
@@ -96,11 +96,11 @@ export default function FilesHub({ toast }) {
 
   const viewingIndex = viewing ? items.findIndex((item) => item.id === viewing.id) : -1
   const viewingItem = viewingIndex >= 0 ? items[viewingIndex] : viewing
-  const goToPhoto = (nextIndex) => {
+  const goToPhoto = useCallback((nextIndex) => {
     if (!items.length) return
-    const wrapped = (nextIndex + items.length) % items.length
+    const wrapped = ((nextIndex % items.length) + items.length) % items.length
     setViewing(items[wrapped])
-  }
+  }, [items])
 
   folderIdRef.current = folderId
 
@@ -175,7 +175,7 @@ export default function FilesHub({ toast }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [viewing, viewingIndex, items])
+  }, [viewing, viewingIndex, items, goToPhoto])
 
   const openFolder = async (id) => {
     setError('')

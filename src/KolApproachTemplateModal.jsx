@@ -3,7 +3,7 @@ import { loadMarketingCampaigns } from './lib/marketingToolsStore.js'
 import { loadGitHubMarketingTools } from './lib/dataSource.js'
 import { CAMPAIGN_SYNC_EVENT } from './lib/campaignSync.js'
 import { displayPhone } from './lib/kolSabah.js'
-import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, buildKolApproachMessage, campaignTemplateFill, loadKolSenderName, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
+import { KOL_APPROACH_FIELDS, KOL_TEMPLATE_DEFAULT_CAMPAIGN, applyCampaignTemplateFill, buildKolApproachMessage, loadKolSenderName, saveKolSenderName, templateCampaignOptions } from './lib/kolApproachTemplate.js'
 
 /** BD-82: approach message for one KOL. WhatsApp opens with the message prefilled; the user chooses the recipient and sends manually. */
 export function KolApproachTemplateModal({ kol, onClose }) {
@@ -50,16 +50,15 @@ export function KolApproachTemplateModal({ kol, onClose }) {
         return merged
       })
     }
-    const fill = campaignTemplateFill(chosen)
-    setFields((current) => ({ ...current, collab: fill.collab, date: fill.date, time: fill.time, place: fill.place }))
+    setFields((current) => applyCampaignTemplateFill(current, chosen))
   }
   useEffect(() => {
     if (fieldsDirty.current) return
-    if (pickTouched && campaignPick && campaignPick !== KOL_TEMPLATE_DEFAULT_CAMPAIGN
-      && campaigns.some((c) => c?.id === campaignPick)) {
-      // If shared sync completes after selection, refill the selected campaign.
-      fillFromCampaign(campaignPick, campaigns)
-    }
+    if (!pickTouched || !campaignPick || campaignPick === KOL_TEMPLATE_DEFAULT_CAMPAIGN) return
+    const selected = campaigns.find((c) => c?.id === campaignPick)
+    // Sync only the untouched form fields; do not write campaigns again from the effect
+    // that watches campaigns, because a new list would trigger it repeatedly.
+    if (selected) setFields((current) => applyCampaignTemplateFill(current, selected))
   }, [campaigns, kol, pickTouched, campaignPick])
 
   useEffect(() => {
@@ -69,10 +68,11 @@ export function KolApproachTemplateModal({ kol, onClose }) {
   }, [])
   const chooseCampaign = (event) => {
     const value = event.target.value
+    fieldsDirty.current = false
     setPickTouched(true)
     setCampaignPick(value)
     if (value === KOL_TEMPLATE_DEFAULT_CAMPAIGN) {
-      setFields((current) => ({ ...current, collab: '', date: '', time: '', place: '' }))
+      setFields((current) => applyCampaignTemplateFill(current, null))
       return
     }
     fillFromCampaign(value)

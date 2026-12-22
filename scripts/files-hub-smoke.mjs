@@ -242,6 +242,23 @@ async function runBrowserChecks() {
       await page.locator('.files-hub-card.is-image').first().waitFor({ timeout: 10000 })
       assert.equal(await page.locator('.files-hub-card.is-image').count(), 3, `${label}: folder shows all three photos`)
 
+      // Lightbox keyboard navigation follows the current folder list and wraps both directions.
+      await page.locator('.files-hub-card.is-image .files-hub-thumb').first().click()
+      const lightbox = page.locator('.files-hub-lightbox')
+      await lightbox.waitFor({ timeout: 5000 })
+      const expectActivePhoto = async (photo) => {
+        await lightbox.locator('.files-hub-lightbox-dots button').nth(photo - 1).and(lightbox.locator('button[aria-current="true"]')).waitFor({ timeout: 5000 })
+      }
+      await expectActivePhoto(1)
+      await page.keyboard.press('ArrowLeft')
+      await expectActivePhoto(3)
+      await page.keyboard.press('ArrowRight')
+      await expectActivePhoto(1)
+      await lightbox.locator('.files-hub-lightbox-arrow.is-next').click()
+      await expectActivePhoto(2)
+      await page.keyboard.press('Escape')
+      await lightbox.waitFor({ state: 'hidden', timeout: 5000 })
+
       // 4. Inside a folder, the move menu never offers moving back out to loose root (needs a second folder).
       await page.locator('.files-hub-crumb').getByRole('button', { name: 'Files' }).click()
       await page.locator('.page-actions .button.primary').first().click()
