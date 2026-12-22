@@ -839,6 +839,46 @@ function repeatScore(built, recentLines) {
   return (built.templateLines || []).reduce((sum, key) => sum + (recentLines.has(key) ? 1 : 0), 0)
 }
 
+function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
+  const details = productDetails(record, { includePrice: false })
+  const index = ((Number(variation) || 0) % 6 + 6) % 6
+  const motifText = [readField(record.category), readField(record.description), readField(note), readField(record.notes)].join(' ').toLowerCase()
+  const islamic = /islamic|islam|calligraphy|kaligrafi|ayat quran|arabic/.test(motifText)
+  const traditional = /traditional|tradisional|motif tradisi|ukiran tradisi/.test(motifText)
+  const emoji = islamic ? ['🤍', '✨'][index % 2] : ['✨', '😍', '🤍'][index % 3]
+  const noteText = stripPriceAndLabels([readField(note), readField(record.notes), readField(record.description)].filter(Boolean).join('; '))
+  const safeNote = noteText
+    .replace(/\b(?:size|dimensions|materials?|finishing|price|harga)\s*:[^,;.]+/gi, '')
+    .replace(/\bRM\s*\d[\d,]*(?:\.\d+)?/gi, '')
+    .replace(/\s+/g, ' ').replace(/^[,;:.\s]+|[,;:.\s]+$/g, '')
+  const category = readField(record.category)
+  const useByCategory = /kiosk|booth|stall|gerai/i.test(category + ' ' + name)
+    ? 'untuk setup jualan'
+    : /rack|rak|storage|shelf|shelving/i.test(category + ' ' + name)
+      ? 'untuk storage harian'
+      : /panel|backdrop/i.test(category + ' ' + name)
+        ? 'untuk ruang display'
+        : /table|mija|meja/i.test(category + ' ' + name)
+          ? 'untuk ruang makan atau kerja'
+          : ''
+  const feature = safeNote ? safeNote.split(/[.;\n]/)[0].trim() : ''
+  const line1 = `${name}${feature ? ` dengan ${feature.charAt(0).toLowerCase() + feature.slice(1)}` : useByCategory ? ` ${useByCategory}` : ''} ${emoji}`
+  const line2 = safeNote && safeNote !== feature
+    ? `${safeNote.split(/[.;\n]/).slice(1).join(' & ').trim() || (useByCategory ? `Practical untuk ${useByCategory.replace(/^untuk /, '')}` : 'Simple & practical untuk kegunaan harian')}`
+    : (useByCategory ? `Practical untuk ${useByCategory.replace(/^untuk /, '')} & senang disesuaikan dengan ruang` : 'Simple & practical untuk kegunaan harian')
+  const line3 = islamic
+    ? 'Tampil tenang dengan look yang clean 🤍'
+    : traditional
+      ? 'Ada sentuhan craftsmanship yang terserlah ✨'
+      : ['Clean look & ngam untuk ruang kamu ✨', 'Simple, practical & sedap mata memandang 😍', 'Minimalist look yang senang masuk dengan ruang 🤍'][index % 3]
+  const body = [line1, line2, line3].join('\n\n')
+  const detailsBlock = details.completeness?.ready && details.dimensions && details.materials && details.finishing
+    ? `Product Details:\nSize: ${details.dimensions}\nMaterials: ${details.materials}\nFinishing: ${details.finishing}`
+    : ''
+  const caption = detailsBlock ? `${body}\n\n${detailsBlock}` : body
+  return { facebook: caption, instagram: caption, tiktok: caption, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
+}
+
 export function generateStyleBankCaptions({
   product = null,
   topic = '',
@@ -908,6 +948,33 @@ export function generateStyleBankCaptions({
       usedFacts: [],
       styleVersion: bruttiCaptionStyle.meta?.version,
     }
+  }
+
+  if (!topicMode && selectedGoal === 'highlight') {
+    const strict = strictBruttiProductCaption({ name, record, note, variation: index })
+    const result = {
+      facebook: strict.facebook,
+      instagram: strict.instagram,
+      tiktok: strict.tiktok,
+      variation: index,
+      structureId: 'strict-product-3-line',
+      usedFacts: [
+        ...(readField(record.dimensions || record.dimension) ? ['dimensions'] : []),
+        ...(readField(record.material) ? ['material'] : []),
+        ...(readField(note) || readField(record.notes) || readField(record.description) ? ['notes'] : []),
+      ],
+      styleVersion: bruttiCaptionStyle.meta?.version,
+      playbookVersion: bruttiFbCaptionPlaybook.version,
+      playbookReady: Boolean(productDetails(record, { includePrice: false }).completeness?.ready),
+      postType: selectedGoal,
+      mode: 'product',
+    }
+    if (remember) {
+      const mark = fingerprint(strict.facebook)
+      rememberCaption(mark, store)
+      rememberLines(strict.templateLines, store)
+    }
+    return result
   }
 
   const avoided = new Set((recent || readRecentCaptions(store)).map(fingerprint))
