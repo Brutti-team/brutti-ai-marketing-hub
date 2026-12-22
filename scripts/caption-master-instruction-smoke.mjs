@@ -7,6 +7,8 @@ import { BRUTTI_CAPTION_MASTER_INSTRUCTION } from '../src/lib/bruttiCaptionMaste
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } }
 const bodyOf = (text) => { const cut = text.indexOf('\n\nProduct Details:'); return cut === -1 ? text : text.slice(0, cut) }
 const emoji = (text) => (text.match(/\p{Extended_Pictographic}/gu) || []).length
+const approvedEmoji = new Set(['😍', '😉', '✨', '😆', '❤️', '🥰'])
+const hasOnlyApprovedEmoji = (text) => (text.match(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu) || []).every((item) => approvedEmoji.has(item))
 
 function checkShape(caption, label) {
   const body = bodyOf(caption)
