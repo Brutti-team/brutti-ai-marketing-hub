@@ -840,91 +840,9 @@ function repeatScore(built, recentLines) {
   return (built.templateLines || []).reduce((sum, key) => sum + (recentLines.has(key) ? 1 : 0), 0)
 }
 
-// Sabah BM wording for the strict 3-line product caption. Each line rotates with the regenerate
-// click (variation), and line 2 always carries a Sabah dialect word because the short TikTok
-// caption is built from line 2 + the product name.
-const STRICT_SABAH_LINES = {
-  'Beds & Bunkbeds': {
-    open: ['ni ngam untuk ruang tidur yang lebih tersusun', 'ni kasi bilik nampak lebih kemas', 'ni memang sesuai untuk bilik yang mau lebih teratur'],
-    mid: ['Katil ni kasi rehat harian lebih selesa & barang bilik senang dicapai', 'Tidur jadi lebih selesa, storage pun senang kasi kemas', 'Semua sudah ada tempat, ruang bilik ni pun nampak lebih lapang'],
-    close: ['Ruang bilik rasa lebih tenang dan selesa untuk berehat 🤍', 'Ngam untuk ruang bilik yang mau rasa tenang 🤍', 'Kemas jaaa, ruang bilik pun rasa lebih nyaman 🤍'],
-  },
-  'Built in Cabinet': {
-    open: ['ni ngam untuk manfaatkan ruang dinding', 'ni kasi bilik nampak lebih kemas', 'ni memang sesuai untuk simpanan harian'],
-    mid: ['Storage ni tersusun & barang harian lebih mudah disimpan', 'Pakaian senang kasi simpan tanpa berselerak', 'Semua sudah ada tempat, senang mau cari bila perlu'],
-    close: ['Kemas jaaa, teda celah yang terbiar ✨', 'Nampak kemas dan selesa digunakan ✨', 'Bilik rasa lebih teratur setiap hari ✨'],
-  },
-  'Displays & Mementos': {
-    open: ['ni ngam untuk paparkan barang yang bermakna', 'ni kasi kenangan lebih terserlah', 'ni memang sesuai untuk display barang kesayangan'],
-    mid: ['Ngam untuk display kenangan, hadiah atau hasil kerja', 'Barang kecil senang kasi susun dengan kemas', 'Setiap item ni sudah ada tempat untuk dipaparkan'],
-    close: ['Ada personal touch yang buat sudut lebih bermakna 🤎', 'Ngam untuk ruang yang mau ada personal touch 🤎', 'Kemas jaaa, hadiah pun nampak lebih istimewa 🤎'],
-  },
-  Kiosks: {
-    open: ['ni ngam untuk setup jualan', 'ni kasi booth nampak lebih kemas', 'ni memang sesuai untuk event atau gerai'],
-    mid: ['Ngam untuk workstation, customer-facing display & event', 'Barang jualan senang kasi papar dari depan', 'Susunan ni sudah kemas, staff pun senang bergerak'],
-    close: ['Setup nampak kemas dan senang digunakan ✨', 'Pelanggan pun senang tengok barang ✨', 'Kemas jaaa, jualan pun nampak lebih menarik ✨'],
-  },
-  Panels: {
-    open: ['ni ngam untuk naikkan mood ruang', 'ni kasi ruang nampak lebih hidup', 'ni memang sesuai untuk backdrop atau dinding kosong'],
-    mid: ['Ngam untuk backdrop rumah, kedai atau event', 'Dinding kosong senang kasi nampak lebih menarik', 'Corak ni sudah kemas tanpa perlu ubah banyak'],
-    close: ['Bagi ruang karakter tanpa perlu renovation besar 🤍', 'Suasana pun terus rasa lain 🤍', 'Kemas jaaa, tetamu pun perasan detail dia 🤍'],
-  },
-  'Racks & Shelves': {
-    open: ['ni ngam untuk susun barang harian', 'ni kasi sudut nampak lebih teratur', 'ni memang sesuai untuk bilik yang mau lebih kemas'],
-    mid: ['Storage ni mudah dicapai & display nampak lebih teratur', 'Buku, kotak atau deco senang kasi susun', 'Semua sudah ada tempat, lantai ni pun lebih lapang'],
-    close: ['Ruang boleh digunakan dengan lebih baik ✨', 'Nampak kemas dan senang dicapai ✨', 'Kemas jaaa, ambil barang pun lebih senang ✨'],
-  },
-  'Reception Counters': {
-    open: ['ni ngam untuk ruang sambut pelanggan', 'ni kasi bisnes nampak kemas', 'ni memang sesuai untuk bahagian depan bisnes'],
-    mid: ['Kaunter ni nampak kemas & workspace belakang lebih praktikal', 'Staff senang kasi layan pelanggan dari depan', 'Dokumen sudah ada tempat, meja ni pun teratur'],
-    close: ['Bagi first impression bisnes yang lebih profesional 🤎', 'Ngam untuk bisnes yang mau nampak profesional 🤎', 'Kemas jaaa, tetamu pun rasa lebih selesa 🤎'],
-  },
-  'Setup & Decoration': {
-    open: ['ni ngam untuk lengkapkan suasana ruang', 'ni kasi setup nampak lebih lengkap', 'ni memang sesuai untuk event atau sudut dekorasi'],
-    mid: ['Setiap piece ni saling melengkapi dalam satu susunan', 'Dekorasi senang kasi padan dalam satu tema', 'Semua sudah tersusun kemas, dari satu sudut ke sudut lain pun ngam'],
-    close: ['Ruang atau event nampak lebih kemas dan lengkap ✨', 'Suasana pun terus rasa lain ✨', 'Kemas jaaa, gambar pun nampak lebih menarik ✨'],
-  },
-  'Tables & Kitchen Counters': {
-    open: ['ni ngam untuk ruang makan atau sudut kerja', 'ni kasi family senang duduk sama-sama', 'ni memang sesuai untuk rumah yang mau kemas'],
-    mid: ['Praktikal untuk makan atau kerja & saiz dia teda ganggu laluan', 'Hidangan atau kerja senang kasi letak dengan selesa', 'Saiz dia sudah sesuai, laluan pun teda tersekat'],
-    close: ['Suasana jadi lebih selesa untuk aktiviti seharian 🤍', 'Ngam untuk family yang mau duduk sama-sama 🤍', 'Kemas jaaa, guna setiap hari pun rasa senang 🤍'],
-  },
-}
-const STRICT_KIND_NOUNS = {
-  'Beds & Bunkbeds': 'katil',
-  'Built in Cabinet': 'almari',
-  'Displays & Mementos': 'display',
-  Kiosks: 'kiosk',
-  Panels: 'panel',
-  'Racks & Shelves': 'rak',
-  'Reception Counters': 'kaunter',
-  'Setup & Decoration': 'setup',
-  'Tables & Kitchen Counters': 'mija',
-}
-
-const STRICT_SABAH_DEFAULT = {
-  open: ['ni ngam untuk kegunaan harian', 'ni kasi sudut nampak lebih kemas', 'ni memang sesuai untuk sesiapa yang mau fungsi tambahan'],
-  mid: ['Simple & praktikal, senang kasi guna setiap hari', 'Senang kasi guna setiap hari dan teda susah dijaga', 'Semua sudah ada tempat, senang mau cari bila perlu'],
-  close: ['Ngam untuk ruang yang perlukan fungsi tambahan ✨', 'Kemas jaaa, nampak lebih teratur ✨', 'Teda susah digunakan, terus sesuai di mana-mana ✨'],
-}
-
-// Product Details needs a real Finishing value. productDetails() falls back to the colour field,
-// but a colour alone is not finishing (Michelle, 21 Dec 2026: no partial Product Details block).
-function strictDetailsFinishing(record, details) {
-  const finishing = String(details.finishing || '').trim()
-  if (!finishing) return ''
-  const explicit = readField(record.finishing || record.finish)
-  if (explicit) return finishing
-  const colour = readField(record.colour || record.color)
-  const material = readField(record.material || record.materials)
-  if (colour && finishing.toLowerCase() === colour.toLowerCase() && !/\b(with|finish|finishing|coating|sealer|varnish|lacquer)\b/i.test(material)) return ''
-  return finishing
-}
-
 function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const details = productDetails(record, { includePrice: false })
   const index = ((Number(variation) || 0) % 6 + 6) % 6
-  const pick = index % 3
   const sourceText = [readField(record.category), readField(record.description), readField(note), readField(record.notes), readField(record.specialMotif)].join(' ')
   const motif = guideMotif(sourceText)
   const islamic = motif === 'islamic'
@@ -933,55 +851,47 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const category = bruttiCategoryOf(readField(record.category), name)
   const language = [readField(record.captionLanguage), readField(record.language), readField(note)].join(' ')
   const simpleEnglish = /\bsimple\s+english\b/i.test(language)
-  const noteText = stripPriceAndLabels([readField(note), readField(record.notes), readField(record.description)].filter(Boolean).join('; '))
-  const safeNote = noteText.replace(/\b(?:size|dimensions|materials?|finishing|price|harga)\s*:[^,;.]+/gi, '').replace(/\bRM\s*\d[\d,]*(?:\.\d+)?/gi, '').replace(/\s+/g, ' ').replace(/^[,;:.\s]+|[,;:.\s]+$/g, '')
-  const featureParts = safeNote.split(/[.;\n]/).map((part) => part.trim()).filter(Boolean)
-    .filter((part) => !/\b(?:kadazan|dusun|bajau|murut|rungus|iranun|lotud|suluk|tausug|bisaya|lundayeh)\b/i.test(part))
-    .map((part) => part.replace(/\b(islamic|islamik)\s+motif\b/gi, 'motif islamik').replace(/\btraditional\s+motif\b/gi, 'motif tradisional'))
-  const feature = featureParts[0] || ''
-  const moreFeatures = featureParts.slice(1).join(' & ')
-  const sabah = STRICT_SABAH_LINES[category] || STRICT_SABAH_DEFAULT
-  const materialText = (details.materials + ' ' + readField(record.materials)).toLowerCase()
-  const materialBenefit = /solid\s+(?:pine|wood)|steel\s+hollow|solid\s+wood|kayu\s+padu/.test(materialText) ? 'Dibuat dengan material yang kukuh untuk kegunaan harian' : /plywood|block\s*board|papan\s+lapis|papan\s+blok/.test(materialText) ? 'Material yang praktikal untuk kegunaan harian' : ''
+  const noteText = [readField(note), readField(record.notes), readField(record.description)].filter(Boolean).join('; ').replace(/\bsimple\s+english\b/gi, '')
+  const featureParts = noteParts(noteText).filter((part) => !motif || !isMotifOnly(part))
+  const feature = featureParts.join(', ')
+  const categoryLines = {
+    'Beds & Bunkbeds': ['untuk ruang tidur yang lebih tersusun', 'Practical untuk rehat harian & ruang yang lebih teratur', 'Bilik rasa lebih kemas dan selesa untuk digunakan 🤍'],
+    'Built in Cabinet': ['untuk manfaatkan ruang dinding', 'Storage tersusun & barang harian lebih mudah disimpan', 'Ruang nampak kemas tanpa celah yang tidak digunakan ✨'],
+    'Displays & Mementos': ['untuk paparkan barang yang bermakna', 'Sesuai untuk display kenangan, hadiah atau hasil kerja', 'Ada personal touch yang buat ruang lebih bermakna 🤎'],
+    Kiosks: ['untuk setup jualan', 'Practical untuk workstation, customer-facing display & event', 'Setup nampak kemas dan senang digunakan ✨'],
+    Panels: ['untuk naikkan mood ruang', 'Ngam untuk backdrop atau dinding rumah dan kedai', 'Bagi ruang karakter tanpa perlu renovation besar 🤍'],
+    'Racks & Shelves': ['untuk susun barang harian', 'Storage mudah dicapai & display nampak lebih teratur', 'Ruang lantai pun boleh digunakan dengan lebih baik ✨'],
+    'Reception Counters': ['untuk ruang sambut pelanggan', 'Front nampak kemas & workspace belakang lebih practical', 'Bagi first impression bisnes yang lebih profesional 🤎'],
+    'Setup & Decoration': ['untuk lengkapkan suasana ruang', 'Setiap piece saling melengkapi dalam satu setup', 'Ruang atau event nampak lebih cohesive ✨'],
+    'Tables & Kitchen Counters': ['untuk makan, kerja atau persediaan harian', 'Practical untuk kegunaan harian & saiz yang tidak ganggu laluan', 'Ruang jadi lebih selesa untuk aktiviti seharian 🤍'],
+  }
+  const angle = categoryLines[category] || ['untuk kegunaan harian', 'Simple & practical untuk digunakan', 'Ngam untuk ruang yang perlukan fungsi tambahan ✨']
   const scale = sizeScale(details.dimensions)
   const scalePhrase = scale ? SIZE_SCALE_PHRASES[scale]?.[index % (SIZE_SCALE_PHRASES[scale]?.length || 1)] : ''
-  // Finishing vibe phrases can name the colour (e.g. 'natural'), which must stay out of the caption body.
-  const dialectMark = /\b(teda|ngam|kasi|jaaa|ni|tinguk|bikin|mau)\b/i
-  const lowerFirst = (text) => (text ? text.charAt(0).toLowerCase() + text.slice(1) : text)
-  const upperFirst = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text)
-
-  if (simpleEnglish) {
-    const line1 = name + (feature ? ' with ' + lowerFirst(feature) : ' for ' + (category ? category.toLowerCase() : 'everyday use')) + ' ' + emoji
-    const line2 = [moreFeatures, 'Practical and easy to use'].filter(Boolean).join(' & ')
-    const line3 = 'A clean, useful piece that fits naturally into your space.'
-    const body = [line1, line2, line3].join('\n\n')
-    const finishingForDetails = strictDetailsFinishing(record, details)
-    const detailsBlock = details.dimensions && details.materials && finishingForDetails ? 'Product Details:\nSize: ' + details.dimensions + '\nMaterials: ' + details.materials + '\nFinishing: ' + finishingForDetails : ''
-    const caption = detailsBlock ? body + '\n\n' + detailsBlock : body
-    return { facebook: caption, instagram: caption, tiktok: [line2, name].join('\n\n'), hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
-  }
-
-  const line1 = name + ' ' + (feature ? 'ni dengan ' + lowerFirst(feature) : sabah.open[pick]) + ' ' + emoji
-  // Line 2 keeps the user's extra notes when given, and always keeps a Sabah dialect word for TikTok.
-  // Line 2 introduces the product by name and says what it is, then gives its practical function.
-  const kindNoun = STRICT_KIND_NOUNS[category] || 'piece'
-  const intro = new RegExp('\\b' + kindNoun + '\\b', 'i').test(name) ? name + ' ni' : name + ' ni ' + kindNoun
-  let line2 = intro + ' & ' + lowerFirst(moreFeatures ? moreFeatures + ' & ' + lowerFirst(sabah.mid[pick]) : sabah.mid[pick])
-  if (materialBenefit && !/kegunaan harian/i.test(line2)) line2 += ' & ' + lowerFirst(materialBenefit)
-  if (!dialectMark.test(line2)) line2 = intro + ' & ' + lowerFirst(sabah.mid[pick])
-  const motifClose = islamic ? 'Motif islamik dia bagi rasa tenang, ngam untuk ruang yang mau rasa damai 🤍' : traditional ? 'Ada sentuhan craftsmanship dan motif tradisional yang terserlah, ngam untuk ruang yang mau ada karakter ✨' : sabah.close[pick]
+  const materialText = (details.materials + ' ' + readField(record.materials)).toLowerCase()
+  const materialBenefit = /solid\s+(?:pine|wood)|steel\s+hollow|solid\s+wood|kayu\s+padu/.test(materialText) ? 'Dibuat dengan material yang kukuh untuk kegunaan harian' : /plywood|block\s*board|papan\s+lapis|papan\s+blok/.test(materialText) ? 'Material yang practical untuk kegunaan harian' : ''
+  const motifClose = islamic ? 'Tampil tenang dengan look yang clean 🤍' : traditional ? 'Ada sentuhan craftsmanship dan motif tradisional yang terserlah ✨' : angle[2]
+  const english = simpleEnglish ? { line1: name + (feature ? ' with ' + feature.charAt(0).toLowerCase() + feature.slice(1) : ' for ' + (category ? category.toLowerCase() : 'everyday use')) + ' ' + emoji, line2: rotateAt(['Practical and easy to use.', 'A useful piece for daily routines.', 'Simple functionality for everyday use.'], index), line3: rotateAt(['A clean look for your space.', 'Keep the focus on what matters.', 'Simple details make a difference.'], index) } : null
+  const categoryIntros = (CATEGORY_NAME_LINES[category] || []).map((format) => format(name, CATEGORY_NOUNS[category]).slice(name.length + 4))
+  const categoryBenefits = CATEGORY_BENEFIT_LINES[category] || []
+  const categoryCloses = CATEGORY_CLOSES[category] || []
+  const variedUse = categoryIntros.length ? rotateAt([...categoryIntros, angle[0]], index) : rotateAt([angle[0], 'piece yang ngam dengan ruang kamu', 'pilihan untuk ruang yang perlukan fungsi tambahan'], index)
+  const motifIntro = islamic ? 'ada motif Islamik yang kemas' : traditional ? 'ada motif tradisional dengan sentuhan warisan tempatan' : ''
+  const intro = motifIntro || feature || variedUse
+  const line1 = english?.line1 || (name + ' ni ' + intro.charAt(0).toLowerCase() + intro.slice(1) + ' ' + emoji)
+  const benefitPool = [...categoryBenefits, angle[1]]
+  const variedBenefit = pickFreshLine(benefitPool, index, [line1]) || rotateAt(benefitPool, index)
+  const line2 = english?.line2 || [motifIntro && feature ? weaveNoteSentence(feature, { motif }) : variedBenefit, materialBenefit].filter(Boolean).map((part) => part.replace(/[.!?]+$/, '')).join(' & ')
   const closeBits = [scalePhrase].filter(Boolean)
-  let line3 = islamic || traditional ? motifClose : closeBits.length ? upperFirst(closeBits[0]) + '; ' + lowerFirst(sabah.close[pick]) : motifClose
-  if (!dialectMark.test([line1, line2, line3].join(' '))) line3 = sabah.close[pick]
+  const closePool = [...categoryCloses, angle[2], 'Setiap ruang ada keperluan yang berbeza.', 'Detail kecil pun ada peranan dia.', 'Simple ja, ada fungsi.']
+  const variedClose = pickFreshLine(closePool, index, [line1, line2]) || rotateAt(closePool, index)
+  const line3 = english?.line3 || (islamic || traditional ? motifClose : closeBits.length ? closeBits[0].charAt(0).toUpperCase() + closeBits[0].slice(1) + '; ' + variedClose : variedClose)
   const body = [line1, line2, line3].join('\n\n')
-  const finishingForDetails = strictDetailsFinishing(record, details)
-  const detailsBlock = details.dimensions && details.materials && finishingForDetails ? 'Product Details:\nSize: ' + details.dimensions + '\nMaterials: ' + details.materials + '\nFinishing: ' + finishingForDetails : ''
+  const detailsBlock = details.completeness?.ready && details.dimensions && details.materials && details.finishing ? 'Product Details:\nSize: ' + details.dimensions + '\nMaterials: ' + details.materials + '\nFinishing: ' + details.finishing : ''
   const caption = detailsBlock ? body + '\n\n' + detailsBlock : body
-  // Islamic motif captions stay calm: no playful slang such as 'jaaa'.
-  const calmText = (text) => (islamic ? String(text).replace(/,?\s*\bjaaa\b,?/gi, '').replace(/\s{2,}/g, ' ') : text)
-  const tiktok = [calmText(line2), name].join('\n\n')
-  const calmCaption = islamic ? caption.split('\n').map((line) => calmText(line)).join('\n') : caption
-  return { facebook: calmCaption, instagram: calmCaption, tiktok, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
+  const tiktokClose = simpleEnglish ? ['Easy to use.', 'Made for everyday use.', 'Keep it practical.'][index % 3] : ['Senang mau guna.', 'Ngam untuk ruang kamu.', 'Simple ja, ngam untuk guna harian.'][index % 3]
+  const tiktok = [finish(line2) + ' ' + tiktokClose, name].join('\n\n')
+  return { facebook: caption, instagram: caption, tiktok, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
 }
 
 export function generateStyleBankCaptions({
@@ -1056,12 +966,21 @@ export function generateStyleBankCaptions({
   }
 
   if (!topicMode && selectedGoal === 'highlight') {
-    // A repeat click (same variation, caption already shown) moves to the next wording.
-    const seenCaptions = new Set((recent || readRecentCaptions(store)).map(String))
-    let strict = strictBruttiProductCaption({ name, record, note, variation: index })
-    for (let step = 1; step < 3 && seenCaptions.has(fingerprint(strict.facebook)); step += 1) {
-      strict = strictBruttiProductCaption({ name, record, note, variation: index + step })
+    // The strict three-line path must use recent history too. The old early return
+    // skipped the normal variation selector, so repeated Generate clicks were identical.
+    const history = (recent || readRecentCaptions(store)).map(fingerprint)
+    const variants = Array.from({ length: 6 }, (_, offset) => strictBruttiProductCaption({ name, record, note, variation: index + offset }))
+    const score = (candidate) => {
+      const fb = fingerprint(candidate.facebook)
+      const tt = fingerprint(candidate.tiktok)
+      return history.reduce((sum, mark, position) => {
+        const weight = position === 0 ? history.length ** 2 + 1 : history.length - position
+        return sum + (mark === fb || mark.startsWith(fb + ' ') ? weight : 0) + (mark.endsWith(' ' + tt) ? weight : 0)
+      }, 0)
     }
+    const strict = Number.isFinite(seed) || !history.length
+      ? variants[0]
+      : variants.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best)
     const result = {
       facebook: strict.facebook,
       instagram: strict.instagram,
@@ -1082,7 +1001,7 @@ export function generateStyleBankCaptions({
       mode: 'product',
     }
     if (remember) {
-      const mark = fingerprint(strict.facebook)
+      const mark = fingerprint(strict.facebook + '\n' + strict.tiktok)
       rememberCaption(mark, store)
       rememberLines(strict.templateLines, store)
     }

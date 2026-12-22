@@ -114,6 +114,13 @@ const openDay = {
 }
 assert.deepEqual(t.campaignTemplateFill(openDay), { collab: 'Event', date: 'Sabtu 13 Dis', time: '9:00 pagi', place: 'KKIP' })
 assert.equal(t.campaignTemplateFill({ startDate: '2026-12-13' }).date, '13/12/2026', 'start date fills tarikh when eventDate is empty')
+// Shared campaign refreshes are idempotent and preserve the sender name.
+const initialFields = { sender: 'Michelle', collab: '', date: '', time: '', place: '' }
+const autofilledFields = t.applyCampaignTemplateFill(initialFields, openDay)
+assert.deepEqual(autofilledFields, { sender: 'Michelle', collab: 'Event', date: 'Sabtu 13 Dis', time: '9:00 pagi', place: 'KKIP' })
+assert.strictEqual(t.applyCampaignTemplateFill(autofilledFields, { ...openDay }), autofilledFields, 'Identical shared sync must not trigger another field update.')
+assert.deepEqual(t.applyCampaignTemplateFill(autofilledFields, { ...openDay, eventTime: '2 petang' }), { ...autofilledFields, time: '2 petang' })
+assert.deepEqual(t.applyCampaignTemplateFill(autofilledFields, null), initialFields)
 const auto = t.buildKolApproachMessage(kolA, { sender: 'Michelle' }, [openDay], 'c2')
 assert.ok(auto.includes('bekerjasama dengan Anthea Peter untuk Event.'))
 assert.ok(auto.includes('Brutti Open Day ini akan berlangsung pada Sabtu 13 Dis dari 9:00 pagi bertempatkan di KKIP.'))

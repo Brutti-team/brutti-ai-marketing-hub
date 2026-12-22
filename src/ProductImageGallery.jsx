@@ -28,7 +28,7 @@ export default function ProductImageGallery({
 
   useEffect(() => {
     setIndex(Math.max(0, Math.min(initialIndex, slides.length - 1)))
-  }, [slideKey, initialIndex])
+  }, [slideKey, initialIndex, slides.length])
 
   const go = (next) => {
     if (slides.length < 2) return

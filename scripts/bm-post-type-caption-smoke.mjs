@@ -149,7 +149,7 @@ for (const goal of ['highlight', 'promo', 'behind', 'tips']) {
     const out = generateBmCaptions({ product: kaanangan, goal, note: 'tiada pintu, senang ambil baju', seed: 77 + run * 31, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.tiktok}`
     assert(out.mode === 'product', `${goal}: a chosen product keeps the product flow.`)
-    assert(out.facebook.includes('Kaanangan') && /Product Details:\n(?:• )?Size: 1800 x 600 x 2100 mm/.test(out.facebook), `${goal}: product name and details block expected:\n${out.facebook}`)
+    assert(out.facebook.includes('Kaanangan') && out.facebook.includes(goal === 'highlight' ? 'Product Details:\nSize: 1800 x 600 x 2100 mm\nMaterials: Plywood\nFinishing: varnish finish' : 'Product Details:\n• Size: 1800 x 600 x 2100 mm'), `${goal}: product name and details block expected:\n${out.facebook}`)
     assert(!/RM\s*\d|Price starts/i.test(all), `${goal}: internal price must stay out.`)
     assert(!datedOpener.test(all), `${goal}: dated opener leaked into a product caption:\n${all}`)
     assert(!/\bbah\b/i.test(all) && !all.includes('#'), `${goal}: banned voice.`)
@@ -265,9 +265,9 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
       }
     }
   }
-  // Product highlight line 2 introduces the product by name and explains it.
+  // Active master instruction: Product highlight line 1 introduces the product by name.
   const product = bodyOf(generateBmCaptions({ product: { name: 'Ahtam XL', category: 'Rack' }, goal: 'highlight', store: memoryStore() }).facebook)
-  assert(/Ahtam XL/.test(product[1]) && /rak/i.test(product[1]), `Line 2 must introduce the product and say what it is:\n${product.join('\n')}`)
+  assert(/Ahtam XL/.test(product[0]) && /rak/i.test(product[0]), `Line 1 must introduce the product and say what it is:\n${product.join('\n')}`)
 }
 
 // Michelle (21 Dec 2026): colour is never mentioned in the main caption body.
