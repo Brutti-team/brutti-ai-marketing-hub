@@ -51,7 +51,7 @@ assert(!studioInputState('behind', {}).canGenerate, 'Behind the scenes with noth
 // Customer feedback always uses the reusable BM-English feedback template and its Topic/Key points.
 {
   const out = generateBmCaptions({ topic: 'Mini Eunoia Kiosk', goal: 'customer', note: 'Compact and easy to move\nFits our weekend pop-up setup', remember: false, seed: 7 })
-  assert(out.facebook.includes('A little feedback that means a lot to us. 🤎'), `Customer feedback opener missing:\n${out.facebook}`)
+  assert(out.facebook.includes('A little feedback that means a lot to us. ❤️'), `Customer feedback opener missing:\n${out.facebook}`)
   assert(out.facebook.includes('Big thanks to our client for sharing your experience with Brutti!'), 'Customer thanks line missing.')
   assert(out.facebook.includes('Happy to know yang Mini Eunoia Kiosk ni menjadi their top choice for Compact and easy to move and Fits our weekend pop-up setup.'), `Customer topic/key points missing:\n${out.facebook}`)
   assert(out.facebook.includes('Your support means a lot to our team.') && out.facebook.includes('Kami akan terus belajar, improve and do better!'), 'Customer closing lines missing.')

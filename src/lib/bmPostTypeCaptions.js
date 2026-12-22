@@ -351,7 +351,7 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
   if (type === 'customer') {
     const points = items.map((item) => item.replace(/[.!?]+$/u, '')).filter(Boolean).join(' and ')
     const feedback = [
-      'A little feedback that means a lot to us. 🤎',
+      'A little feedback that means a lot to us. ❤️',
       'Big thanks to our client for sharing your experience with Brutti!',
       points
         ? `Happy to know yang ${name} ni menjadi their top choice for ${points}.`
