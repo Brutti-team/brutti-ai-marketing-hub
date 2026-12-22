@@ -19,8 +19,9 @@ function store(env) {
 }
 
 export async function readSharedPlanner(kv) {
-  let raw = null
-  try { raw = await kv.get(SHARED_PLANNER_KEY, 'json') } catch { raw = null }
+  // A failed read (e.g. KV daily limit) must be an error, not "empty": an empty answer
+  // makes every device re-upload all its data (write storm, 22 Dec 2026).
+  const raw = await kv.get(SHARED_PLANNER_KEY, 'json')
   return raw ? normalizePlannerDoc(raw) : null
 }
 

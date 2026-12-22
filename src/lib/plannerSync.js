@@ -10,6 +10,7 @@
 import { readGithubSaveSettings } from './githubAutosave.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 import { planCanon, planIdKey, sanitizePlannerPlan } from './plannerShared.js'
+import { createSyncBackoff } from './syncBackoff.js'
 
 export const PLANNER_SYNC_STATE_KEY = 'brutti-planner-sync-v1'
 export const PLANNER_SYNC_EVENT = 'brutti:planner-sync'
@@ -41,6 +42,7 @@ const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recen
 const RECHECK_MS = 15 * 60 * 1000
 
 export function createPlannerSync({ storage, fetchImpl, settings, now = () => Date.now(), demoPlans = [], online = () => true, zone = () => ({}) }) {
+  const backoff = createSyncBackoff({ now })
   let state = load()
   let running = null
   let again = false
@@ -202,6 +204,7 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
 
   async function syncOnce({ force = false } = {}) {
     if (!configured()) return { skipped: 'not-configured' }
+    if (backoff.blocked(force)) return { skipped: 'backoff' }
     if (!force && unsupported()) return { skipped: 'unsupported' }
     if (!online()) return { skipped: 'offline' }
     if (!state.joined) joinLocal()
@@ -232,7 +235,14 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
   function sync({ force = false } = {}) {
     if (running) { again = true; if (force) forceAgain = true; return running }
     running = (async () => {
-      try { return await syncOnce({ force }) } finally {
+      try {
+        const result = await syncOnce({ force })
+        backoff.ok()
+        return result
+      } catch (error) {
+        backoff.fail(error)
+        throw error
+      } finally {
         running = null
         if (again) { const nextForce = forceAgain; again = false; forceAgain = false; schedulePush(nextForce ? 0 : 200) }
       }

@@ -302,6 +302,12 @@ export async function listHubMeta() {
   return (await allRecords(db)).map(toHubMeta).filter(Boolean)
 }
 
+// Ids of files whose image bytes are stored on this device (sync downloads only the rest).
+export async function listHubStoredFileIds() {
+  const db = await openDb()
+  return (await allRecords(db)).filter((row) => row?.id && row.blob).map((row) => String(row.id))
+}
+
 export async function listHubExportRows() {
   const db = await openDb()
   return allRecords(db)

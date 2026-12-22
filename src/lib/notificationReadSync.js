@@ -6,6 +6,7 @@
 //   - offline or an older Worker (404): the local list keeps working and the next sync catches up.
 import { readGithubSaveSettings } from './githubAutosave.js'
 import { cleanReadMap, mergeReadMaps } from './notificationReadShared.js'
+import { createSyncBackoff } from './syncBackoff.js'
 
 export const READ_KEY = 'brutti-action-center-read-v1'
 export const READ_AT_KEY = 'brutti-action-center-read-at-v1'
@@ -17,6 +18,7 @@ export function createNotificationReadSync({ storage, fetchImpl, settings, now =
   let running = null
   let again = false
   let unsupportedAt = 0
+  const backoff = createSyncBackoff({ now })
 
   function readLocal() {
     let keys = []
@@ -69,12 +71,14 @@ export function createNotificationReadSync({ storage, fetchImpl, settings, now =
 
   async function runOnce({ force = false } = {}) {
     if (!configured()) return { skipped: 'not-configured' }
+    if (backoff.blocked(force)) return { skipped: 'backoff' }
     if (!force && unsupportedAt && now() - unsupportedAt < READ_UNSUPPORTED_RETRY_MS) return { skipped: 'unsupported' }
     let remote
     try {
       remote = await request('GET')
     } catch (error) {
       if (error.status === 404) unsupportedAt = now()
+      else backoff.fail(error)
       return { error: error.message }
     }
     unsupportedAt = 0
@@ -84,12 +88,13 @@ export function createNotificationReadSync({ storage, fetchImpl, settings, now =
     for (const [key, at] of Object.entries(local)) if (!remoteItems[key]) missing[key] = at
     let shared = remoteItems
     if (Object.keys(missing).length) {
-      try { shared = cleanReadMap((await request('PUT', { items: missing })).items, now()) } catch (error) { return { error: error.message } }
+      try { shared = cleanReadMap((await request('PUT', { items: missing })).items, now()) } catch (error) { backoff.fail(error); return { error: error.message } }
     }
     const merged = mergeReadMaps(local, shared, now())
     const changed = Object.keys(merged).some((key) => !local[key])
     writeLocal(merged)
     if (changed) notify()
+    backoff.ok()
     return { changed, pushed: Object.keys(missing).length }
   }
 

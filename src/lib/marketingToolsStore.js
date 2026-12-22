@@ -156,6 +156,19 @@ export async function readCampaignPhotos(item) {
   return photos
 }
 
+// Photo ids (covers + extra pictures) whose bytes are stored on this device.
+export async function listStoredCampaignPhotoIds() {
+  const ids = []
+  for (const item of loadMarketingCampaigns()) {
+    const url = String(item?.imageDataUrl || item?.imageUrl || '')
+    if (/^data:/i.test(url) && item?.id) ids.push(coverBlobId(item.id))
+    for (const extra of campaignExtras(item)) {
+      try { const record = await getGalleryImage(extra.id); if (record?.blob) ids.push(String(extra.id)) } catch { /* missing */ }
+    }
+  }
+  return ids
+}
+
 const cleanCampaign = (record) => {
   const clean = { ...blankMarketingCampaign(), ...record, cost: Number(record.cost) || 0, costNote: String(record.costNote || '').trim(), brand: String(record.brand || '').trim() || 'Brutti' }
   for (const field of ['tiktok', 'instagram', 'facebook', 'youtube', 'phone', 'kolName', 'collab', 'eventDate', 'eventTime', 'place']) clean[field] = String(record[field] || '').trim()

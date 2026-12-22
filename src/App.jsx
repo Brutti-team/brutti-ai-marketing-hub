@@ -2207,7 +2207,7 @@ function App() {
     let last = ''
     const onSync = () => {
       const error = plannerSync(initialPlans).state().lastError || ''
-      if (error && error !== last) toast('Calendar planner belum sempat dikongsi ke semua device. Buka balik Hub di laptop, lepas tu di phone.')
+      if (error && error !== last) toast('Calendar planner belum dapat sync sekarang. Hub akan cuba lagi sendiri.')
       last = error
     }
     window.addEventListener(PLANNER_SYNC_EVENT, onSync)
@@ -2217,7 +2217,7 @@ function App() {
     let last = ''
     const onSync = () => {
       const error = filesSync().state().lastError || ''
-      if (error && error !== last) toast('Files belum sempat dikongsi ke semua device. Buka Files di laptop, lepas tu di phone.')
+      if (error && error !== last) toast('Files belum dapat sync sekarang. Hub akan cuba lagi sendiri.')
       last = error
     }
     window.addEventListener(FILES_SYNC_EVENT, onSync)

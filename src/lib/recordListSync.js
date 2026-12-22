@@ -8,6 +8,7 @@
 import { readGithubSaveSettings } from './githubAutosave.js'
 import { USE_GITHUB_AUTOSAVE } from './dataSource.js'
 import { mergeSharedIntoLocal, recordCanon, recordIdKey, sanitizeRecord } from './recordListShared.js'
+import { createSyncBackoff } from './syncBackoff.js'
 
 export const PUSH_DELAY_MS = 1500
 export const PULL_INTERVAL_MS = 15 * 1000
@@ -27,6 +28,7 @@ export function createRecordListSync({
   online = () => true,
 }) {
   const emptyState = () => ({ joined: false, rev: 0, known: {}, pending: {}, recent: {}, unsupportedAt: 0, lastSyncAt: '', lastError: '' })
+  const backoff = createSyncBackoff({ now })
   let state = load()
   let running = null
   let again = false
@@ -162,6 +164,7 @@ export function createRecordListSync({
 
   async function syncOnce({ force = false } = {}) {
     if (!configured()) { announce(); return { skipped: 'not-configured' } }
+    if (backoff.blocked(force)) return { skipped: 'backoff' }
     if (!force && unsupported()) return { skipped: 'unsupported' }
     if (!online()) return { skipped: 'offline' }
     if (!state.joined) joinLocal()
@@ -195,7 +198,14 @@ export function createRecordListSync({
   function sync({ force = false } = {}) {
     if (running) { again = true; if (force) forceAgain = true; return running }
     running = (async () => {
-      try { return await syncOnce({ force }) } finally {
+      try {
+        const result = await syncOnce({ force })
+        backoff.ok()
+        return result
+      } catch (error) {
+        backoff.fail(error)
+        throw error
+      } finally {
         running = null
         if (again) { const nextForce = forceAgain; again = false; forceAgain = false; schedulePush(nextForce ? 0 : 200) }
       }
