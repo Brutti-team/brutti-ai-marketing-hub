@@ -871,7 +871,6 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
   const scale = sizeScale(details.dimensions)
   const scalePhrase = scale ? SIZE_SCALE_PHRASES[scale]?.[index % (SIZE_SCALE_PHRASES[scale]?.length || 1)] : ''
   const finishKey = finishingVibeKey(details.finishing || readField(record.finishing) || readField(record.colour || record.color))
-  const finishPhrase = finishKey ? FINISHING_VIBE_PHRASES[finishKey]?.[0] : ''
   const materialText = (details.materials + ' ' + readField(record.materials)).toLowerCase()
   const materialBenefit = /solid\s+(?:pine|wood)|steel\s+hollow|solid\s+wood|kayu\s+padu/.test(materialText) ? 'Dibuat dengan material yang kukuh untuk kegunaan harian' : /plywood|block\s*board|papan\s+lapis|papan\s+blok/.test(materialText) ? 'Material yang practical untuk kegunaan harian' : ''
   const motifClose = islamic ? 'Tampil tenang dengan look yang clean 🤍' : traditional ? 'Ada sentuhan craftsmanship dan motif tradisional yang terserlah ✨' : angle[2]
