@@ -231,7 +231,7 @@ export const EXTRA_PAIRS = [
   ['The tips themselves, one per line', 'Tip itu sendiri, satu baris satu tip'],
   ['What is this post about?', 'Apa topik siaran ini?'],
   ['Facts to include, one per line', 'Fakta untuk dimasukkan, satu baris satu fakta'],
-  ['Choose a product from the Product Library, then press Generate caption. Facebook and Instagram are generated together.', 'Pilih produk daripada Pustaka Produk, kemudian tekan Jana kapsyen. Facebook dan Instagram dijana bersama.'],
+  ['Choose a product from the Product Library, then press Generate caption. One caption will be ready for all platforms.', 'Pilih produk daripada Pustaka Produk, kemudian tekan Jana kapsyen. Satu kapsyen akan disediakan untuk semua platform.'],
   ['Choose a product, or write a topic and key points, then press Generate caption. Facebook and Instagram are generated together.', 'Pilih produk, atau tulis topik dan perkara penting, kemudian tekan Jana kapsyen. Facebook dan Instagram dijana bersama.'],
   ['Write the topic and key points for this post (date, time, place, what to say), then press Generate caption. Facebook and Instagram are generated together.', 'Tulis topik dan perkara penting untuk siaran ini (tarikh, masa, tempat, apa mahu dikatakan), kemudian tekan Jana kapsyen. Facebook dan Instagram dijana bersama.'],
   ['Note', 'Nota'],
