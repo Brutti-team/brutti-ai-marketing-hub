@@ -545,34 +545,37 @@ function splitMaterial(material) {
   return { materials: text, finishing: '' }
 }
 
+function productSpecEnglish(value = '', kind = '') {
+  let text = clean(value)
+  if (kind === 'size') {
+    text = text.replace(/\b(lebar|width)\b/gi, 'W').replace(/\b(tinggi|height)\b/gi, 'H').replace(/\b(dalam|depth)\b/gi, 'D').replace(/\b(panjang|length)\b/gi, 'L')
+  } else if (kind === 'materials') {
+    text = text.replace(/\bkayu\s+padu\b/gi, 'Solid Wood').replace(/\bpapan\s+lapis\b/gi, 'Plywood').replace(/\bpapan\s+blok\b/gi, 'Block Board').replace(/\bbesi\s+hollow\b/gi, 'Steel Hollow')
+  } else if (kind === 'finishing') {
+    text = text.replace(/\bputih\b/gi, 'White').replace(/\bhitam\b/gi, 'Black').replace(/\bcoklat\b/gi, 'Brown').replace(/\bsemula\b/gi, 'Natural')
+  }
+  return stripColourCodes(text)
+}
+
 export function productDetails(product = {}, { includePrice = true } = {}) {
-  const dimensions = readField(product.dimensions || product.dimension)
-  const material = readField(product.material)
+  const dimensions = productSpecEnglish(readField(product.dimensions || product.dimension), 'size')
+  const material = readField(product.material || product.materials)
   const price = readField(product.price)
   const split = splitMaterial(material)
-  const materials = split.materials
-  const finishing = stripColourCodes(split.finishing)
+  const materials = productSpecEnglish(readField(product.materials) || split.materials, 'materials')
+  const suppliedFinishing = readField(product.finishing || product.finish || product.colour || product.color)
+  const finishing = productSpecEnglish(suppliedFinishing || split.finishing, 'finishing')
   const completeness = productDetailsCompleteness({ dimensions, materials, finishing })
   const lines = []
   if (dimensions) lines.push(`• Size: ${dimensions}`)
   if (materials) lines.push(`• Materials: ${materials}`)
   if (finishing) lines.push(`• Finishing: ${finishing}`)
-  // Price stays out unless a caller explicitly asks to include it (Gemini dry-run still does).
-  // The local Content Studio generator always passes includePrice: false.
   if (includePrice && price) lines.push(`• Price starts from ${normalisePrice(price)}`)
   const used = []
   if (includePrice && price) used.push('price')
   if (materials || finishing) used.push('material')
   if (dimensions) used.push('dimensions')
-  return {
-    text: lines.length ? `Product Details:\n${lines.join('\n')}` : '',
-    used,
-    materials,
-    finishing,
-    dimensions,
-    completeness,
-    playbookReady: completeness.ready,
-  }
+  return { text: lines.length ? `Product Details:\n${lines.join('\n')}` : '', used, materials, finishing, dimensions, completeness, playbookReady: completeness.ready }
 }
 
 export function captionBrief({ product = null, topic = '', note = '' } = {}) {
