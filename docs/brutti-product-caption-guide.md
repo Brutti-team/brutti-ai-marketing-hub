@@ -11,6 +11,15 @@
 - **Product Details:** Letak di bahagian bawah sahaja dengan 3 baris: `Size`, `Materials`, dan `Finishing` (nama warna sahaja, tanpa kod warna). Hanya masukkan bila info produk lengkap (~90% ke atas).
 - **Kelulusan & posting:** Setiap recycle post mesti dapat caption baru. Bila Michelle sahkan caption (*"ngam suda"*), guna wording tepat Michelle tanpa edit dan tanpa nombor draft/tajuk semasa schedule.
 
+## 1A. Aliran Fikir Sebelum Menulis
+- **Fahami produk dahulu:** Kenal pasti jenis produk, kegunaan utama, ruang atau situasi yang sesuai, dan maklumat yang benar-benar diberi. Jangan terus pilih ayat hook sebelum faham produk.
+- **Baris 1 — Hook yang relevan:** Mulakan dengan situasi, keperluan atau persoalan yang berkait terus dengan kategori dan fungsi produk. Jangan guna masalah yang belum disahkan seolah-olah ia berlaku kepada semua orang.
+- **Baris 2 — Cerita produk:** Sebut nama produk secara natural dan terangkan apa produk itu atau bagaimana ia membantu. Pilih satu manfaat paling kuat; jangan himpunkan banyak manfaat umum dalam satu ayat.
+- **Baris 3 — Penutup lembut:** Tutup dengan pemerhatian ringkas atau ajakan yang tidak memaksa. Jangan ulang semula hook atau manfaat yang sudah disebut.
+- **Utamakan maklumat khusus:** Jika Michelle beri Note atau Key Points, masukkan isi penting itu dalam ayat yang lancar. Jangan salin bulat-bulat jika bunyinya seperti nota teknikal, tetapi jangan ubah maksudnya.
+- **Jangan paksa tiga baris kosong:** Jika maklumat tidak cukup untuk menghasilkan cerita yang tepat, minta maklumat tambahan daripada Michelle. Jangan isi ruang dengan ayat umum semata-mata untuk cukupkan format.
+- **Semak sebelum hasilkan:** Pastikan caption jelas, sedap dibaca kuat-kuat, tidak berulang, tidak terlalu menjual, dan setiap dakwaan boleh disokong oleh data produk atau Note.
+
 ## 2. Cara Jana Idea Bila Hanya Ada Nama Produk & Product Details
 - **Dari nama & jenis produk:** Kenal pasti ruang dan kegunaan utama produk (belajar, dapur, display, simpanan, event, dll.).
 - **Dari Size:** Baca skala produk — sama ada kompak untuk ruang kecil, tinggi untuk jimat ruang lantai, atau luas untuk kegunaan harian.
