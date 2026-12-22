@@ -333,7 +333,7 @@ export const TRADITIONAL_NAME_LINES = [
 // Line 3: short friendly close.
 export const HIGHLIGHT_CLOSES = [
   'Ada idea untuk ruang kamurang? Cerita ja dengan team Brutti.',
-  'Setiap ruang ada keperluan yang berbeza.'
+  'Setiap ruang ada keperluan yang berbeza.',
   'Kalau ngam dengan ruang kamu, cerita ja kat kami.',
   'Mau tenguk detail lain? Mesej ja team Brutti.',
 ]
