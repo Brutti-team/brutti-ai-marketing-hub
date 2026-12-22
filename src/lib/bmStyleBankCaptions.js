@@ -685,6 +685,7 @@ export function weaveNoteSentence(note, { motif = '' } = {}) {
 }
 
 
+// Caption quality rule (Michelle, 22 Dec 2026): the style bank must not treat category hooks as confirmed facts about a particular customer's space. Hooks frame a relevant use case only; the product line must explain the actual item, and the close must add a new thought. Prefer Michelle's Note over generic filler, and never invent a feature to make a caption sound complete.
 // Product Highlight (goal === 'highlight') follows Michelle's product caption guide in full:
 // line 1 hook from the real space/function problem of the category, line 2 product name + type +
 // real Size scale + real Finishing vibe (or Michelle's Note), line 3 short friendly close.
