@@ -563,7 +563,7 @@ export function productDetails(product = {}, { includePrice = true } = {}) {
   const price = readField(product.price)
   const split = splitMaterial(material)
   const materials = productSpecEnglish(readField(product.materials) || split.materials, 'materials')
-  const suppliedFinishing = readField(product.finishing || product.finish || product.colour || product.color)
+  const suppliedFinishing = readField(product.finishing || product.finish)
   const finishing = productSpecEnglish(suppliedFinishing || split.finishing, 'finishing')
   const completeness = productDetailsCompleteness({ dimensions, materials, finishing })
   const lines = []
