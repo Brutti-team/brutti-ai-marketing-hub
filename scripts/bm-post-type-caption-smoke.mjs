@@ -209,7 +209,7 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   const notes = 'Jawatan: operator mesin\nBilangan: 3\nLokasi: projek baru kami di KKIP\nPengalaman: No worries tiada pengalaman pun boleh, latihan kami sediakan\nGaji: RM2,000\nElaun: elaun\nTerbuka: yang colour blind'
   const expected = [
     'Brutti sedang cari 3 orang operator mesin untuk projek baru kami di KKIP',
-    'No worries tiada pengalaman pun boleh, latihan kami sediakan. Gaji asas RM2,000 + elaun. 😊',
+    'No worries tiada pengalaman pun boleh, latihan kami sediakan. Gaji asas RM2,000 + elaun. 🥰',
     'Terbuka untuk semua termasuk yang colour blind.',
     'Yang penting berdisiplin, teliti dan ada semangat mau belajar benda baru.',
     'Boleh hantar resume kamu ke emel hr.bruttibesi@gmail.com',

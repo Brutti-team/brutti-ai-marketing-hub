@@ -101,7 +101,7 @@ function hiringLine2({ experience, salary, allowance }) {
     if (money) parts.push(`${money}.`)
   }
   if (!parts.length) return ''
-  return `${parts.join(' ')} 😊`
+  return `${parts.join(' ')} 🥰`
 }
 
 function hiringLine3({ open }) {
