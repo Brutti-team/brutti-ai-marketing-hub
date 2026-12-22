@@ -876,7 +876,8 @@ function strictBruttiProductCaption({ name, record, note, variation = 0 }) {
     ? `Product Details:\nSize: ${details.dimensions}\nMaterials: ${details.materials}\nFinishing: ${details.finishing}`
     : ''
   const caption = detailsBlock ? `${body}\n\n${detailsBlock}` : body
-  return { facebook: caption, instagram: caption, tiktok: caption, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
+  const tiktok = [line3, name].join('\n\n')
+  return { facebook: caption, instagram: caption, tiktok, hook: line1, kind: 'product', templateLines: [line1, line2, line3].map(lineKey) }
 }
 
 export function generateStyleBankCaptions({
