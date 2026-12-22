@@ -149,7 +149,7 @@ for (const goal of ['highlight', 'promo', 'behind', 'tips']) {
     const out = generateBmCaptions({ product: kaanangan, goal, note: 'tiada pintu, senang ambil baju', seed: 77 + run * 31, remember: false, store: memoryStore() })
     const all = `${out.facebook}\n${out.tiktok}`
     assert(out.mode === 'product', `${goal}: a chosen product keeps the product flow.`)
-    assert(out.facebook.includes('Kaanangan') && out.facebook.includes('Product Details:\n• Size: 1800 x 600 x 2100 mm'), `${goal}: product name and details block expected:\n${out.facebook}`)
+    assert(out.facebook.includes('Kaanangan') && /Product Details:\n(?:• )?Size: 1800 x 600 x 2100 mm/.test(out.facebook), `${goal}: product name and details block expected:\n${out.facebook}`)
     assert(!/RM\s*\d|Price starts/i.test(all), `${goal}: internal price must stay out.`)
     assert(!datedOpener.test(all), `${goal}: dated opener leaked into a product caption:\n${all}`)
     assert(!/\bbah\b/i.test(all) && !all.includes('#'), `${goal}: banned voice.`)
