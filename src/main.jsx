@@ -44,6 +44,7 @@ import './notes-checklist.css'
 const loadProductImage = () => import('./ProductImageEnhancer.jsx')
 const loadAnalyticsCopy = () => import('./AnalyticsCopyPolish.jsx')
 const loadNotificationCenter = () => import('./NotificationCenterEnhancer.jsx')
+const HubSyncStatus = lazy(() => import('./HubSyncStatus.jsx'))
 const loadProductCatalogQuality = () => import('./ProductCatalogQualityEnhancer.jsx')
 const loadLightModeAnalyticsContrast = () => import('./LightModeAnalyticsContrastEnhancer.jsx')
 const loadBrandCasing = () => import('./BrandCasingEnhancer.jsx')
@@ -157,6 +158,7 @@ export function DeferredEnhancers() {
       <LowRiskSafeUiEnhancer page={page} />
       <MetaInsightsEnhancer />
       {backgroundReady ? <NotificationCenterEnhancer /> : null}
+      <Suspense fallback={null}><HubSyncStatus /></Suspense>
       {backgroundReady ? <BrandCasingEnhancer /> : null}
 
       {page === 'Dashboard' || page === 'Calendar Planner' ? <HistoricalPostingTimeEnhancer /> : null}

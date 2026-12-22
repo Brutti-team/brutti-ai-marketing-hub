@@ -53,7 +53,7 @@ export function visibleDirectoryKols(remote, bundled) {
   const sample = (Array.isArray(bundled) ? bundled : sampleKolSabah()).map(normalizeKol).filter((kol) => kol.name)
   const fromRemote = Array.isArray(remote) ? remote.map(normalizeKol).filter((kol) => kol.name) : []
   const base = fromRemote.length ? mergeKols(sample, fromRemote) : sample
-  return mergeKols(base, loadLocalKols())
+  return mergeKols(base, loadPendingLocalKols(fromRemote))
     .filter((kol) => kol.name && !isHiddenKol(kol))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
@@ -77,6 +77,55 @@ export function campaignFieldsFromKol(kol) {
     facebook: String(kol.facebook || '').trim(),
     youtube: String(kol.youtube || '').trim(),
   }
+}
+
+// A KOL saved on this device keeps its local copy on top of the shared kol.json only until
+// the shared copy shows that save. After that the shared copy wins, so an edit made later
+// on the other device is no longer hidden by an old local copy (22 Dec 2026).
+export const KOL_SYNCED_STORAGE_KEY = 'brutti-kol-sabah-synced-v1'
+
+function readSynced() {
+  try {
+    const parsed = JSON.parse(storage()?.getItem(KOL_SYNCED_STORAGE_KEY) || 'null')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch { return null }
+}
+
+// Older local copies were already sent (or kept only on this device); treat them as synced
+// so the shared list can update them, unless the shared list does not have them at all.
+function legacySynced() {
+  return Object.fromEntries(loadLocalKols().map((kol) => [nameKey(kol), true]))
+}
+
+// Local copy saved on this device: the shared list may lag, so keep showing it.
+export function markKolSavedLocally(name) {
+  const synced = readSynced() || legacySynced()
+  synced[nameKey(name)] = false
+  try { storage()?.setItem(KOL_SYNCED_STORAGE_KEY, JSON.stringify(synced)) } catch { /* storage full */ }
+}
+
+// GitHub confirmed the save.
+export function markKolSynced(name) {
+  const synced = readSynced() || legacySynced()
+  synced[nameKey(name)] = true
+  try { storage()?.setItem(KOL_SYNCED_STORAGE_KEY, JSON.stringify(synced)) } catch { /* storage full */ }
+}
+
+// Local copies that still override the shared list.
+export function loadPendingLocalKols(remote) {
+  const local = loadLocalKols()
+  const stored = readSynced()
+  // Devices that saved KOLs before this change: their local copies count as synced.
+  const synced = stored || (Array.isArray(remote) && remote.length ? legacySynced() : null)
+  if (!synced) return local
+  const remoteByName = new Map((Array.isArray(remote) ? remote : []).map((kol) => [nameKey(kol), normalizeKol(kol)]))
+  return local.filter((kol) => {
+    const key = nameKey(kol)
+    if (synced[key] !== true) return true // not confirmed on GitHub yet
+    const shared = remoteByName.get(key)
+    if (!shared) return true // shared copy not loaded or still catching up: keep the local save
+    return false // GitHub confirmed this save: the shared copy is the source of truth
+  })
 }
 
 export function saveLocalKol(record, existing = []) {

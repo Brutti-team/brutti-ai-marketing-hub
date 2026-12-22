@@ -14,7 +14,7 @@ import { planCanon, planIdKey, sanitizePlannerPlan } from './plannerShared.js'
 export const PLANNER_SYNC_STATE_KEY = 'brutti-planner-sync-v1'
 export const PLANNER_SYNC_EVENT = 'brutti:planner-sync'
 export const PUSH_DELAY_MS = 1500
-export const PULL_INTERVAL_MS = 60 * 1000
+export const PULL_INTERVAL_MS = 15 * 1000
 // After a 404 (Worker not yet updated), retry quickly so a deploy is picked up
 // without waiting half an hour. Reloading the app still respects this short gap.
 export const UNSUPPORTED_RETRY_MS = 60 * 1000
@@ -70,8 +70,10 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
   const nextTime = (previous, t) => Math.max(t, (Number(previous?.updatedAt) || 0) + 1)
 
   // Called whenever the local planner list changes (after every save/delete/pull).
-  function noteLocalChange(plans) {
-    if (!state.joined) return { tracked: false }
+  function noteLocalChange(plans, { inferDeletes = true } = {}) {
+    // Before the first sync finishes, still remember new/edited items so a save made while
+    // the first request is in flight is not dropped. Deletes are only inferred after joining.
+    const deletesAllowed = state.joined && inferDeletes
     const list = Array.isArray(plans) ? plans : []
     const t = now()
     const seen = new Set()
@@ -89,20 +91,23 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
       state.pending[id] = { id, updatedAt: nextTime(pend, t), plan: sanitizePlannerPlan(plan), print }
       changed += 1
     }
-    const tracked = new Set([...Object.keys(state.known), ...Object.keys(state.pending).filter((id) => !state.pending[id].deleted)])
-    const gone = [...tracked].filter((id) => !seen.has(id))
-    const blocked = gone.length >= MASS_DELETE_LIMIT
-    if (!blocked) {
-      for (const id of gone) {
-        state.pending[id] = { id, updatedAt: nextTime(state.pending[id], t), deleted: true }
-        changed += 1
+    let blocked = false
+    if (deletesAllowed) {
+      const tracked = new Set([...Object.keys(state.known), ...Object.keys(state.pending).filter((id) => !state.pending[id].deleted)])
+      const gone = [...tracked].filter((id) => !seen.has(id))
+      blocked = gone.length >= MASS_DELETE_LIMIT
+      if (!blocked) {
+        for (const id of gone) {
+          state.pending[id] = { id, updatedAt: nextTime(state.pending[id], t), deleted: true }
+          changed += 1
+        }
       }
     }
     if (changed || blocked) save()
     if (changed) schedulePush()
     // A wiped list: send no deletes, pull the shared copy back instead.
     if (blocked) schedulePush(0)
-    return { tracked: true, changed, blocked, gone: gone.length }
+    return { tracked: true, changed, blocked }
   }
 
   // First sync on this device: offer every local task to the shared copy. They go in with
@@ -219,6 +224,7 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
       joinLocal()
       return syncOnce()
     }
+    noteLocalChange(hooks.getPlans() || [], { inferDeletes: false }) // saves made while the request was in flight
     return { ...applyDoc(doc), sent: changes.length }
   }
 
@@ -246,12 +252,14 @@ export function createPlannerSync({ storage, fetchImpl, settings, now = () => Da
     const onVisible = () => { if (document.visibilityState === 'visible') run() }
     window.addEventListener('focus', run)
     window.addEventListener('online', run)
+    window.addEventListener('pageshow', run)
     document.addEventListener('visibilitychange', onVisible)
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') run() }, PULL_INTERVAL_MS)
     run()
     return () => {
       window.removeEventListener('focus', run)
       window.removeEventListener('online', run)
+      window.removeEventListener('pageshow', run)
       document.removeEventListener('visibilitychange', onVisible)
       window.clearInterval(timer)
       clearTimeout(pushTimer)

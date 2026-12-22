@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { calendarAlerts, fireDueSystemNotifications } from './lib/calendarReminders'
 import { campaignAlerts, contentAlerts, openHubItem } from './lib/hubReminders'
 import { noteNotificationRead, READ_SYNC_EVENT, startNotificationReadSync } from './lib/notificationReadSync'
+import { pullAllSharedData } from './lib/syncAll'
 import { ALERT_PREF_BY_ID, NOTIFICATION_PREFS_EVENT, readNotificationPrefs } from './lib/notificationPrefs'
 
 const READ_KEY = 'brutti-action-center-read-v1'
@@ -210,6 +211,8 @@ export default function NotificationCenterEnhancer() {
             aria-expanded={open}
             onClick={(event) => {
               event.stopPropagation()
+              // Opening the bell pulls the latest shared data from the other device now.
+              if (!open) pullAllSharedData().catch(() => {})
               setOpen((value) => !value)
             }}
           >
