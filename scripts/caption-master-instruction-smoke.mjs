@@ -16,6 +16,7 @@ function checkShape(caption, label) {
   assert.equal(lines.length, 3, `${label}: exactly 3 body lines separated by blank lines:\n${caption}`)
   for (const line of lines) assert(!line.includes('\n'), `${label}: each body line is one line:\n${caption}`)
   assert(emoji(body) <= 2, `${label}: max 2 emoji:\n${caption}`)
+  assert(hasOnlyApprovedEmoji(caption), `${label}: only approved emojis:\n${caption}`)
   assert(!/#/.test(caption), `${label}: no hashtags`)
   assert(!/\b(?:nak|tak|mahu)\b/i.test(caption), `${label}: never nak/tak/mahu:\n${caption}`)
   assert(!/RM\s*\d|designed\s*&\s*crafted|\b(?:DM|PM|order)\s+now\b/i.test(caption), `${label}: no price, designed line or hard-sell CTA`)
