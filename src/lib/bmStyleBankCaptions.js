@@ -757,7 +757,7 @@ function buildHighlightOnce({ name, note, detailsText, motifHint = '', category 
 
   const tiktokLines = motif === 'islamic'
     ? [hook.replace(/\s*[?？]$/, '.'), `${name} ni.`]
-    : [rotateAt(['Tenguk yang ni. ✨', 'Nampak simple ja kan? ✨', 'Ngam betul dengan ruang ni.'], at), `${name} ni.`]
+    : [rotateAt(['Ada detail yang menarik. ✨', 'Nampak simple ja kan? ✨', 'Ngam betul dengan ruang ni.'], at), `${name} ni.`]
   let tiktok = joinLines(tiktokLines)
   if (motif === 'islamic') tiktok = calmIslamicCaption(tiktok)
 
