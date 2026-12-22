@@ -7,16 +7,12 @@ import { BRUTTI_CAPTION_MASTER_INSTRUCTION } from '../src/lib/bruttiCaptionMaste
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } }
 const bodyOf = (text) => { const cut = text.indexOf('\n\nProduct Details:'); return cut === -1 ? text : text.slice(0, cut) }
 const emoji = (text) => (text.match(/\p{Extended_Pictographic}/gu) || []).length
-const approvedEmoji = new Set(['😍', '😉', '✨', '😆', '❤️', '🥰'])
-const hasOnlyApprovedEmoji = (text) => (text.match(/\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?/gu) || []).every((item) => approvedEmoji.has(item))
-
 function checkShape(caption, label) {
   const body = bodyOf(caption)
   const lines = body.split('\n\n')
   assert.equal(lines.length, 3, `${label}: exactly 3 body lines separated by blank lines:\n${caption}`)
   for (const line of lines) assert(!line.includes('\n'), `${label}: each body line is one line:\n${caption}`)
   assert(emoji(body) <= 2, `${label}: max 2 emoji:\n${caption}`)
-  assert(hasOnlyApprovedEmoji(caption), `${label}: only approved emojis:\n${caption}`)
   assert(!/#/.test(caption), `${label}: no hashtags`)
   assert(!/\b(?:nak|tak|mahu)\b/i.test(caption), `${label}: never nak/tak/mahu:\n${caption}`)
   assert(!/RM\s*\d|designed\s*&\s*crafted|\b(?:DM|PM|order)\s+now\b/i.test(caption), `${label}: no price, designed line or hard-sell CTA`)
@@ -77,7 +73,7 @@ assert(fl.length >= 3 && fl.length <= 4 && !festive.facebook.includes('Product D
 // Gemini prompt (off on the live site) carries the full master instruction.
 const req = buildGeminiCaptionRequest({ product: { name: 'Bed Frame', category: 'Beds & Bunkbeds' }, goal: 'highlight' })
 assert(req.systemInstruction.startsWith(BRUTTI_CAPTION_MASTER_INSTRUCTION), 'Gemini system prompt starts with the full master instruction.')
-assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Emoji — Product Highlights only:') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Emoji — all other post types:') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('ONLY these six emojis: 😍 😉 ✨ 😆 ❤️ 🥰'), 'The six-emoji restriction applies only to Product Highlights; other post types keep their own emoji rules.')
+assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.startsWith('BRUTTI CAPTION GENERATOR: MASTER GUIDELINE') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Use this guide ONLY to write or change the PRODUCT HIGHLIGHT') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Max 2 emojis per caption.') && BRUTTI_CAPTION_MASTER_INSTRUCTION.includes('Actual Use (function, decoration or prop):'), 'The latest Product Highlight master guideline is loaded.')
 for (const marker of ['NEVER use:** `nak`, `tak`, `mahu`', 'Simple English override', '## 4. CATEGORY-SPECIFIC', '9. **Tables & Kitchen Counters**', '### Example 5', 'Islamic motif:', 'Traditional motif:', '## 6. INPUT TEMPLATE']) {
   assert(BRUTTI_CAPTION_MASTER_INSTRUCTION.includes(marker), `Master instruction keeps: ${marker}`)
 }
