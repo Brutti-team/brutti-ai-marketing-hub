@@ -104,9 +104,6 @@ function FactPreview({ product }) {
 function CaptionCard({ platform, text, onChange, onCopy, hint, rows = 16, compact = false }) {
   return (
     <article className={`bm-caption-card${compact ? ' is-compact' : ''}`}>
-      <div className="bm-caption-card-head">
-        <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy caption</button>
-      </div>
       {SHOW_CAPTION_HELPER_HINT && hint ? <p className="bm-caption-hint">{hint}</p> : null}
       <textarea
         data-user-content="true"
@@ -117,6 +114,9 @@ function CaptionCard({ platform, text, onChange, onCopy, hint, rows = 16, compac
         aria-label={`Caption ${platform}`}
         placeholder="The caption will appear here."
       />
+      <div className="bm-caption-card-footer">
+        <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy caption</button>
+      </div>
     </article>
   )
 }
