@@ -104,8 +104,7 @@ function CaptionCard({ platform, text, onChange, onCopy, hint, rows = 16, compac
   return (
     <article className={`bm-caption-card${compact ? ' is-compact' : ''}`}>
       <div className="bm-caption-card-head">
-        <h3>{platform}</h3>
-        <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy {platform}</button>
+        <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy caption</button>
       </div>
       {SHOW_CAPTION_HELPER_HINT && hint ? <p className="bm-caption-hint">{hint}</p> : null}
       <textarea
@@ -323,11 +322,6 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
 
         {result || SHOW_STUDIO_EMPTY_RESULT ? (
         <section className="bm-caption-results" aria-live="polite">
-          <div className="bm-caption-results-head">
-            <span className="eyebrow">BAHASA MALAYSIA RESULT</span>
-            <strong>{result ? `Variation ${result.variation + 1}` : 'Not generated yet'}</strong>
-            {SHOW_CAPTION_TEMPLATE_STATUS && result?.source === 'template' ? <p className="bm-caption-fallback">Using template (Gemini unavailable)</p> : null}
-          </div>
           {result ? (
             <>
               <CaptionCard platform="General caption" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
