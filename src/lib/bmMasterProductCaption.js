@@ -294,6 +294,8 @@ export function buildMasterProductCaption({ name, record = {}, note = '', variat
       category,
       keyFeatures: record.keyFeatures || record.key_features || '',
       actualUse: actualUse,
+      // Note / record notes features parsed above (use pieces and feature pieces), minus congrats wording.
+      noteFeatures: [...useParts, ...featureParts].filter((part) => !/\b(?:congrats|congratulations|tahniah)\b/i.test(part)),
       variation: Number(variation) || 0,
       english,
     })
