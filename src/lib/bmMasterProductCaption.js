@@ -3,6 +3,7 @@
 import { productDetails } from './bmCaptionGenerator.js'
 import { bruttiCategoryOf, guideMotif, sizeScale } from './bruttiProductCaptionGuide.js'
 import { sanitizePlaybookCaption } from './bruttiFbCaptionPlaybook.js'
+import { buildBruttiTemplateBankLines } from './bruttiCaptionTemplateBank.js'
 
 const ETHNIC_NAMES = /\b(?:kadazan(?:dusun)?|dusun|bajau|murut|rungus|iranun|lotud|suluk|tausug|bisaya|lundayeh|orang sungai|kimaragang|tatana)\b/gi
 const BLANK = /^(?:-|—|–|n\/?a|na|null|undefined|none|nil|tiada|tbd|tba|tbc|kosong|blank|unknown|tidak ada)$/i
@@ -286,6 +287,18 @@ export function buildMasterProductCaption({ name, record = {}, note = '', variat
   line3 = `${line3.replace(/[.]+$/, '')} ${emoji3}`
 
   let body = [line1, line2, line3].map(fixWords)
+  // 23 Dec 2026 template bank: rotate through genuinely different angles, not synonym swaps.
+  if (!islamic && !traditional) {
+    const bankLines = buildBruttiTemplateBankLines({
+      name,
+      category,
+      keyFeatures: record.keyFeatures || record.key_features || '',
+      actualUse: actualUse,
+      variation: Number(variation) || 0,
+      english,
+    })
+    if (bankLines?.length === 3) body = bankLines.map(fixWords)
+  }
   if (islamic) body = body.map((line) => line.replace(/[😍😉👀]/gu, '✨'))
 
   // Warm congratulatory line only when explicitly asked (e.g. client wedding order).
