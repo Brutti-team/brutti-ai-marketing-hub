@@ -192,7 +192,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
       product: productForCaption,
       topic: topicMode ? topic : '',
       goal: postType.id,
-      note: noteForCaption,
+      // Extra Note removed for product posts (Michelle, 23 Dec 2026): only topic posts send their Key points as the note.
+      note: topicMode ? noteForCaption : '',
       keyFeatures: clean(keyFeatures),
       extraNote: topicMode ? '' : clean(note),
       captionLanguage,
@@ -303,8 +304,6 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
               <label>Key Features (optional)<textarea rows="3" value={keyFeatures} onChange={(event) => { setKeyFeatures(event.target.value); clearResult() }} placeholder="List only confirmed features" /></label>
               <label>Actual Use (function, decoration or prop)<input type="text" value={actualUse} onChange={(event) => { setActualUse(event.target.value); clearResult() }} placeholder="e.g. Decoration, Prop, or its daily function" /></label>
               <label>Special Motif<select value={specialMotif} onChange={(event) => { setSpecialMotif(event.target.value); clearResult() }}><option value="">Choose if applicable</option><option value="Islamic">Islamic</option><option value="Traditional">Traditional</option><option value="None">None</option></select></label>
-              <label>Motif Name (optional)<input type="text" value={motifName} onChange={(event) => { setMotifName(event.target.value); clearResult() }} placeholder="Enter the confirmed motif name" /></label>
-              <label>Extra Note (optional)<textarea rows="3" value={note} onChange={(event) => { setNote(event.target.value); clearResult() }} placeholder="Any additional confirmed context" /></label>
             </>
           ) : null}
 
