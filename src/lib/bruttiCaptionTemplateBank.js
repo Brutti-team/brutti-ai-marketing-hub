@@ -14,7 +14,6 @@ const CATEGORIES = {
 const clean = (value = '') => String(value ?? '').replace(/\s+/g, ' ').trim()
 const parts = (value) => clean(value).split(/\n+|;\s*/).map((item) => item.replace(/[.!]+$/, '').trim()).filter(Boolean)
 const pick = (items, index) => items[((index % items.length) + items.length) % items.length]
-const cap = (value) => value ? value[0].toUpperCase() + value.slice(1) : value
 const emoji = (index) => ['✨', '😍', '😉', '🥰'][index % 4]
 
 // A product type is part of every opening line, not an optional later detail.
