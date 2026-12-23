@@ -48,7 +48,7 @@
 .bm-caption-fallback { margin-top: 8px; }
 .bm-caption-results { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 0; }
 .bm-caption-card { display: flex; flex-direction: column; gap: 8px; }
-.bm-caption-card-head { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.bm-caption-card-footer { display: flex; justify-content: center; align-items: center; width: 100%; margin-top: 2px; }
 .bm-caption-card h3 { margin: 0; font: 700 14px/1.2 'Manrope', sans-serif; }
 .bm-caption-card .button { min-height: 40px; font-size: 12px; }
 .bm-caption-card textarea {
