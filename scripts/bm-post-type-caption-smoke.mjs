@@ -357,3 +357,25 @@ console.log('PASS: Content Studio post types: Product is required only for Produ
   const again = [1, 2, 3].map(() => generateBmCaptions({ topic: 'Clearance Sales Brutti Open Day', goal: 'event', note, store }).facebook)
   assert(again.every((text) => text === openDay), 'Event template must stay the same on every click.')
 }
+
+// Michelle (23 Dec 2026): Key Features and Actual Use typed in Caption Studio must appear in the Product highlight caption.
+{
+  const base = { name: 'BFF Perfume Custom Kiosk', category: 'Kiosks' }
+  const bodyOf = (text) => String(text).split('\n\nProduct Details:')[0]
+  for (let variation = 0; variation < 6; variation += 1) {
+    const plain = generateBmCaptions({ product: base, goal: 'highlight', variation, store: memoryStore() })
+    const kf = generateBmCaptions({ product: { ...base, keyFeatures: 'Display perfume jadi lebih organised' }, goal: 'highlight', variation, store: memoryStore() })
+    assert(kf.facebook !== plain.facebook && /display perfume jadi lebih organised/i.test(bodyOf(kf.facebook)), `Key Features must appear in the Product highlight caption:\n${kf.facebook}`)
+    assert(/display perfume jadi lebih organised/i.test(kf.tiktok), `Key Features must appear in the TikTok caption:\n${kf.tiktok}`)
+    const lines = bodyOf(kf.facebook).split('\n').filter((line) => line.trim())
+    assert(lines.length >= 3 && lines.length <= 4, `Key Features caption must stay 3 or 4 lines:\n${kf.facebook}`)
+    for (const actualUse of ['hiasan bilik', 'Susun botol perfume atas meja solek dalam bilik']) {
+      const au = generateBmCaptions({ product: { ...base, actualUse }, goal: 'highlight', variation, store: memoryStore() })
+      assert(au.facebook !== plain.facebook && bodyOf(au.facebook).toLowerCase().includes(actualUse.toLowerCase()), `Actual Use "${actualUse}" must appear in the Product highlight caption:\n${au.facebook}`)
+    }
+    const both = generateBmCaptions({ product: { ...base, keyFeatures: 'Display perfume jadi lebih organised', actualUse: 'Susun botol perfume atas meja solek' }, goal: 'highlight', variation, store: memoryStore() })
+    const bothBody = bodyOf(both.facebook).toLowerCase()
+    assert(bothBody.includes('display perfume jadi lebih organised') && bothBody.includes('susun botol perfume atas meja solek'), `Key Features and Actual Use must both appear:\n${both.facebook}`)
+    assert(bothBody.split('display perfume jadi lebih organised').length === 2, `Key Features must not repeat:\n${both.facebook}`)
+  }
+}

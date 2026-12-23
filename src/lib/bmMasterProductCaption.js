@@ -192,11 +192,14 @@ export function buildMasterProductCaption({ name, record = {}, note = '', variat
           ? actualUse
           : (english ? 'for ' : 'untuk ') + actualUse
     : ''
-  const noteRaw = [actualUseText, readField(note), readField(record.notes)].filter(Boolean).join('; ')
+  // Key Features typed in Caption Studio (Michelle, 23 Dec 2026): used as written on line 2.
+  const keyFeatureParts = notePieces(readField(record.keyFeatures || record.key_features))
+  const noteRaw = [actualUseText, readField(note), readField(record.notes), keyFeatureParts.join('; ')].filter(Boolean).join('; ')
   const motifText = [name, readField(record.category), readField(record.description), noteRaw, readField(record.specialMotif)].join(' ')
   const motif = /\bnone\b/i.test(readField(record.specialMotif)) && !guideMotif(name, noteRaw) ? '' : guideMotif(motifText)
   const islamic = motif === 'islamic'
   const traditional = motif === 'traditional'
+  const actualUseClean = actualUseText ? stripSpecs(actualUseText.replace(ETHNIC_NAMES, traditional ? '$&' : ' '), details) : ''
   const category = bruttiCategoryOf(readField(record.category), name)
   const angle = ANGLES[category] || GENERAL
 
@@ -213,7 +216,9 @@ export function buildMasterProductCaption({ name, record = {}, note = '', variat
   for (const part of pieces) {
     const cleaned = stripSpecs(part.replace(ETHNIC_NAMES, traditional ? '$&' : ' '), details)
     if (!cleaned) continue
-    if (/^(?:untuk|for)\b/i.test(cleaned) && words(cleaned) <= 7) useParts.push(cleaned)
+    // Actual Use typed by the user goes on line 1 even when it is longer than 7 words (Michelle, 23 Dec 2026).
+    const fromActualUse = Boolean(actualUseText) && cleaned.toLowerCase() === actualUseClean.toLowerCase()
+    if (/^(?:untuk|for)\b/i.test(cleaned) && (words(cleaned) <= 7 || fromActualUse)) useParts.push(cleaned)
     else featureParts.push(cleaned)
   }
   // Traditional motif: only keep an ethnic group when the user wrote it (it stays as typed in the note).
@@ -243,8 +248,15 @@ export function buildMasterProductCaption({ name, record = {}, note = '', variat
 
   // Line 2: practical function or visible features; user features first, "&" keeps it compact.
   let line2
+  // Key Features come first on line 2, kept as the user wrote them.
+  const typedFeatures = keyFeatureParts.map((part) => stripSpecs(part, details)).filter(Boolean)
+  for (const part of typedFeatures) {
+    const at = featureParts.findIndex((existing) => existing.toLowerCase() === part.toLowerCase())
+    if (at !== -1) featureParts.splice(at, 1)
+  }
+  featureParts.unshift(...typedFeatures)
   if (featureParts.length) {
-    line2 = cap(featureParts.join(', '))
+    line2 = cap(typedFeatures.length ? [featureParts.slice(0, typedFeatures.length).join(' & '), ...featureParts.slice(typedFeatures.length)].join(', ') : featureParts.join(', '))
     if (words(line2) < 7 && !islamic) {
       const extra = english ? 'practical for everyday use' : pick(['senang mau guna', 'nampak kemas', 'practical untuk guna harian'], index)
       line2 = `${line2} & ${extra}`
