@@ -17,6 +17,29 @@ const pick = (items, index) => items[((index % items.length) + items.length) % i
 const cap = (value) => value ? value[0].toUpperCase() + value.slice(1) : value
 const emoji = (index) => ['✨', '😍', '😉', '🥰'][index % 4]
 
+// Every variation must identify the product and say what kind of item it is.
+const PRODUCT_TYPES = {
+  'Beds & Bunkbeds': { label: 'bed', pattern: /\\b(?:bed|beds|bunk|bunkbed|katil)\\b/i },
+  'Built in Cabinet': { label: 'cabinet', pattern: /\\b(?:cabinet|kabinet|wardrobe|almari)\\b/i },
+  'Displays & Mementos': { label: 'display piece', pattern: /\\b(?:display|memento|trophy|plaque)\\b/i },
+  Kiosks: { label: 'kiosk', pattern: /\\b(?:kiosk|booth|stall|gerai|cart)\\b/i },
+  Panels: { label: 'panel', pattern: /\\bpanel\\b/i },
+  'Racks & Shelves': { label: 'rack or shelf', pattern: /\\b(?:rack|rak|shelf|shelves)\\b/i },
+  'Reception Counters': { label: 'reception counter', pattern: /\\b(?:reception|counter|kaunter|front desk)\\b/i },
+  'Setup & Decoration': { label: 'setup or decor piece', pattern: /\\b(?:setup|decoration|decor|prop)\\b/i },
+  'Tables & Kitchen Counters': { label: 'table or kitchen counter', pattern: /\\b(?:table|meja|mija|kitchen counter|countertop)\\b/i },
+}
+
+function productIntroduction(productName, category, english) {
+  const type = PRODUCT_TYPES[category]
+  if (!type || type.pattern.test(productName)) {
+    return english ? productName : productName + ' ni'
+  }
+  return english
+    ? productName + ' is a ' + type.label
+    : productName + ' ni ' + (type.label === 'bed' ? 'sebuah bed' : type.label === 'rack or shelf' ? 'rak' : type.label === 'setup or decor piece' ? 'setup / dekorasi' : type.label === 'table or kitchen counter' ? 'mija atau kitchen counter' : type.label === 'display piece' ? 'display piece' : type.label === 'reception counter' ? 'reception counter' : type.label)
+}
+
 function featureBenefit(value, english) {
   const text = clean(value).replace(/\bfoldable\b/gi, english ? 'easy to fold and store' : 'senang lipat & simpan')
   return text
@@ -29,6 +52,7 @@ export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures 
   const use = clean(actualUse)
   const safe = CATEGORIES[category] || ['ruang kamu', 'kegunaan harian', 'suasana ruang']
   const index = Math.max(0, Number(variation) || 0)
+  const intro = productIntroduction(productName, category, english)
   const available = []
   if (features.length) available.push(1)
   if (use) available.push(2)
@@ -43,20 +67,20 @@ export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures 
   if (angle === 1) {
     const feature = featureBenefit(features[0], english)
     lines = english
-      ? [`${productName} with ${feature.toLowerCase()} ${emoji(index)}`, 'A practical detail that makes everyday use easier', 'Simple, useful and made to fit the space']
-      : [`${productName} dengan ${feature.toLowerCase()} ${emoji(index)}`, 'Satu ciri yang bantu kegunaan harian jadi lebih mudah', 'Practical, kemas & ngam untuk ruang kamu']
+      ? [`${intro} with ${feature.toLowerCase()} ${emoji(index)}`, 'A practical detail that makes everyday use easier', 'Simple, useful and made to fit the space']
+      : [`${intro} dengan ${feature.toLowerCase()} ${emoji(index)}`, 'Satu ciri yang bantu kegunaan harian jadi lebih mudah', 'Practical, kemas & ngam untuk ruang kamu']
   } else if (angle === 2) {
     const situation = /^(?:untuk|for)\b/i.test(use) ? use : (english ? `for ${use}` : `untuk ${use}`)
     lines = english
       ? [`${productName} for ${use.replace(/^(?:untuk|for)\s*/i, '')} ${emoji(index)}`, 'Designed around the way the space is used every day', 'A practical fit for the routine']
-      : [`${productName} ni ngam ${situation.toLowerCase()} ${emoji(index)}`, 'Bila kegunaan ruang jelas, susunan pun lebih senang diatur', 'Practical untuk rutin harian']
+      : [`${intro} ngam ${situation.toLowerCase()} ${emoji(index)}`, 'Bila kegunaan ruang jelas, susunan pun lebih senang diatur', 'Practical untuk rutin harian']
   } else if (angle === 3) {
     lines = english
-      ? [`${productName} brings a calm, clean feel ${emoji(index)}`, vibe, 'A simple look that sits naturally in the space']
-      : [`${productName} bawa vibe yang lebih tenang ${emoji(index)}`, vibe, `Ngam untuk ${safe[0]}`]
+      ? [`${intro} brings a calm, clean feel ${emoji(index)}`, vibe, 'A simple look that sits naturally in the space']
+      : [`${intro} bawa vibe yang lebih tenang ${emoji(index)}`, vibe, `Ngam untuk ${safe[0]}`]
   } else {
     lines = english
-      ? [`Looking for a piece that suits ${safe[0]}? ${emoji(index)}`, `${productName} keeps the focus on practical everyday use`, 'Simple, useful and easy to style']
+      ? [`${intro} for ${safe[0]} ${emoji(index)}`, `${productName} keeps the focus on practical everyday use`, 'Simple, useful and easy to style']
       : [`${cap(safe[0])} tapi mau kekal kemas? ${emoji(index)}`, `${productName} bantu lengkapkan ruang tanpa perlu berlebihan`, `Ngam untuk ${safe[2]}`]
   }
   return lines
@@ -71,7 +95,8 @@ export function bruttiTemplateBankPromptBlock(product = {}, variation = 0) {
   return [
     'BRUTTI TEMPLATE BANK — REQUIRED',
     'Choose one distinct angle for this variation: ' + selected + '. Available angles: ' + available.join('; ') + '.',
-    'Rotate the angle on each regenerate. Do not merely replace synonyms. Change the opening hook, story direction and sentence structure.',
+    'Every variation MUST begin by introducing the named product and clearly stating its product type (e.g. kiosk, cabinet, bed, panel, rack, counter). The first line must not open with a generic question, vibe, or room description before identifying the product.',
+    'Rotate the angle on each regenerate. Do not merely replace synonyms. Change the opening hook, story direction and sentence structure.'
     'Use no more than 1–2 Key Features in the caption body. Explain the everyday benefit; do not dump technical specifications.',
     'Use Actual Use as a real room, routine or business situation. Keep exact Size, Materials and Finishing only in Product Details: in English.',
     'If Key Features is empty, never invent a drawer, wheels, folding function, storage, lighting or any other feature.',
