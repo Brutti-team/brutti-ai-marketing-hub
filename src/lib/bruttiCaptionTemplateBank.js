@@ -11,23 +11,23 @@ const CATEGORIES = {
   'Tables & Kitchen Counters': ['ruang makan atau kerja', 'aktiviti harian', 'ruang yang selesa digunakan'],
 }
 
-const clean = (value = '') => String(value ?? '').replace(/\\s+/g, ' ').trim()
-const parts = (value) => clean(value).split(/\\n+|;\\s*/).map((item) => item.replace(/[.!]+$/, '').trim()).filter(Boolean)
+const clean = (value = '') => String(value ?? '').replace(/\s+/g, ' ').trim()
+const parts = (value) => clean(value).split(/\n+|;\s*/).map((item) => item.replace(/[.!]+$/, '').trim()).filter(Boolean)
 const pick = (items, index) => items[((index % items.length) + items.length) % items.length]
 const cap = (value) => value ? value[0].toUpperCase() + value.slice(1) : value
 const emoji = (index) => ['✨', '😍', '😉', '🥰'][index % 4]
 
 // A product type is part of every opening line, not an optional later detail.
 const PRODUCT_TYPES = {
-  'Beds & Bunkbeds': { label: 'katil / bed', englishLabel: 'bed', pattern: /\\b(?:bed|beds|bunk|bunkbed|katil)\\b/i },
-  'Built in Cabinet': { label: 'cabinet', englishLabel: 'built-in cabinet', pattern: /\\b(?:cabinet|kabinet|wardrobe|almari)\\b/i },
-  'Displays & Mementos': { label: 'display piece', englishLabel: 'display piece', pattern: /\\b(?:display|memento|trophy|plaque)\\b/i },
-  Kiosks: { label: 'kiosk', englishLabel: 'kiosk', pattern: /\\b(?:kiosk|booth|stall|gerai|cart)\\b/i },
-  Panels: { label: 'panel', englishLabel: 'panel', pattern: /\\bpanel\\b/i },
-  'Racks & Shelves': { label: 'rak', englishLabel: 'rack or shelf', pattern: /\\b(?:rack|rak|shelf|shelves)\\b/i },
-  'Reception Counters': { label: 'reception counter', englishLabel: 'reception counter', pattern: /\\b(?:reception|counter|kaunter|front desk)\\b/i },
-  'Setup & Decoration': { label: 'setup / dekorasi', englishLabel: 'event setup or decor piece', pattern: /\\b(?:setup|decoration|decor|prop)\\b/i },
-  'Tables & Kitchen Counters': { label: 'meja / mija', englishLabel: 'table or kitchen counter', pattern: /\\b(?:table|meja|mija|kitchen counter|countertop)\\b/i },
+  'Beds & Bunkbeds': { label: 'katil / bed', englishLabel: 'bed', pattern: /\b(?:bed|beds|bunk|bunkbed|katil)\b/i },
+  'Built in Cabinet': { label: 'cabinet', englishLabel: 'built-in cabinet', pattern: /\b(?:cabinet|kabinet|wardrobe|almari)\b/i },
+  'Displays & Mementos': { label: 'display piece', englishLabel: 'display piece', pattern: /\b(?:display|memento|trophy|plaque)\b/i },
+  Kiosks: { label: 'kiosk', englishLabel: 'kiosk', pattern: /\b(?:kiosk|booth|stall|gerai|cart)\b/i },
+  Panels: { label: 'panel', englishLabel: 'panel', pattern: /\bpanel\b/i },
+  'Racks & Shelves': { label: 'rak', englishLabel: 'rack or shelf', pattern: /\b(?:rack|rak|shelf|shelves)\b/i },
+  'Reception Counters': { label: 'reception counter', englishLabel: 'reception counter', pattern: /\b(?:reception|counter|kaunter|front desk)\b/i },
+  'Setup & Decoration': { label: 'setup / dekorasi', englishLabel: 'event setup or decor piece', pattern: /\b(?:setup|decoration|decor|prop)\b/i },
+  'Tables & Kitchen Counters': { label: 'meja / mija', englishLabel: 'table or kitchen counter', pattern: /\b(?:table|meja|mija|kitchen counter|countertop)\b/i },
 }
 
 function productIntroduction(productName, category, english) {
@@ -40,7 +40,7 @@ function productIntroduction(productName, category, english) {
 }
 
 function featureBenefit(value, english) {
-  return clean(value).replace(/\\bfoldable\\b/gi, english ? 'easy to fold and store' : 'senang lipat & simpan')
+  return clean(value).replace(/\bfoldable\b/gi, english ? 'easy to fold and store' : 'senang lipat & simpan')
 }
 
 export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures = '', actualUse = '', variation = 0, english = false } = {}) {
@@ -68,7 +68,7 @@ export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures 
       ? [`${intro} with ${feature.toLowerCase()} ${emoji(index)}`, 'A practical detail that makes everyday use easier', 'Simple, useful and made to fit the space']
       : [`${intro} dengan ${feature.toLowerCase()} ${emoji(index)}`, 'Satu ciri yang bantu kegunaan harian jadi lebih mudah', 'Practical, kemas & ngam untuk ruang kamu']
   } else if (angle === 2) {
-    const situation = /^(?:untuk|for)\\b/i.test(use) ? use.replace(/^(?:untuk|for)\\s*/i, '') : use
+    const situation = /^(?:untuk|for)\b/i.test(use) ? use.replace(/^(?:untuk|for)\s*/i, '') : use
     lines = english
       ? [`${intro} for ${situation} ${emoji(index)}`, 'Designed around the way the space is used every day', 'A practical fit for the routine']
       : [`${intro} untuk ${situation.toLowerCase()} ${emoji(index)}`, 'Bila kegunaan ruang jelas, susunan pun lebih senang diatur', 'Practical untuk rutin harian']
@@ -104,5 +104,5 @@ export function bruttiTemplateBankPromptBlock(product = {}, variation = 0) {
     'Key Features: ' + (features.length ? features.join('; ') : '(empty)'),
     'Actual Use: ' + (actualUse || '(empty)'),
     'Keep the body to exactly 3 short lines. No hard sell, old slogans, price, client/staff names or hashtags.',
-  ].join('\\n')
+  ].join('\n')
 }
