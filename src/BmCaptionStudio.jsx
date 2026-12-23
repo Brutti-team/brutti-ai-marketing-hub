@@ -324,7 +324,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
         <section className="bm-caption-results" aria-live="polite">
           {result ? (
             <>
-              <CaptionCard platform="General caption" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
+              <CaptionCard platform="All platforms" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
             </>
           ) : (
             <div className="bm-caption-empty">
