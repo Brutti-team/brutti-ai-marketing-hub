@@ -306,6 +306,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
                 <label>Size<input type="text" value={size} onChange={(event) => { setSize(event.target.value); clearResult() }} placeholder="Fill in size" /></label>
                 <label>Materials<input type="text" value={materials} onChange={(event) => { setMaterials(event.target.value); clearResult() }} placeholder="Fill in materials" /></label>
                 <label>Finishing<input type="text" value={finishing} onChange={(event) => { setFinishing(event.target.value); clearResult() }} placeholder="Fill in finishing / colour" /></label>
+                {SHOW_STUDIO_DETAIL_ADD ? <button type="button" className="button secondary small bm-details-add">+ Add item</button> : null}
               </div>
               ) : null}
               <label>Special Motif<select value={specialMotif} onChange={(event) => { setSpecialMotif(event.target.value); clearResult() }}><option value="">Choose if applicable</option><option value="Islamic">Islamic</option><option value="Traditional">Traditional</option><option value="None">None</option></select></label>
