@@ -61,3 +61,25 @@ export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures 
   }
   return lines
 }
+
+export function bruttiTemplateBankPromptBlock(product = {}, variation = 0) {
+  const category = clean(product.category)
+  const features = parts(product.keyFeatures || product.key_features).slice(0, 4)
+  const actualUse = clean(product.actualUse || product.actual_use)
+  const available = [features.length ? 'Function / Key Feature' : '', actualUse ? 'Actual Use / Daily Situation' : '', 'Vibe / Aesthetic', 'Casual Hook / Light Question'].filter(Boolean)
+  const selected = pick(available, Math.max(0, Number(variation) || 0))
+  return [
+    'BRUTTI TEMPLATE BANK — REQUIRED',
+    'Choose one distinct angle for this variation: ' + selected + '. Available angles: ' + available.join('; ') + '.',
+    'Rotate the angle on each regenerate. Do not merely replace synonyms. Change the opening hook, story direction and sentence structure.',
+    'Use no more than 1–2 Key Features in the caption body. Explain the everyday benefit; do not dump technical specifications.',
+    'Use Actual Use as a real room, routine or business situation. Keep exact Size, Materials and Finishing only in Product Details: in English.',
+    'If Key Features is empty, never invent a drawer, wheels, folding function, storage, lighting or any other feature.',
+    'If Actual Use is empty, use only safe context implied by the product category.',
+    'If both are empty, stay with verified visual/product facts and a safe vibe or simple hook. Do not invent function.',
+    'Category: ' + (category || '(not supplied)'),
+    'Key Features: ' + (features.length ? features.join('; ') : '(empty)'),
+    'Actual Use: ' + (actualUse || '(empty)'),
+    'Keep the body to exactly 3 short lines. No hard sell, old slogans, price, client/staff names or hashtags.',
+  ].join('\\n')
+}
