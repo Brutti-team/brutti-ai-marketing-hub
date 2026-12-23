@@ -136,7 +136,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [finishing, setFinishing] = useState('')
   const [specialMotif, setSpecialMotif] = useState('')
   const [motifName, setMotifName] = useState('')
-  const [captionLanguage, setCaptionLanguage] = useState('default')
+  // Caption Language field removed (Michelle, 23 Dec 2026): captions always use the default Sabah BM.
+  const captionLanguage = 'default'
   const [variation, setVariation] = useState(0)
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -299,12 +300,10 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
 
           {!topicMode && (productForType || customForType) ? (
             <>
-              <label>Category<input type="text" value={category} onChange={(event) => { setCategory(event.target.value); clearResult() }} placeholder="e.g. Kiosks, Panels, Racks & Shelves" /></label>
               <label>Key Features (optional)<textarea rows="3" value={keyFeatures} onChange={(event) => { setKeyFeatures(event.target.value); clearResult() }} placeholder="List only confirmed features" /></label>
               <label>Actual Use (function, decoration or prop)<input type="text" value={actualUse} onChange={(event) => { setActualUse(event.target.value); clearResult() }} placeholder="e.g. Decoration, Prop, or its daily function" /></label>
               <label>Special Motif<select value={specialMotif} onChange={(event) => { setSpecialMotif(event.target.value); clearResult() }}><option value="">Choose if applicable</option><option value="Islamic">Islamic</option><option value="Traditional">Traditional</option><option value="None">None</option></select></label>
               <label>Motif Name (optional)<input type="text" value={motifName} onChange={(event) => { setMotifName(event.target.value); clearResult() }} placeholder="Enter the confirmed motif name" /></label>
-              <label>Caption Language<select value={captionLanguage} onChange={(event) => { setCaptionLanguage(event.target.value); clearResult() }}><option value="default">Default</option><option value="simple-english">Simple English</option></select></label>
               <label>Extra Note (optional)<textarea rows="3" value={note} onChange={(event) => { setNote(event.target.value); clearResult() }} placeholder="Any additional confirmed context" /></label>
             </>
           ) : null}
