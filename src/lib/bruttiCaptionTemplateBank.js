@@ -81,5 +81,5 @@ export function bruttiTemplateBankPromptBlock(product = {}, variation = 0) {
     'Key Features: ' + (features.length ? features.join('; ') : '(empty)'),
     'Actual Use: ' + (actualUse || '(empty)'),
     'Keep the body to exactly 3 short lines. No hard sell, old slogans, price, client/staff names or hashtags.',
-  ].join('\\n')
+  ].join('\n')
 }
