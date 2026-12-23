@@ -83,7 +83,6 @@ function FactPreview({ product }) {
     ['Price', product.price],
     ['Material', product.material],
     ['Dimensions', product.dimensions],
-    ['Colour', product.colour || product.color],
     ['Finishing', finishing],
   ]
   return (
