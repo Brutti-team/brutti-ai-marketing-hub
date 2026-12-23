@@ -103,9 +103,6 @@ function FactPreview({ product }) {
 function CaptionCard({ platform, text, onChange, onCopy, hint, rows = 16, compact = false }) {
   return (
     <article className={`bm-caption-card${compact ? ' is-compact' : ''}`}>
-      <div className="bm-caption-card-head">
-        <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy caption</button>
-      </div>
       {SHOW_CAPTION_HELPER_HINT && hint ? <p className="bm-caption-hint">{hint}</p> : null}
       <textarea
         data-user-content="true"
@@ -116,6 +113,9 @@ function CaptionCard({ platform, text, onChange, onCopy, hint, rows = 16, compac
         aria-label={`Caption ${platform}`}
         placeholder="The caption will appear here."
       />
+      <div className="bm-caption-card-footer">
+        <button type="button" className="button secondary small" onClick={onCopy} disabled={!text}>Copy caption</button>
+      </div>
     </article>
   )
 }
@@ -324,7 +324,7 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
         <section className="bm-caption-results" aria-live="polite">
           {result ? (
             <>
-              <CaptionCard platform="General caption" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
+              <CaptionCard platform="All platforms" text={result.facebook} onChange={updateDraft('facebook')} onCopy={() => copyText(result.facebook, toast)} hint="One caption for Facebook, Instagram, TikTok and other platforms. Product details appear below when available. No hashtags or POV." rows={8} />
             </>
           ) : (
             <div className="bm-caption-empty">
