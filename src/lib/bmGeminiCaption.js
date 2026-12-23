@@ -7,6 +7,7 @@ import { CAPTION_GOALS, captionBrief } from './bmCaptionGenerator.js'
 import { styleHookOpeners, styleSystemAddendum } from './bruttiCaptionStyle.js'
 import { sanitizePlaybookCaption, violatesPlaybookHardRules } from './bruttiFbCaptionPlaybook.js'
 import { productGuidePromptBlock } from './bruttiProductCaptionGuide.js'
+import { bruttiTemplateBankPromptBlock } from './bruttiCaptionTemplateBank.js'
 
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
 export const STYLE_EXAMPLE_COUNT = 8
@@ -258,6 +259,7 @@ export function buildGeminiCaptionRequest({ product = null, topic = '', goal = '
       : 'Tiada fakta design. Tiga baris 4 mesti lain, pandangan neutral, tanpa bahan, saiz, bentuk, warna, atau fungsi baru. Jangan tulis harga. Jangan guna perkataan bah.',
     designFacts.join('\n'),
     '',
+    bruttiTemplateBankPromptBlock(product || {}, index),
     productGuidePromptBlock({
       category: brief.category,
       name: brief.name,
