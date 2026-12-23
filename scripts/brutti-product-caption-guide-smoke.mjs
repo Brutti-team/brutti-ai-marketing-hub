@@ -14,6 +14,7 @@ import {
 import { buildGeminiCaptionRequest } from '../src/lib/bmGeminiCaption.js'
 import { generateBmCaptions } from '../src/lib/bmCaptionGenerator.js'
 import { sanitizePlaybookCaption } from '../src/lib/bruttiFbCaptionPlaybook.js'
+import { buildBruttiTemplateBankLines, bruttiTemplateBankPromptBlock } from '../src/lib/bruttiCaptionTemplateBank.js'
 
 const guide = fs.readFileSync(new URL('../docs/brutti-product-caption-guide.md', import.meta.url), 'utf8')
 assert(guide.startsWith('# Panduan Penulisan Caption Produk Brutti (Untuk Marketing Hub)'), 'Guide doc must be saved in docs/.')
@@ -48,6 +49,18 @@ const request = buildGeminiCaptionRequest({ product: { name: 'Bed Frame', catego
 assert(request.userText.includes('Panduan caption produk Brutti'), 'Gemini user prompt includes the product guide block.')
 assert(request.userText.includes(CATEGORY_ANGLES['Beds & Bunkbeds']), 'Gemini user prompt includes the Beds angle.')
 assert(/never append the category/i.test(request.systemInstruction), 'Existing Gemini system rules stay.')
+
+// Every regenerated template variation starts by naming the product and its type.
+for (let variation = 0; variation < 4; variation += 1) {
+  const kioskLines = buildBruttiTemplateBankLines({ name: 'Mini Eunoia', category: 'Kiosks', keyFeatures: 'foldable', actualUse: 'event pop-up', variation })
+  assert(kioskLines[0].startsWith('Mini Eunoia ni kiosk'), `Kiosk variation ${variation} introduces the product type first: ${kioskLines[0]}`)
+  const cabinetLines = buildBruttiTemplateBankLines({ name: 'Rinondomon', category: 'Built in Cabinet', variation })
+  assert(cabinetLines[0].startsWith('Rinondomon ni cabinet'), `Cabinet variation ${variation} introduces the product type first: ${cabinetLines[0]}`)
+  const englishLines = buildBruttiTemplateBankLines({ name: 'Mini Eunoia', category: 'Kiosks', english: true, variation })
+  assert(englishLines[0].startsWith('Mini Eunoia is a kiosk'), `English variation ${variation} introduces the product type first: ${englishLines[0]}`)
+}
+const bankPrompt = bruttiTemplateBankPromptBlock({ category: 'Kiosks' })
+assert(bankPrompt.includes('Every variation MUST begin by introducing the named product'), 'Template bank prompt requires product type in line one.')
 
 // Local style-bank product captions.
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) } }
