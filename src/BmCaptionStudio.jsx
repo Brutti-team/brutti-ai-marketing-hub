@@ -19,7 +19,9 @@ const SHOW_STUDIO_PRODUCT_DROPDOWN = true
 const SHOW_STUDIO_VARIATION_BUTTON = false
 const SHOW_STUDIO_PRODUCT_HINT = false
 // Product details checklist under Note (Michelle, 26 Nov). Rows are editable; nothing is prefilled except the labels.
-const SHOW_STUDIO_PRODUCT_DETAILS = true
+// Manual Product details inputs (Size, Materials, Finishing, add-item button) removed for Product highlight
+// (Michelle, 23 Dec 2026): the auto-filled product summary card already shows when a product is picked.
+const SHOW_STUDIO_PRODUCT_DETAILS = false
 // Include checkboxes on each Product details row. Hidden (Michelle, 26 Nov 2026). Set true to show them again. Filling a value still marks the row as included.
 const SHOW_STUDIO_DETAIL_CHECKBOX = false
 // Per-row × remove buttons on Product details (Dimensions, Materials & Finishing, Price).
@@ -134,7 +136,8 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
   const [finishing, setFinishing] = useState('')
   const [specialMotif, setSpecialMotif] = useState('')
   const [motifName, setMotifName] = useState('')
-  const [captionLanguage, setCaptionLanguage] = useState('default')
+  // Caption Language field removed (Michelle, 23 Dec 2026): captions always use the default Sabah BM.
+  const captionLanguage = 'default'
   const [variation, setVariation] = useState(0)
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -297,18 +300,10 @@ export default function BmCaptionStudio({ productOptions = [], toast }) {
 
           {!topicMode && (productForType || customForType) ? (
             <>
-              <label>Category<input type="text" value={category} onChange={(event) => { setCategory(event.target.value); clearResult() }} placeholder="e.g. Kiosks, Panels, Racks & Shelves" /></label>
               <label>Key Features (optional)<textarea rows="3" value={keyFeatures} onChange={(event) => { setKeyFeatures(event.target.value); clearResult() }} placeholder="List only confirmed features" /></label>
               <label>Actual Use (function, decoration or prop)<input type="text" value={actualUse} onChange={(event) => { setActualUse(event.target.value); clearResult() }} placeholder="e.g. Decoration, Prop, or its daily function" /></label>
-              <div className="bm-details">
-                <span className="bm-details-title">Product details</span>
-                <label>Size<input type="text" value={size} onChange={(event) => { setSize(event.target.value); clearResult() }} placeholder="Fill in size" /></label>
-                <label>Materials<input type="text" value={materials} onChange={(event) => { setMaterials(event.target.value); clearResult() }} placeholder="Fill in materials" /></label>
-                <label>Finishing<input type="text" value={finishing} onChange={(event) => { setFinishing(event.target.value); clearResult() }} placeholder="Fill in finishing / colour" /></label>
-              </div>
               <label>Special Motif<select value={specialMotif} onChange={(event) => { setSpecialMotif(event.target.value); clearResult() }}><option value="">Choose if applicable</option><option value="Islamic">Islamic</option><option value="Traditional">Traditional</option><option value="None">None</option></select></label>
               <label>Motif Name (optional)<input type="text" value={motifName} onChange={(event) => { setMotifName(event.target.value); clearResult() }} placeholder="Enter the confirmed motif name" /></label>
-              <label>Caption Language<select value={captionLanguage} onChange={(event) => { setCaptionLanguage(event.target.value); clearResult() }}><option value="default">Default</option><option value="simple-english">Simple English</option></select></label>
               <label>Extra Note (optional)<textarea rows="3" value={note} onChange={(event) => { setNote(event.target.value); clearResult() }} placeholder="Any additional confirmed context" /></label>
             </>
           ) : null}

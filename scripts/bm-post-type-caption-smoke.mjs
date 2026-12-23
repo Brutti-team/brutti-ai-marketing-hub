@@ -167,9 +167,10 @@ assert(studio.includes('platform="General caption"'), 'Content Studio must show 
 assert(!studio.includes('platform="TikTok"') && !studio.includes('Show a short TikTok caption') && !studio.includes('SHOW_TIKTOK_CAPTION'), 'A separate TikTok caption generator must not appear in Content Studio.')
 assert(studio.includes('tiktok: generalCaption'), 'The generated general caption must be the same across all platform aliases.')
 assert(studio.indexOf('Type of post') < studio.indexOf('Choose a product'), 'Type of post comes before the Product field.')
-assert(studio.includes('SHOW_STUDIO_PRODUCT_DETAILS && !topicMode'), 'Product details checklist stays for product types only.')
-assert(/SHOW_STUDIO_DETAIL_ADD = false/.test(studio), '+ Add item stays hidden on Product details.')
-assert(studio.includes('{SHOW_STUDIO_DETAIL_ADD ?'), '+ Add item must be gated, not always rendered.')
+// Michelle (23 Dec 2026): remove the manual Product details inputs for Product highlight; the auto-filled summary card stays.
+assert(/SHOW_STUDIO_PRODUCT_DETAILS = false/.test(studio) && !studio.includes('bm-details-title') && !studio.includes('placeholder="Fill in size"'), 'Manual Product details inputs (Size, Materials, Finishing) must be removed for Product highlight.')
+assert(!studio.includes('bm-details-add'), '+ Add item must be removed from Product details.')
+assert(studio.includes('<FactPreview product={productForType} />') && /function FactPreview/.test(studio), 'The auto-filled product summary card stays when a product is picked.')
 const studioCss = fs.readFileSync(new URL('../src/bm-caption-studio.css', import.meta.url), 'utf8')
 assert(studioCss.includes('.bm-details-row { display: flex; flex-wrap: nowrap;'), 'Product details rows stay on one line.')
 assert(!/bm-details-value \{ flex: 1 1 100%; order: 3/.test(studioCss), 'Phone must not drop Fill in onto a second line.')
