@@ -381,11 +381,19 @@ export function buildTopicCaptionOnce({ topic, goal = 'custom', note = '' }, see
     const all = (list || []).filter(Boolean)
     const unused = all.filter((line) => !rank.has(lineKey(line)))
     const pool = unused.length ? unused : all
-    for (let step = 0; step < pool.length; step += 1) {
-      const line = pool[(Math.floor(rng() * pool.length) + step) % pool.length]
-      if (!used.some((other) => other && shares(other, line))) return line
+    const scan = (lines) => {
+      const start = Math.floor(rng() * lines.length)
+      for (let step = 0; step < lines.length; step += 1) {
+        const line = lines[(start + step) % lines.length]
+        if (!used.some((other) => other && shares(other, line))) return line
+      }
+      return ''
     }
-    return ''
+    const picked = scan(pool)
+    // Prefer lines not used lately, but never drop below 3 lines just because every
+    // non-repeating line was used recently: reuse the oldest-safe line from the full bank.
+    if (picked || pool === all) return picked
+    return scan(all)
   }
   if (type === 'event') {
     const first = items[0] || ''
