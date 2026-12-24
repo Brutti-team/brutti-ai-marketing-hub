@@ -1,6 +1,6 @@
 // Brutti product caption template bank: 9 categories, 4 distinct angles.
 const CATEGORIES = {
-  'Beds & Bunkbeds': ['bilik tidur', 'ruang tidur yang lebih tersusun', 'bilik yang selesa'],
+  'Beds & Bunkbeds': ['ruang bilik', 'ruang tidur yang lebih tersusun', 'bilik yang selesa'],
   'Built in Cabinet': ['ruang simpanan', 'barang harian lebih teratur', 'ruang yang nampak kemas'],
   'Displays & Mementos': ['display', 'barang yang mau dipamerkan', 'sudut yang lebih tersusun'],
   Kiosks: ['setup jualan', 'ruang berniaga', 'booth yang nampak kemas'],
@@ -42,7 +42,7 @@ function featureBenefit(value, english) {
   return clean(value).replace(/\bfoldable\b/gi, english ? 'easy to fold and store' : 'senang lipat & simpan')
 }
 
-export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures = '', actualUse = '', variation = 0, english = false } = {}) {
+export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures = '', actualUse = '', noteFeatures = [], variation = 0, english = false } = {}) {
   const productName = clean(name)
   if (!productName) return null
   const features = parts(keyFeatures).slice(0, 2)
@@ -80,6 +80,45 @@ export function buildBruttiTemplateBankLines({ name, category = '', keyFeatures 
       ? [`${intro} for ${safe[0]} ${emoji(index)}`, `${productName} keeps the focus on practical everyday use`, 'Simple, useful and easy to style']
       : [`${intro} untuk ${safe[0]} ${emoji(index)}`, `${productName} bantu lengkapkan ruang tanpa perlu berlebihan`, `Ngam untuk ${safe[2]}`]
   }
+  // User-typed facts must never be dropped by the angle rotation (Michelle, 23 Dec 2026).
+  // Each angle keeps its own direction; whatever the user typed and the angle left out is added:
+  // on the Key Feature angle Actual Use goes to line 2; on the vibe / category angles the missing
+  // Actual Use and features share line 2; otherwise Actual Use goes to line 1 and features to line 2.
+  const norm = (text) => clean(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const includes = (text) => { const n = norm(text); return !n || norm(lines.join(' ')).includes(n) }
+  const featureShown = (item) => includes(item) || (/\bfoldable\b/i.test(item) && /senang lipat|easy to fold/i.test(lines.join(' ')))
+  // The Actual Use text also arrives inside noteFeatures; it is handled here, not as a feature.
+  const noteUses = (Array.isArray(noteFeatures) ? noteFeatures : parts(noteFeatures)).filter((item) => /^(?:untuk|for)\b/i.test(item))
+  const isUse = (item) => (Boolean(use) && norm(item).replace(/^(?:untuk|for) /, '') === norm(useCore)) || noteUses.includes(item)
+  // A "untuk ..." note (e.g. "untuk dapur") is a use and belongs on line 1, as in the approved examples.
+  const noteUse = !use && noteUses.length ? noteUses[0] : ''
+  const useCore = use.replace(/^(?:untuk|for)\s+/i, '')
+  const useSource = use || noteUse
+  const useShown = !useSource || includes(useSource.replace(/^(?:untuk|for)\s+/i, ''))
+  const situation = /^(?:untuk|for)\b/i.test(useSource) ? useSource.replace(/^(?:untuk|for)\s*/i, '') : useSource
+  const usePhrase = english ? 'for ' + situation : 'untuk ' + situation.toLowerCase()
+  const endEmoji = () => (lines[0].match(/\s(\p{Extended_Pictographic}(?:\uFE0F)?)$/u) || [])[1] || emoji(index)
+  const typed = [...parts(keyFeatures), ...(Array.isArray(noteFeatures) ? noteFeatures : parts(noteFeatures))].filter((item) => !isUse(item))
+  const missing = typed.filter((item, i) => !featureShown(item) && typed.findIndex((o) => norm(o) === norm(item)) === i)
+  const sideAngle = angle === 3 || angle === 4
+  if (noteUse && !useShown) {
+    const type = PRODUCT_TYPES[category]
+    const opening = type && !type.pattern.test(productName) ? intro : productName
+    lines[0] = opening + ' ' + usePhrase + ' ' + endEmoji()
+  } else if (!useShown && !sideAngle && angle !== 1) lines[0] = intro + ' ' + usePhrase + ' ' + endEmoji()
+  const useOnLine2 = !noteUse && !useShown && (sideAngle || angle === 1)
+  if (missing.length || useOnLine2) {
+    const bits = []
+    if (missing.length) {
+      const text = missing.map((item) => item[0].toUpperCase() + item.slice(1)).join(' & ')
+      const rest = useOnLine2 || parts(keyFeatures).length || missing.some((item) => clean(item).split(' ').length >= 7)
+        ? ''
+        : english ? ' & practical for everyday use' : ' & ' + pick(['senang mau guna', 'nampak kemas', 'practical untuk guna harian'], index)
+      bits.push(text + rest)
+    }
+    if (useOnLine2) bits.push(missing.length ? usePhrase : usePhrase[0].toUpperCase() + usePhrase.slice(1))
+    lines[1] = bits.join(', ')
+  }
   return lines
 }
 
@@ -93,7 +132,7 @@ export function bruttiTemplateBankPromptBlock(product = {}, variation = 0) {
     'BRUTTI TEMPLATE BANK — REQUIRED',
     'Choose one distinct angle for this variation: ' + selected + '. Available angles: ' + available.join('; ') + '.',
     'Every variation MUST begin by introducing the named product and clearly stating its product type in the first line (e.g. kiosk, cabinet, bed, panel, rack, counter). Never open with a generic question, vibe, or room description before identifying the product.',
-    'Rotate the angle on each regenerate. Do not merely replace synonyms. Change the story direction and sentence structure.',
+    'Rotate the angle on each regenerate. do not merely replace synonyms. Change the story direction and sentence structure.',
     'Use no more than 1–2 Key Features in the caption body. Explain the everyday benefit; do not dump technical specifications.',
     'Use Actual Use as a real room, routine or business situation. Keep exact Size, Materials and Finishing only in Product Details: in English.',
     'If Key Features is empty, never invent a drawer, wheels, folding function, storage, lighting or any other feature.',
