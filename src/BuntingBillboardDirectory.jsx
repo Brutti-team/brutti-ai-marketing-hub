@@ -263,6 +263,7 @@ export default function BuntingBillboardDirectory({
               <div><dt>Location</dt><dd>{selected.location || '-'}</dd></div>
               <div><dt>Dates</dt><dd>{dateRange || '-'}</dd></div>
               <div><dt>Kos (RM)</dt><dd>{selected.costNote || selected.cost || '-'}</dd></div>
+              <div><dt>Phone No.</dt><dd>{selected.phone || '-'}</dd></div>
             </dl>
           </div>
         </div>
@@ -274,13 +275,14 @@ export default function BuntingBillboardDirectory({
             <div className="kol-add-body">
               <Field label="Name"><input required value={draft.name} onChange={update('name')} placeholder="e.g. Jalan Tuaran roadside"/></Field>
               <Field label="Location"><input value={draft.location} onChange={update('location')} placeholder="e.g. Jalan Tuaran / Instagram"/></Field>
-              <div className="two-fields">
+              <div className="two-fields kol-cost-phone-fields">
                 <Field label="Tool">
                   <select className="mt-select" aria-label="Tool" value={draft.tool} onChange={update('tool')}>
                     {SITE_TOOLS.map((tool) => <option key={tool}>{tool}</option>)}
                   </select>
                 </Field>
                 <Field label="Kos (RM)"><input type="text" value={draft.costNote || ''} onChange={update('costNote')} placeholder="e.g. 500 / Barter: 1 Sukod Desk"/></Field>
+                <Field label="Phone No."><input type="tel" inputMode="tel" value={draft.phone || ''} onChange={update('phone')} placeholder="e.g. 01X-XXXXXXX"/></Field>
               </div>
               <div className="two-fields">
                 <Field label="Start date"><HubDatePicker value={draft.startDate} onChange={(next) => setDraft((current) => ({ ...current, startDate: next }))}/></Field>
